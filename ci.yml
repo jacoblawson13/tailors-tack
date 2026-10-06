@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (lint, typecheck, test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies from uv.lock
+        run: uv sync --locked
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: mypy (strict)
+        run: uv run mypy
+
+      - name: pytest with coverage floor
+        run: uv run pytest --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=80
+
+      - name: Migrations apply to an empty database
+        run: DATABASE_URL=sqlite:///./ci-migrate.db uv run alembic upgrade head
+
+      - name: Committed OpenAPI schema matches the code
+        run: |
+          uv run python -m scripts.export_openapi ../frontend/src/api/openapi.json
+          git diff --exit-code -- ../frontend/src/api/openapi.json \
+            || (echo "::error::OpenAPI schema is stale. Run the export script and commit." && exit 1)
+
+  frontend:
+    name: Frontend (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Enable pnpm through Corepack
+        run: corepack enable
+
+      - name: Install dependencies from pnpm-lock.yaml
+        run: pnpm install --frozen-lockfile
+
+      - name: Generated API types match the committed schema
+        run: |
+          pnpm generate:api
+          git diff --exit-code -- src/api/schema.d.ts \
+            || (echo "::error::src/api/schema.d.ts is stale. Run pnpm generate:api and commit." && exit 1)
+
+      - name: TypeScript
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Prettier
+        run: pnpm format:check
+
+      - name: Vitest with coverage floor
+        run: pnpm test:cov
+
+      - name: Production build
+        run: pnpm build
+
+  e2e:
+    name: Docker stack (build, deploy check, Playwright smoke)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build and start the stack (waits for both healthchecks)
+        run: docker compose up --build --detach --wait --wait-timeout 180
+
+      - name: Deploy check (headers, upload limits, non-root, persistence)
+        run: infra/deploy-check.sh
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Install frontend dependencies and Playwright's Chromium
+        working-directory: frontend
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Playwright smoke test against the running stack
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:8080
+        run: pnpm e2e
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Keep the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes
