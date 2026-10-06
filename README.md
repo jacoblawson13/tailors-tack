@@ -1,2 +1,78 @@
-# Pattern-Clipper
-Full-Stack Web-App that keeps a primary library of sewing pattern PDFs, lets the user clip out the pages they need, and pin their own notes on to the instructions.
+# Pattern Clipper
+
+A private library for sewing and knitting pattern PDFs.
+
+**Status:** Story 1 complete: sign up, sign in, upload PDFs, and see your own library. Runs with Docker Compose.
+
+## Run it with Docker (closest to production)
+
+```bash
+cp .env.example .env                      # optional; defaults work
+docker compose up --build --wait          # then open http://localhost:8080
+infra/deploy-check.sh                     # 29 checks: headers, upload limits, non-root, persistence
+cd frontend && pnpm install && pnpm exec playwright install chromium && pnpm e2e
+```
+
+Data lives in two Docker volumes, `pattern-clipper_sqlite-data` and `pattern-clipper_pattern-pdfs`. `docker compose down` keeps them; `docker compose down --volumes` deletes everything.
+
+To try it on an iPad on the same Wi-Fi over plain HTTP, set `SESSION_COOKIE_SECURE=false` in `.env` and open `http://<your-computer's-IP>:8080`. Never do that in production.
+
+## Develop without Docker
+
+### Prerequisites
+
+- [uv](https://docs.astral.sh/uv/), which installs Python 3.14 for you
+- Node 24 LTS, with Corepack enabled: `corepack enable`
+
+### Backend
+
+```bash
+cd backend
+uv sync                                   # create .venv from uv.lock
+cp .env.example .env                      # needed locally: turns off HTTPS-only cookies
+uv run --env-file .env alembic upgrade head
+uv run --env-file .env uvicorn app.main:app --reload   # http://localhost:8000/docs
+```
+
+Checks:
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest --cov=app --cov-report=term-missing:skip-covered --cov-report=html --cov-fail-under=80
+```
+
+### Frontend
+
+```bash
+cd frontend
+pnpm install
+pnpm dev                                  # http://localhost:5173, proxies /api to :8000
+```
+
+Run the backend at the same time (see above). The app expects the API on its own origin.
+
+Checks:
+
+```bash
+pnpm typecheck && pnpm lint && pnpm format:check
+pnpm test:cov
+```
+
+`--env-file .env` is how settings reach the app: the app reads plain environment variables and does not load `.env` by itself (see DECISIONS.md).
+
+## When the API changes
+
+The frontend's types come from the backend's OpenAPI schema. After changing an endpoint or schema:
+
+```bash
+cd backend && uv run python -m scripts.export_openapi ../frontend/src/api/openapi.json
+cd ../frontend && pnpm generate:api
+```
+
+Commit both files. CI fails if they are stale.
+
+## More
+
+- `DECISIONS.md`: every choice with a real alternative, plus open product-owner questions.
+- `CHANGELOG.md`: what changed.
