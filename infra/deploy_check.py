@@ -348,8 +348,10 @@ def run(base_url: str, check_docker: bool) -> None:
     check(
         "frontend runs as non-root", compose("exec", "-T", "frontend", "id", "-u") not in ("", "0")
     )
+    # `docker compose port` prints ":0" (not nothing) when the port is not published.
     check(
-        "backend port 8000 is not published to the host", compose("port", "backend", "8000") == ""
+        "backend port 8000 is not published to the host",
+        compose("port", "backend", "8000") in ("", ":0"),
     )
     check("both services report healthy", healthy_count() == 2)
 

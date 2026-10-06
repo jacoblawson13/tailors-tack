@@ -1,0 +1,179 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
+
+import { error, seedPatterns, seedUser } from "../test/handlers";
+import { renderRoute } from "../test/render";
+import { server } from "../test/server";
+
+const pdf = (name = "chloe.pdf", content = "%PDF-1.7 test") =>
+  new File([content], name, { type: "application/pdf" });
+
+function withSize(file: File, size: number): File {
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+interface Values {
+  title?: string;
+  designer?: string;
+  file?: File | null;
+}
+
+async function fillAndSubmit({ title = "Chloe", designer = "", file = pdf() }: Values) {
+  // applyAccept: false lets tests pick non-PDF files, as a user can on some devices.
+  const user = userEvent.setup({ applyAccept: false });
+  if (title) await user.type(screen.getByLabelText("Title"), title);
+  if (designer) await user.type(screen.getByLabelText("Designer (optional)"), designer);
+  if (file) await user.upload(screen.getByLabelText("Pattern PDF"), file);
+  await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+}
+
+async function openPage() {
+  seedUser();
+  renderRoute("/patterns/new");
+  await screen.findByRole("heading", { name: "Add a pattern" });
+}
+
+describe("Upload page", () => {
+  it("uploads a pattern and shows it in the library", async () => {
+    await openPage();
+
+    await fillAndSubmit({ title: "Chloe", designer: "Made for Mermaids" });
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    // The library may still be loading, so there can be two status messages; find ours.
+    expect(await screen.findByText(/Added “Chloe” to your library\./)).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(await screen.findByRole("heading", { name: "Chloe" })).toBeVisible();
+    expect(screen.getByText("by Made for Mermaids")).toBeVisible();
+  });
+
+  it("works without a designer", async () => {
+    await openPage();
+
+    await fillAndSubmit({ title: "Mystery Hat" });
+
+    expect(await screen.findByRole("heading", { name: "Mystery Hat" })).toBeVisible();
+    expect(screen.getByText("Designer not listed")).toBeVisible();
+  });
+
+  it("shows that the upload is in progress and prevents double submits", async () => {
+    server.use(
+      http.post("*/api/v1/patterns", async () => {
+        await delay("infinite");
+        return HttpResponse.json({});
+      }),
+    );
+    await openPage();
+
+    await fillAndSubmit({});
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Uploading…");
+    expect(screen.getByRole("button", { name: "Uploading…" })).toBeDisabled();
+  });
+
+  it.each([
+    ["", "Enter a title."],
+    ["x".repeat(201), "Title must be 200 characters or fewer."],
+  ])("rejects title of length %#, with the message on the title input", async (title, message) => {
+    await openPage();
+
+    await fillAndSubmit({ title });
+
+    const input = screen.getByLabelText("Title");
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
+    expect(input).toHaveFocus();
+  });
+
+  it("rejects an over-long designer, with the message on the designer input", async () => {
+    await openPage();
+
+    await fillAndSubmit({ designer: "d".repeat(201) });
+
+    const input = screen.getByLabelText("Designer (optional)");
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(
+      expect.stringContaining("Designer must be 200 characters or fewer."),
+    );
+  });
+
+  it.each([
+    ["no file", null, "Choose a PDF file."],
+    [
+      "a photo",
+      new File(["x"], "photo.jpg", { type: "image/jpeg" }),
+      "That file is not a PDF. Choose a PDF file.",
+    ],
+    [
+      "a file over 100 MB",
+      withSize(pdf("huge.pdf"), 100 * 1024 * 1024 + 1),
+      "PDFs can be at most 100 MB.",
+    ],
+  ])("rejects %s, with the message on the file input", async (_case, file, message) => {
+    await openPage();
+
+    await fillAndSubmit({ file });
+
+    const input = screen.getByLabelText("Pattern PDF");
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
+  });
+
+  it("accepts a PDF of exactly 100 MB", async () => {
+    await openPage();
+
+    await fillAndSubmit({ file: withSize(pdf("exact.pdf"), 100 * 1024 * 1024) });
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+  });
+
+  it("puts a duplicate title (409) on the title input", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id); // creates "Pattern 1"
+    renderRoute("/patterns/new");
+    await screen.findByRole("heading", { name: "Add a pattern" });
+
+    await fillAndSubmit({ title: "Pattern 1" });
+
+    const input = screen.getByLabelText("Title");
+    await vi.waitFor(() => {
+      expect(input).toHaveAccessibleDescription(
+        expect.stringContaining(
+          "You already have a pattern called 'Pattern 1'. Choose a different title.",
+        ),
+      );
+    });
+    expect(input).toBeInvalid();
+    expect(input).toHaveFocus();
+  });
+
+  it.each([
+    [422, "not_a_pdf", "That file is not a PDF. Choose a PDF file."],
+    [413, "file_too_large", "PDFs can be at most 100 MB."],
+  ])("puts a server %i %s on the file input", async (status, code, detail) => {
+    server.use(http.post("*/api/v1/patterns", () => error(status, code, detail)));
+    await openPage();
+
+    await fillAndSubmit({});
+
+    const input = screen.getByLabelText("Pattern PDF");
+    await vi.waitFor(() => {
+      expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
+    });
+  });
+
+  it("shows a connection problem at the top of the form", async () => {
+    server.use(http.post("*/api/v1/patterns", () => HttpResponse.error()));
+    await openPage();
+
+    await fillAndSubmit({});
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t reach Pattern Clipper. Check your connection and try again.",
+    );
+  });
+});

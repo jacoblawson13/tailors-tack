@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Tailwind v4 reads these and generates utilities from them,
+ * e.g. --color-ink becomes bg-ink / text-ink. There is no tailwind.config.js in v4.
+ */
+@theme {
+  --color-ink: oklch(0.25 0.02 260);
+  --color-paper: oklch(0.985 0.005 85);
+  --color-thread: oklch(0.52 0.15 25);
+  --color-muted: oklch(0.45 0.02 260);
+  --color-danger: oklch(0.5 0.19 27);
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+
+  /* Keyboard users always see where focus is. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-thread;
+  }
+}
