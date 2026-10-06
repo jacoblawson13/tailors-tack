@@ -1,0 +1,30 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+- Deployment (Stage 5): multi-stage, non-root Docker images for both apps; Docker Compose with healthchecks and named volumes for the database and PDFs; nginx serving the app and proxying `/api`.
+  - 100 MB upload limit enforced at nginx as well as the backend, with JSON error messages from both.
+  - Security headers (Content-Security-Policy and others) and long-term caching for built assets.
+  - Playwright smoke test of Story 1 at iPad size.
+  - `infra/deploy-check.sh`: 29 checks covering headers, upload limits, cookies, non-root containers, and persistence across restarts.
+  - CI `e2e` job: builds the stack, runs the deploy check and the smoke test.
+- Frontend for Story 1 (Stage 4): sign-up, sign-in, sign-out, library (paged, newest first), and upload pages.
+  - Typed API client generated from the backend schema (`openapi-fetch`).
+  - Accessible forms: labelled inputs, errors tied with `aria-describedby`, focus moves to the first problem.
+  - MSW fake of every endpoint; 52 tests covering each page's loading, empty, error-with-retry, and populated states.
+- Patterns (Story 1, Stage 3, backend only): upload a PDF with a title and optional designer; list and read only your own patterns.
+  - `POST /api/v1/patterns` (multipart), `GET /api/v1/patterns` (`q`, `sort`, `page`, `page_size`), `GET /api/v1/patterns/{id}`.
+  - Duplicate titles refused (409, exact match, per user). Non-PDFs refused (422). Files over 100 MB refused (413).
+  - PDFs stored on local disk under random names (`STORAGE_DIR`).
+  - Migration `0002`: `patterns` table.
+- Accounts (Story 1, Stage 2, backend only): sign up with username + email + password, sign in with either username or email, sign out.
+  - `POST /api/v1/users`, `GET /api/v1/users/me`, `POST /api/v1/sessions`, `GET /api/v1/sessions/current`, `DELETE /api/v1/sessions/current`.
+  - Argon2id password hashing (`pwdlib`), HttpOnly session cookie, server-side revocable sessions.
+  - Migration `0001`: `users` and `user_sessions` tables.
+  - Migration test that fails if models and migrations disagree.
+- Stage 1 scaffold: FastAPI backend (uv, Ruff, mypy strict, pytest, Alembic) and React frontend (Vite 8, Tailwind v4, React Router, TanStack Query, Vitest, ESLint, Prettier).
+- `GET /api/v1/health`, which checks the API and the database.
+- Standard error envelope for every error, including unknown routes and validation failures.
+- OpenAPI export script and generated TypeScript types, with CI drift checks.
+- GitHub Actions CI: lint, typecheck, test, and build for both apps.

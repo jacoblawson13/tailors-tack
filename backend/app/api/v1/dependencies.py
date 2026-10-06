@@ -1,0 +1,97 @@
+"""Shared FastAPI dependencies: services, the session cookie, and the current user."""
+
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Cookie, Depends, Response
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.database import get_db
+from app.core.security import PasswordHasher, default_password_hasher
+from app.models.user import User
+from app.models.user_session import UserSession
+from app.repositories.file_store import FileStore, LocalFileStore
+from app.services.auth_service import AuthService
+from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
+
+SESSION_COOKIE = "pc_session"
+# Chrome caps cookie lifetime at 400 days. Sessions never expire on the server;
+# see DECISIONS.md for what happens when the browser cookie itself expires.
+SESSION_COOKIE_MAX_AGE = 400 * 24 * 60 * 60
+
+_default_hasher = default_password_hasher()
+
+
+def get_password_hasher() -> PasswordHasher:
+    return _default_hasher
+
+
+def get_auth_service(
+    db: Annotated[Session, Depends(get_db)],
+    hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
+) -> AuthService:
+    return AuthService(db, hasher)
+
+
+SessionToken = Annotated[str | None, Cookie(alias=SESSION_COOKIE, include_in_schema=False)]
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_current_session(service: AuthServiceDep, token: SessionToken = None) -> UserSession:
+    """The caller's active session. Raises 401 if they are not signed in."""
+    return service.current_session(token)
+
+
+CurrentSession = Annotated[UserSession, Depends(get_current_session)]
+
+
+def get_current_user(user_session: CurrentSession) -> User:
+    """Use on any endpoint that requires a signed-in user. Raises 401 otherwise."""
+    return user_session.user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_file_store(settings: SettingsDep) -> FileStore:
+    return LocalFileStore(Path(settings.storage_dir))
+
+
+def get_max_upload_bytes() -> int:
+    """A dependency only so tests can lower the limit instead of uploading 100 MB."""
+    return MAX_UPLOAD_BYTES
+
+
+def get_pattern_service(
+    db: Annotated[Session, Depends(get_db)],
+    store: Annotated[FileStore, Depends(get_file_store)],
+    max_upload_bytes: Annotated[int, Depends(get_max_upload_bytes)],
+) -> PatternService:
+    return PatternService(db, store, max_upload_bytes)
+
+
+PatternServiceDep = Annotated[PatternService, Depends(get_pattern_service)]
+
+
+def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        max_age=SESSION_COOKIE_MAX_AGE,
+        path="/",
+        httponly=True,  # JavaScript cannot read it, so XSS cannot steal it
+        secure=settings.session_cookie_secure,
+        samesite="lax",  # not sent on cross-site POSTs, which blocks CSRF
+    )
+
+
+def clear_session_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        key=SESSION_COOKIE,
+        path="/",
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+    )

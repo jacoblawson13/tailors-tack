@@ -1,0 +1,68 @@
+/**
+ * Client-side checks that mirror the backend's rules, so she gets instant
+ * feedback. The backend stays the authority: it re-checks everything.
+ * Messages match the backend's wording where both can produce them.
+ */
+
+export type FieldErrors<K extends string> = Partial<Record<K, string>>;
+
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const MAX_TITLE_LENGTH = 200;
+
+const USERNAME_RE = /^[A-Za-z0-9_.-]{3,30}$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+export function validateUsername(value: string): string | undefined {
+  const username = value.trim();
+  if (!username) return "Enter a username.";
+  if (!USERNAME_RE.test(username)) {
+    return "Username must be 3 to 30 characters, using only letters, numbers, _ . or -.";
+  }
+  return undefined;
+}
+
+export function validateEmail(value: string): string | undefined {
+  const email = value.trim();
+  if (!email) return "Enter your email address.";
+  if (!EMAIL_RE.test(email)) return "Enter a valid email address, like name@example.com.";
+  return undefined;
+}
+
+/** Product owner rule: a letter, a number, and a special character. No length limits. */
+export function validateNewPassword(value: string): string | undefined {
+  const missing: string[] = [];
+  if (!/\p{L}/u.test(value)) missing.push("a letter");
+  if (!/\p{N}/u.test(value)) missing.push("a number");
+  if (!/[^\p{L}\p{N}\s]/u.test(value)) missing.push("a special character");
+  return missing.length ? `Password must include ${missing.join(", ")}.` : undefined;
+}
+
+export function validateRequired(value: string, message: string): string | undefined {
+  return value.trim() ? undefined : message;
+}
+
+export function validateTitle(value: string): string | undefined {
+  const title = value.trim();
+  if (!title) return "Enter a title.";
+  if (title.length > MAX_TITLE_LENGTH)
+    return `Title must be ${String(MAX_TITLE_LENGTH)} characters or fewer.`;
+  return undefined;
+}
+
+export function validateDesigner(value: string): string | undefined {
+  return value.trim().length > MAX_TITLE_LENGTH
+    ? `Designer must be ${String(MAX_TITLE_LENGTH)} characters or fewer.`
+    : undefined;
+}
+
+export function validatePdfFile(file: File | null): string | undefined {
+  if (!file) return "Choose a PDF file.";
+  const looksLikePdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (!looksLikePdf) return "That file is not a PDF. Choose a PDF file.";
+  if (file.size > MAX_UPLOAD_BYTES) return "PDFs can be at most 100 MB.";
+  return undefined;
+}
+
+export function hasErrors<K extends string>(errors: FieldErrors<K>): boolean {
+  return Object.values(errors).some(Boolean);
+}

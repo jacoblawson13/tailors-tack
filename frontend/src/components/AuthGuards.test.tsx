@@ -1,0 +1,91 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
+
+import { fake, seedUser } from "../test/handlers";
+import { renderRoute } from "../test/render";
+import { server } from "../test/server";
+
+describe("signing in and out", () => {
+  it("sends a signed-out visitor from the library to sign in", async () => {
+    renderRoute("/patterns");
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "My patterns" })).not.toBeInTheDocument();
+  });
+
+  it("opens the library at / when signed in", async () => {
+    seedUser();
+    renderRoute("/");
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+  });
+
+  it("shows a status message while checking the session", async () => {
+    server.use(
+      http.get("*/api/v1/users/me", async () => {
+        await delay("infinite");
+        return HttpResponse.json({});
+      }),
+    );
+    renderRoute("/patterns");
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Checking whether you are signed in…",
+    );
+  });
+
+  it("offers a retry if the server can't be reached, and the retry works", async () => {
+    seedUser();
+    let fail = true;
+    server.use(http.get("*/api/v1/users/me", () => (fail ? HttpResponse.error() : undefined)));
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn’t reach Pattern Clipper.");
+
+    fail = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+  });
+
+  it("signs out and returns to the sign-in page", async () => {
+    seedUser();
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+    await screen.findByRole("heading", { name: "My patterns" });
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+    expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+    expect(fake.signedInUserId).toBeNull();
+  });
+
+  it("tells her if signing out failed, and keeps her signed in", async () => {
+    seedUser();
+    server.use(http.delete("*/api/v1/sessions/current", () => HttpResponse.error()));
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+    await screen.findByRole("heading", { name: "My patterns" });
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t reach Pattern Clipper.",
+    );
+    expect(screen.getByText("Signed in as sarah_sews")).toBeVisible();
+  });
+
+  it("shows a not-found page for unknown URLs", async () => {
+    const user = userEvent.setup();
+    seedUser();
+    renderRoute("/no-such-page");
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Go to the home page" }));
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+  });
+});

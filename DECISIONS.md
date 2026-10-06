@@ -1,0 +1,270 @@
+# Decisions
+
+Every choice with a real alternative is recorded here, with the alternative and why it was not taken. Newest at the bottom of each section.
+
+## Product owner answers (Story 1)
+
+Recorded 2026-10-05, relayed by the team. Open follow-ups are listed at the end of this file.
+
+| Question | Answer |
+|---|---|
+| Sign-up fields | Both a username and an email. Sign in with either one. (Clarified 2026-10-05.) |
+| Password rules | Must include a letter, a number, and a special character. No minimum length, no maximum length. |
+| Designer field | Optional |
+| Duplicate titles | Not allowed. A duplicate is the same title, exact match (capitalization counts), regardless of designer. (Clarified 2026-10-05.) |
+| Maximum PDF size | 100 MB |
+| Session length | No automatic expiry. The user stays signed in until she signs out. |
+
+## Stage 1: scaffold
+
+**Python 3.14 pinned in `.python-version`, `requires-python = ">=3.13"`.** The constitution names 3.14 with 3.13 as the floor. uv installs 3.14 automatically, locally and in CI. Alternative: pin 3.13 everywhere. Not taken, because 3.14 is the stated target.
+
+**Settings read from `os.environ` into a frozen dataclass, not `pydantic-settings`.** `pydantic-settings` is a separate package and is not on the stack list. Alternative: add it (it gives typed parsing and `.env` loading). Not taken without approval. Two string settings do not need it. Revisit if config grows.
+
+**`.env` is loaded by `uv run --env-file .env`, not by the app.** *Fixed in Stage 2:* the Stage 1 README said to copy `.env` but nothing read it. Alternative: add `python-dotenv`. Not taken, because uv already does this without a new dependency. Docker Compose will use its own `env_file`.
+
+**Library majors pinned to the constitution, even where newer majors exist.** As of 2026-10-05 npm's latest are Vitest 5, TypeScript 7, ESLint 10, and MSW 3. The constitution names Vitest 4, TypeScript 5.x, ESLint 9, and MSW v2, so those are installed (4.1.11, 5.9.3, 9.39.5, 2.15.0). npm marks ESLint 9 as deprecated. **Flag for the instructor:** the course may want to move to ESLint 10; we will not do it without a decision.
+
+**Node 24 in CI via `.nvmrc`; `engines.node >= 24`.** The AI pairing environment only had Node 22, so local verification ran on Node 22 (Vite 8 supports `>=22.12`). CI is the source of truth.
+
+**pnpm 10.28.0 pinned via `packageManager`.** pnpm 12 exists. 10.28.0 is what the lockfile was produced and verified with. Upgrading pnpm is out of scope.
+
+**Supporting dev tools added under the existing stack entries.** These are not separate frameworks, but the team should approve them:
+- `@vitejs/plugin-react`: Vite's React plugin. Vite cannot compile React JSX/refresh without it.
+- `typescript-eslint`, `@eslint/js`, `globals`, `eslint-plugin-react-hooks`, `eslint-config-prettier`: the standard pieces of an ESLint 9 flat config for React + TypeScript + Prettier.
+- `@testing-library/user-event`, `@testing-library/jest-dom`, `@testing-library/dom`: required by the testing standard (userEvent-driven flows, `toBeVisible` assertions).
+- `@types/react`, `@types/react-dom`, `@types/node@24`: type definitions.
+- **Proposed, not added:** `eslint-plugin-jsx-a11y`, which lints for missing labels and keyboard traps and would back up the accessibility floor automatically.
+
+**OpenAPI schema exported to a committed file (`frontend/src/api/openapi.json`) by a script, not fetched from a running server.** Types are generated from that file with `openapi-typescript`. CI re-exports the schema and regenerates the types, and fails if either differs from what is committed. Alternative: generate from `http://localhost:8000/openapi.json`. Not taken, because CI would need to boot the server, and a committed schema makes API changes visible in code review.
+
+**No typed API client file yet.** `openapi-fetch` and `src/api/client.ts` arrive in Stage 4 with the first page that calls the API. Adding it now would mean either untested code or a test written only to execute its lines.
+
+**Error envelope applied to framework errors too.** Unknown routes (404), wrong methods (405), and schema failures (422) all return `{"code", "detail"}`, not FastAPI's default `{"detail": ...}`. Alternative: only wrap our own domain errors. Not taken, because the constitution says *every* error uses the envelope, and the frontend should parse one shape.
+
+**Exception handlers tested through a small throwaway FastAPI app.** No real endpoint raises `NotFoundError` or `BusinessRuleError` yet, so the test mounts routes that do. These tests stay after real endpoints exist, because they pin the mapping table itself.
+
+**SQLite: foreign keys switched on per connection; Alembic in batch mode.** SQLite ignores foreign keys by default and cannot ALTER most columns in place. Both settings are harmless on PostgreSQL.
+
+**Alembic reads `DATABASE_URL` through app settings, not `alembic.ini`.** One source of truth, so migrations cannot target a different database than the app.
+
+**Ruff rules: E, W, F, I, B, UP, SIM, N, S.** `UP` catches outdated syntax, and `S` (bandit) catches common security mistakes, both relevant for an auth feature. `assert` is allowed in tests only.
+
+**Frontend coverage threshold is lines only, at 80%.** This matches the constitution's floor exactly. Branch thresholds on a tiny codebase fail on noise and push teams toward junk tests.
+
+## Stage 2: backend accounts
+
+**Approved by the team 2026-10-05:** `pwdlib[argon2]` for password hashing; opaque session tokens in an HttpOnly cookie backed by a `user_sessions` table, not JWTs.
+
+**Endpoints.**
+- `POST /api/v1/users` signs up. Returns 201, `Location: /api/v1/users/me`, and signs the new user in.
+- `GET /api/v1/users/me` returns the signed-in user.
+- `POST /api/v1/sessions` signs in. Returns 201 and `Location: /api/v1/sessions/current`.
+- `GET /api/v1/sessions/current` returns this browser's session.
+- `DELETE /api/v1/sessions/current` signs out. Returns 204.
+
+Sessions are a resource: signing in creates one, and signing out removes it. Alternative: verb routes like `/auth/login`. Not taken, because the constitution requires plural-noun resources.
+
+**Sign-up also signs the user in.** Alternative: make her sign in right after signing up. Not taken, because it adds a step and no security. **Confirm with the product owner** if the team is unsure.
+
+**Sign-in tells username from email by the `@`.** Usernames cannot contain `@`, so one "Username or email" field is never ambiguous. Alternative: two separate fields on the sign-in form. Not taken, because one field is the common pattern.
+
+**Wrong password and unknown account give the same 401 `invalid_credentials`, in the same time.** For an unknown account the service still runs one Argon2 hash, so response timing does not reveal who has an account. Measured against the real server: 0.153 s versus 0.153 s. Sign-up still says `username_taken` or `email_taken` (409), because she needs to know why sign-up failed. That does reveal which accounts exist; that trade-off is normal for sign-up forms.
+
+**401 for "not signed in" and "wrong credentials".** The constitution's status list does not mention 401, but it is the HTTP status for missing or invalid authentication, and none of the listed codes fits. `AuthenticationError` in the domain layer maps to it.
+
+**Session tokens are stored as SHA-256 digests.** The raw token exists only in her browser's cookie. Someone who copies the database cannot use it to sign in. SHA-256, not Argon2, is correct here: the token is 256 random bits and cannot be guessed, so slow hashing would only waste time.
+
+**Sign-out soft-deletes: it sets `revoked_at` instead of deleting the row.** This follows the constitution's soft-delete rule, and keeps a record of past sign-ins. Whether a session is active is derived from `revoked_at` and never stored separately. The URL is `DELETE /sessions/current` (not `POST .../revoke`), because to the client, signing out removes its session.
+
+**Signing out when already signed out returns 204, not 401.** The goal (not signed in) is met either way, and an error would only confuse a double-tap on the iPad.
+
+**Each sign-in is its own session.** She can be signed in on the iPad and a laptop at once. Signing out on one does not sign out the other.
+
+**Sessions never expire on the server (product owner requirement). The cookie lasts 400 days.** Chrome refuses cookie lifetimes over 400 days. So if she doesn't sign in for 400 days on a device, the browser drops the cookie and she has to sign in again. Alternative: renew the cookie on every visit, so it only expires after 400 days of *not using the app*. Not done yet. It is a small change if the product owner wants it.
+
+**Cookie flags: `HttpOnly`, `SameSite=Lax`, `Secure` unless `SESSION_COOKIE_SECURE=false`.** `HttpOnly` stops JavaScript (and so XSS) from reading the token. `SameSite=Lax` stops other sites from sending her cookie on POST and DELETE requests, which blocks CSRF. This works because nginx will serve the frontend and API from one origin. `Secure` defaults on, and `.env.example` turns it off for plain-HTTP local development.
+
+**Password rule details.** "Letter" and "number" accept any Unicode letter or digit, so "Ünïcødé9§" passes. A "special character" is anything that is not a letter, a number, or whitespace, so a space does not count. Password rules are checked in the request schema, so breaking one is a 422 (the request was malformed), not a 409. The error names every missing rule at once.
+
+**No password length cap, as the product owner asked. This is technically safe.** Argon2 first condenses any password through a fast BLAKE2b hash, so a very long password costs barely more to hash. Stage 5's nginx limit on request size also caps it. A 5,000-character password is in the test suite.
+
+**Username rules: 3–30 characters, letters, numbers, `_`, `.`, `-`. Unique ignoring case; displayed as typed.** Disallowing `@` is technically required (see above). **The length limits and allowed characters are our guess. Confirm with the product owner.**
+
+**Email is checked loosely (something@something.something) and stored lowercased.** Real validation needs the `email-validator` package, which is not in the stack. We do not send email, so a typo costs her nothing yet. Revisit if password reset by email is ever in scope.
+
+**Case-insensitive username uniqueness is enforced by a unique index on `lower(username)`.** The service checks first and gives a friendly 409. The index is the backstop if two sign-ups with the same name arrive at the same instant; that rare race currently becomes a 500 instead of a 409. Alternative: catch `IntegrityError` in the repository and translate it. Not done, because it is unlikely for a single-user app; noted for later.
+
+**Constraint naming convention on `Base.metadata`.** Every index and constraint gets a predictable name. SQLite migrations can only change constraints that have names, and this has to be in place before the first migration.
+
+**`UTCDateTime` column type.** SQLite drops timezones, so this type reattaches UTC when reading, and refuses to store a timestamp with no timezone. Every `_at` field comes back as UTC (`...Z` in JSON).
+
+**The first migration was autogenerated, then corrected by hand.** Autogenerate missed the `lower(username)` index and referenced a type it never imported. `tests/test_migrations.py` now checks that migrating an empty database gives exactly the models' schema, that the case-insensitive index works, and that downgrade works. CI catches a forgotten migration.
+
+**Tests use Argon2 with tiny cost settings.** Real Argon2 settings take about 0.15 s per hash. Tests inject a cheap `Argon2Hasher`, still real Argon2id, through the `get_password_hasher` dependency. The suite runs in about 1 s.
+
+**pytest treats warnings as errors.** An unexpected warning is a bug nobody has looked at yet.
+
+## Stage 3: backend patterns
+
+**Approved by the team 2026-10-05:** `python-multipart`; PDFs stored on local disk (a Docker named volume in production).
+
+**Endpoints.**
+- `POST /api/v1/patterns` uploads a PDF. It is a multipart form with `title`, optional `designer`, and `file`. Returns 201 and `Location: /api/v1/patterns/{id}`.
+- `GET /api/v1/patterns` lists her patterns, with `q`, `sort`, `page`, and `page_size`, in the standard envelope.
+- `GET /api/v1/patterns/{id}` returns one pattern. It exists so the `Location` header points somewhere real.
+
+There is no endpoint to open or download the PDF itself yet. Story 1 asks to upload and to *see the list*, not to view files. **Ask the product owner** whether viewing belongs in Story 1 or a later story. It is about 15 lines and one test file.
+
+**Ownership is enforced in the repository, not the router.** Every `PatternRepository` method requires `owner_id`, and there is no method that reads a pattern without one. Another user's pattern returns 404 `pattern_not_found`, the same as one that does not exist, so ids reveal nothing. Tested at the repository, service, and API levels.
+
+**Duplicate titles: exact, case-sensitive, per user.** "Chloe" and "chloe" can both exist. Two different users can each have "Chloe". The service checks first and returns 409 `duplicate_title`. A unique constraint on `(owner_id, title)` is the backstop. If two uploads race past the check, the database refuses the second, and the service deletes its already-saved file so no orphan uses storage (tested).
+
+**Titles are trimmed of leading and trailing spaces before the duplicate check.** "Chloe " and "Chloe" are therefore the same title. Spaces at the ends are almost always accidental, and invisible in a list. **Confirm with the product owner**, since she asked for exact matching.
+
+**Title: required, 1–200 characters. Designer: optional, up to 200; a blank box means none.** The 200-character limit is our guess. **Confirm with the product owner.**
+
+**100 MB means 100 × 1024 × 1024 bytes (104,857,600).** That is how Finder, Files, and Windows usually report sizes, so a file her iPad shows as "100 MB" will fit. Exactly 100 MiB is accepted, and one byte more is refused with 413 `file_too_large`. Both were verified against the real server.
+
+**Too large is 413, not-a-PDF is 422.** Neither is a business rule (409). 413 is HTTP's specific status for an oversized body, and nginx will return 413 for the same thing in Stage 5, so the frontend handles one code. Not-a-PDF means the request content is unusable, which is a 422. Both use the standard error envelope (`InvalidContentError` → 422, `TooLargeError` → 413).
+
+**"Is it a PDF?" means `%PDF-` appears in the first 1,024 bytes.** That is how PDF readers decide, and some tools write a few bytes before it. The file name and the browser's `Content-Type` are ignored, because both are easy to fake. This does not prove the PDF is undamaged. A corrupt or password-protected PDF with a valid header is accepted. Deeper checks would need a PDF library, which is not in the stack.
+
+**Checks run cheapest-first: duplicate title, then the PDF header, then streaming to disk.** A refused upload never writes a file. Files are copied in 1 MiB chunks to a `.partial` file, and renamed only when complete. A too-large or failed upload deletes its partial file (tested), so a half-written file is never visible.
+
+**Stored file names are random 32-hex-character keys, not her file names.** A name like `../../etc/passwd` can never touch the disk. Her original file name is kept (last path segment only, max 255 characters) for display. Files sit in `<STORAGE_DIR>/<first 2 chars>/<key>.pdf` so no single folder grows huge.
+
+**Storage cost.** About 1 MB of disk per MB of PDF, with no per-request fees. Her three sample files total 8 MB. A library of 500 patterns at an average of 5 MB is about 2.5 GB, which fits comfortably on any small server's disk. Trade-off: the team must back up the Docker volume. Moving to S3-compatible storage later only means writing a second `FileStore` class; the service does not change.
+
+**Known limit before Stage 5: the server receives the whole upload before checking its size.** `python-multipart` spools the full body to a temp file before our code runs. So someone could send a 5 GB request and use 5 GB of temp disk, briefly. nginx's `client_max_body_size` in Stage 5 will stop oversized requests before they reach the app. Until then, do not expose uvicorn directly to the internet.
+
+**Sorting: `title`, `designer`, `created_at`, each ascending or descending (leading `-`). Default `-created_at`, newest first.** Title and designer sorts ignore capitalization, the way people read lists. Patterns with no designer go last in both directions. `id` breaks ties so page boundaries never shift. Anything not on the whitelist is a 422.
+
+**Search (`q`): case-insensitive "contains" over title and designer.** `%` and `_` in her search are literal text, so "50% wool" finds "50% wool", not everything. Search is required by the cross-project conventions even though the search *story* comes later; that story's tags and clip filters are not built.
+
+**No separate index on `patterns.owner_id`.** The `(owner_id, title)` unique index starts with `owner_id`, so it already serves every "my patterns" query. A second index would only slow down writes.
+
+**Constraint naming convention now uses every column (`column_0_N_name`).** Autogenerate named the `(owner_id, title)` constraint `uq_patterns_owner_id`, which hides that it covers two columns. Existing single-column names are unchanged; the migration test confirms this.
+
+**Upload form fields are separate parameters, not a Pydantic form model.** FastAPI nests a form model under its own key when the same form also has a file part, so uploads failed with "body.fields: Field required". The validation rules live in shared types (`Title`, `Designer`) in `app/schemas/pattern.py` instead.
+
+**Tested with the product owner's real files:**
+
+| File | Size | Result |
+|---|---|---|
+| Sarah Sweater (A4/Letter) | 0.4 MB | uploaded |
+| Chloe | 2.1 MB | uploaded, stored byte-identical |
+| Sarah Sweater instructions | 5.7 MB | uploaded |
+| Team brief | 9.5 MB | uploaded |
+| Exactly 100 MiB | 100 MB | uploaded |
+| 100 MiB + 9 bytes | 100 MB | 413 |
+| 1 MB of random bytes named `.pdf` | 1 MB | 422 |
+
+## Stage 4: frontend
+
+**Pages.**
+
+| Page | Purpose |
+|---|---|
+| `/sign-in` | Username or email, plus password |
+| `/sign-up` | Create an account |
+| `/patterns` | Her library, newest first, 25 per page |
+| `/patterns/new` | Upload a pattern |
+
+`/` goes to the library. Library pages need a signed-in user; anyone else is sent to sign in, then returned to the page they wanted. Sign-in and sign-up send an already-signed-in user to the library.
+
+**Who is signed in is a TanStack Query query (`GET /users/me`), not React context or a state library.** A 401 from `/users/me` means "nobody", which is a normal answer, not an error. If *any* request later returns 401 `not_authenticated` (she signed out on her laptop, say), a global query-cache handler marks her signed out and the route guard sends her to sign in. Alternative: an auth React context. Not taken, because the signed-in user is server state, and the constitution says TanStack Query owns server state.
+
+**After sign-in, the "already signed in" guard does the redirect.** Successful sign-in updates the cached user, and the guard on the sign-in page sends her to where she was headed. Navigating from the form as well raced with the guard; tests caught it sending her to the library instead of the upload page she had asked for.
+
+**Client-side validation mirrors the backend's rules and wording, but the backend stays the authority.**
+- Messages appear on submit, not while typing, which is less noisy on an iPad keyboard.
+- Each message is tied to its input with `aria-describedby`. The input gets `aria-invalid`, and focus moves to the first invalid field.
+- Each message starts with a hidden "Error:" for screen readers and a visible ⚠, so meaning never depends on red alone.
+
+**Server errors go next to the field they are about.** `username_taken` goes to Username, `email_taken` to Email, `duplicate_title` to Title, and `not_a_pdf` and `file_too_large` to the file input. Anything else, including "can't reach the server", shows as one alert at the top of the form.
+
+**Focus after an error happens in an effect, after React renders.** Focusing immediately worked for errors found when she submits, but not for errors that come back from the server later. The browser walkthrough caught this; both cases are now tested.
+
+**The upload shows "Uploading…", not a progress bar.** `fetch` cannot report upload progress. A progress bar would need `XMLHttpRequest`, outside the generated typed client. The button is disabled during upload, so a double-tap cannot send the file twice. **Ask the product owner** whether a percentage matters for her largest files.
+
+**No search box or sort controls yet.** The API supports them for the cross-project convention, but they belong to the search story. Paging is included because without it she could not see pattern 26.
+
+**`fetch` is looked up on every call, not captured once.** openapi-fetch keeps the `fetch` that existed when the client module loaded, which bypasses MSW in tests (every test failed this way at first). `fetch: (r) => globalThis.fetch(r)` behaves identically in browsers.
+
+**Tests use Node's `FormData`, `File`, and `Blob` instead of jsdom's.** Vitest's jsdom environment mixes jsdom's `FormData` with Node's `fetch`, and Node cannot send jsdom's `FormData`. Real browsers do not have this split. `test_setup.ts` swaps in Node's versions. Alternative: the `happy-dom` environment. Not taken, because it is outside the stack.
+
+**Separate `tsconfig.test.json`.** Tests need Node types (for the swap above). App code does not get them, so a stray `node:` import in a page is a type error.
+
+**`FormEvent` replaced by `SubmitEvent`.** `@types/react` 19.3 marks `FormEvent` deprecated; lint caught it. Suggest adding it to the constitution's "deprecated patterns" list.
+
+**One flaky test found and fixed.** After an upload, the "Added" message and the library's "Loading…" message can both be on screen for a moment. The test asked for "the" status message and sometimes got the wrong one. It now finds its message by text. 10 consecutive full runs passed afterwards.
+
+**Checked in a real browser at iPad size (820×1180) against the real backend.** Sign-up, uploading the three real PDFs, the duplicate-title error with focus, sign-out, sign-in by email, and a second account seeing an empty library all worked. Keyboard Tab order goes through the header links and buttons, then the main action. These checks become the Playwright smoke test in Stage 5.
+
+## Stage 5: Docker, nginx, smoke test, deploy check
+
+**What was verified, and how.** The AI pairing environment had Docker, but Docker Hub was blocked, so **the images themselves have not been built yet.** The first CI run (the new `e2e` job) is the real build. What *was* verified here:
+- `docker compose config` accepts the Compose file.
+- Real nginx (1.24, from Ubuntu; the image uses 1.29) ran our exact `nginx.conf` (`nginx -t` passes) in front of:
+  - the backend, installed with production dependencies only, running as a non-root user with the container's exact start command and `SESSION_COOKIE_SECURE=true`;
+  - the production frontend build.
+- Against that stack, all 22 HTTP checks in `infra/deploy-check.sh --no-docker` and the Playwright smoke test passed. A PDF of exactly 100 MiB uploaded through nginx in 0.35 s.
+- The backend ran on Python 3.13 in that rehearsal (the image uses 3.14), because the only 3.14 install was in a folder the non-root user could not read.
+
+**Not yet verified:** the Dockerfiles build; the image tags exist (`python:3.14-slim`, `node:24-slim`, `nginxinc/nginx-unprivileged:1.29-alpine`, `ghcr.io/astral-sh/uv:0.11`); and the Docker-only checks (non-root `id -u`, unpublished backend port, data surviving `docker compose restart`). All of these run in CI.
+
+**Build contexts are the app folders, so each app's `.dockerignore` applies.** Dockerfiles live in `infra/docker/` as the layout requires. `nginx.conf` reaches the frontend image through a named build context (`additional_contexts: infra`) instead of widening the context to the whole repo. Alternative: mount `nginx.conf` at runtime. Not taken, because the image should be complete on its own.
+
+**Backend image.** uv installs locked production dependencies in a builder stage; the runtime stage copies only the virtual environment and the code. No compilers, uv, tests, or dev tools ship. It runs as uid 1001. Migrations run on start (`alembic upgrade head && exec uvicorn …`). That is safe with one backend container; with several, migrations should move to a separate one-off step.
+
+**Frontend image: `nginxinc/nginx-unprivileged`.** This is NGINX's official image that runs as a non-root user and listens on 8080. Alternative: the standard `nginx` image, whose main process runs as root. Not taken, because the constitution requires non-root containers.
+
+**Two named volumes: `sqlite-data` and `pattern-pdfs`.** They can be backed up and sized separately. The PDFs are the large, valuable part.
+
+**Only nginx is published (port 8080). The backend has no host port.** So uvicorn can safely trust `X-Forwarded-*` headers from anyone: only nginx can reach it.
+
+**Upload limits at two layers.**
+
+| Upload size | Who refuses it | Response |
+|---|---|---|
+| 100 MiB or less | nobody | 201 |
+| Up to 101 MiB | backend | 413 `file_too_large` |
+| Over 101 MiB | nginx, from the `Content-Length` header, without reading the body | 413, same JSON message |
+
+nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its multipart wrapper; verified. **This closes the Stage 3 gap** where the backend received an entire oversized upload before refusing it.
+
+**`proxy_request_buffering off`.** nginx streams uploads to the backend instead of first writing up to 100 MB to its own temp disk. Timeouts are 300 s, because a 100 MB upload over slow Wi-Fi takes minutes.
+
+**nginx's own errors use the API's error envelope.** 413 becomes `file_too_large`, and 502, 503, and 504 become `service_unavailable` ("Pattern Clipper is restarting…"). Without this, the frontend would get nginx's HTML error page. Verified with the backend stopped.
+
+**Security headers.**
+- A strict Content-Security-Policy (`'self'` only). The build was checked: no inline scripts or styles, so nothing is blocked.
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`.
+- `server_tokens off`, which hides the nginx version.
+
+**Caching.** Hashed `/assets/*` files are cached for a year. `index.html` is never cached, so a new deploy reaches her iPad on the next visit.
+
+**Secure cookies stay on in Compose (`SESSION_COOKIE_SECURE=true`).** Browsers accept Secure cookies on `http://localhost`, so local Docker works. Testing from a real iPad over plain HTTP on the same Wi-Fi needs `SESSION_COOKIE_SECURE=false` in `.env`. A real deployment needs HTTPS in front of nginx: a hosting platform's TLS, or a reverse proxy such as Caddy. **Choosing a host is a team decision not yet made.**
+
+**PostgreSQL is a commented-out `db` service.** Switching also needs the `psycopg` driver, which is a new dependency, so it is listed as a step to ask about, not installed.
+
+**Playwright: one happy-path test, at iPad size, in Chromium.** It signs up, uploads a real (tiny, generated) PDF, sees it, signs out, and signs back in by email. It uses a unique username per run, so it can run against a stack that already has data. WebKit (Safari's engine) would be closer to her iPad, but CI and the course environment install Chromium. Adding WebKit later is one line in `playwright.config.ts`.
+
+**`infra/deploy-check.sh` covers what a browser test cannot see.** It checks headers, caching, both upload limits, cookie flags, non-root containers, that the backend port is not published, both healthchecks, and that sign-in and patterns survive a container restart. It runs in CI after `docker compose up --wait`, and anyone can run it on their machine.
+
+**CI gains an `e2e` job** after the lint and test jobs. It builds the stack, runs the deploy check and the Playwright test, uploads the Playwright report and container logs on failure, and always tears the stack down.
+
+## Open follow-ups for the product owner
+
+1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
+2. **Sign-up signs her straight in:** fine?
+3. **400-day cookie:** should using the app renew it, so she is only signed out after 400 days *without* using that device?
+4. **Titles:** is a 200-character maximum fine? Should "Chloe " (trailing space) count as the same title as "Chloe"? We assumed yes.
+5. **Viewing a PDF:** is opening or downloading the PDF part of Story 1, or a later story?
+6. **Upload progress:** is "Uploading…" enough, or does she want a percentage for large files?
+
+## Open decisions for the team
+
+1. **Where to host,** and how HTTPS is provided. Required before she can use it on her iPad away from home.
+2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.

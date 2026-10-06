@@ -1,0 +1,79 @@
+"""Domain error types.
+
+Services raise these. They know nothing about HTTP. The API layer maps
+each subclass to a status code and the standard error envelope.
+"""
+
+
+class DomainError(Exception):
+    """Base class. `code` is the machine-readable snake_case value clients see."""
+
+    code: str = "domain_error"
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+class NotFoundError(DomainError):
+    """The resource does not exist, or the current user may not see it. Maps to 404."""
+
+    code = "not_found"
+
+
+class BusinessRuleError(DomainError):
+    """A business rule refused the request. Maps to 409."""
+
+    code = "business_rule_violation"
+
+
+class AuthenticationError(DomainError):
+    """The caller is not signed in, or their session is no longer valid. Maps to 401."""
+
+    code = "not_authenticated"
+
+
+class InvalidContentError(DomainError):
+    """The request was well-formed but its content is unusable (e.g. not a PDF). Maps to 422."""
+
+    code = "invalid_content"
+
+
+class TooLargeError(DomainError):
+    """The request body exceeds a size limit. Maps to 413."""
+
+    code = "too_large"
+
+
+# --- Accounts ---------------------------------------------------------------
+
+
+class UsernameTakenError(BusinessRuleError):
+    code = "username_taken"
+
+
+class EmailTakenError(BusinessRuleError):
+    code = "email_taken"
+
+
+class InvalidCredentialsError(AuthenticationError):
+    code = "invalid_credentials"
+
+
+# --- Patterns ---------------------------------------------------------------
+
+
+class DuplicatePatternTitleError(BusinessRuleError):
+    code = "duplicate_title"
+
+
+class NotAPdfError(InvalidContentError):
+    code = "not_a_pdf"
+
+
+class FileTooLargeError(TooLargeError):
+    code = "file_too_large"
+
+
+class PatternNotFoundError(NotFoundError):
+    code = "pattern_not_found"

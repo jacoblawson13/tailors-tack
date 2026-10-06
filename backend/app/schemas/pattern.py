@@ -1,0 +1,34 @@
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+
+# Validated types for the upload form's text fields. They are used as separate
+# form parameters (not a form model) because FastAPI nests a form model under its
+# own key when the same form also carries a file part.
+
+# 200 characters is a technical guess, pending product owner confirmation.
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    """Designer is optional; an empty box on the form means 'no designer'."""
+    return value or None
+
+
+Designer = Annotated[
+    str | None,
+    StringConstraints(strip_whitespace=True, max_length=200),
+    AfterValidator(_blank_to_none),
+]
+
+
+class PatternRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    designer: str | None
+    file_size_bytes: int
+    original_filename: str
+    created_at: datetime
