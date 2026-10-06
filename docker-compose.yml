@@ -1,0 +1,88 @@
+# Pattern Clipper: production-shaped local stack.
+#
+#   docker compose up --build        then open http://localhost:8080
+#
+# Only the frontend (nginx) is published. The backend is reachable only from
+# nginx over the private network, so the browser always sees one origin.
+
+name: pattern-clipper
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../infra/docker/backend.Dockerfile
+    environment:
+      DATABASE_URL: sqlite:////data/db/pattern_clipper.db
+      STORAGE_DIR: /data/pdfs
+      # Secure (HTTPS-only) cookies. Browsers also accept them on http://localhost.
+      # Set to false only to test from another device over plain HTTP (e.g. an iPad on your Wi-Fi).
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+    volumes:
+      - sqlite-data:/data/db
+      - pattern-pdfs:/data/pdfs
+    networks: [app]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../infra/docker/frontend.Dockerfile
+      additional_contexts:
+        infra: ./infra/docker
+    ports:
+      - "${PORT:-8080}:8080"
+    networks: [app]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # Through nginx to the backend: proves both the static site and the proxy work.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  # PostgreSQL, when the team outgrows SQLite. To switch:
+  #   1. Uncomment this service and the postgres-data volume below.
+  #   2. Add the driver to the backend: `uv add "psycopg[binary]"` (a new dependency: ask first).
+  #   3. Set backend DATABASE_URL to postgresql+psycopg://pattern_clipper:${POSTGRES_PASSWORD}@db:5432/pattern_clipper
+  #   4. Add `depends_on: { db: { condition: service_healthy } }` to backend.
+  #
+  # db:
+  #   image: postgres:18-alpine
+  #   environment:
+  #     POSTGRES_DB: pattern_clipper
+  #     POSTGRES_USER: pattern_clipper
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  #   volumes:
+  #     - postgres-data:/var/lib/postgresql
+  #   networks: [app]
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U pattern_clipper -d pattern_clipper"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   restart: unless-stopped
+
+volumes:
+  # Two volumes so the database and the PDFs can be backed up (and sized) separately.
+  sqlite-data:
+  pattern-pdfs:
+  # postgres-data:
+
+networks:
+  app:
