@@ -97,10 +97,11 @@ if [[ "$CHECK_DOCKER" == true ]]; then
   echo "Containers"
   check "backend runs as non-root" test "$(docker compose exec -T backend id -u)" != 0
   check "frontend runs as non-root" test "$(docker compose exec -T frontend id -u)" != 0
-  # `docker compose port` prints ":0" (not nothing) when the port is not published.
+  # For an unpublished port, `docker compose port` prints nothing, ":0", or
+  # "invalid IP:0" depending on the Compose version. Host port 0 means unpublished.
   BACKEND_PORT="$(docker compose port backend 8000 2>/dev/null || true)"
   check "backend port 8000 is not published to the host" \
-    test -z "${BACKEND_PORT%:0}"
+    test -z "$(grep -v ':0$' <<<"$BACKEND_PORT" || true)"
   check "both services report healthy" \
     test "$(docker compose ps --format '{{.Health}}' | grep -c healthy)" = 2
 
