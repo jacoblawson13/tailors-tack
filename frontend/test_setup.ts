@@ -6,7 +6,7 @@ import { cleanup } from "@testing-library/react";
 
 import { resetFakePdf } from "./src/test/fakePdf";
 import { resetFake } from "./src/test/handlers";
-import { installIntersectionObserver } from "./src/test/intersectionObserver";
+import { installIntersectionObserver, resetScroll } from "./src/test/intersectionObserver";
 import { installScrollIntoView, scrollIntoView } from "./src/test/scroll";
 import { server } from "./src/test/server";
 
@@ -38,6 +38,7 @@ afterEach(() => {
   resetFake();
   resetFakePdf();
   scrollIntoView.mockClear();
+  resetScroll();
   cleanup();
 });
 afterAll(() => {

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
+
 ### Added
 - Zoom and page jump in the pattern viewer (backlog item 2, Step 2).
   - Zoom out, zoom in and "Fit width" buttons, from 50% to 300%. Pages redraw sharp at each level, and the page being read stays in view.
