@@ -232,7 +232,8 @@ async def test_read_own_pattern_file_with_unicode_filename_is_sanitized(
     response = await signed_in.get(f"/api/v1/patterns/{created['id']}/file")
 
     assert response.status_code == 200
-    assert response.headers["content-disposition"].startswith('inline; filename="chloe-pattern.pdf"')
+    disposition = response.headers["content-disposition"]
+    assert disposition.startswith('inline; filename="chloe-pattern.pdf"')
     assert response.content == MINIMAL_PDF
 
 
