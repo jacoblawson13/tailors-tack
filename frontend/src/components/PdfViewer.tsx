@@ -1,9 +1,22 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { openPdf, type PdfDocument, type PdfPage } from "../lib/pdf";
+import { errorMessage } from "../api/client";
+import { useCreateClip } from "../api/queries";
+
+import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
 import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
+import { ClipsBoard } from "./ClipsBoard";
+import { ClipForm, ClipSelector } from "./ClipTool";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -22,14 +35,18 @@ const FIT_WIDTH = 2; // Index of 1 in ZOOM_LEVELS.
 
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
 
-/** Shows every page of a PDF, top to bottom, drawing only the pages near the screen. */
-export function PdfViewer({ file }: { file: Blob }) {
+/**
+ * A pattern's PDF and its clips. She switches between the full PDF, with every page
+ * top to bottom (only the pages near the screen are drawn), and the Clips view.
+ */
+export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }) {
   // A new key starts a fresh attempt at opening the file.
   const [attempt, setAttempt] = useState(0);
   return (
     <OpenedPdf
       key={attempt}
       file={file}
+      patternId={patternId}
       onRetry={() => {
         setAttempt((n) => n + 1);
       }}
@@ -37,7 +54,15 @@ export function PdfViewer({ file }: { file: Blob }) {
   );
 }
 
-function OpenedPdf({ file, onRetry }: { file: Blob; onRetry: () => void }) {
+function OpenedPdf({
+  file,
+  patternId,
+  onRetry,
+}: {
+  file: Blob;
+  patternId: number;
+  onRetry: () => void;
+}) {
   const [opened, setOpened] = useState<Opened>({ status: "opening" });
 
   useEffect(() => {
@@ -80,10 +105,69 @@ function OpenedPdf({ file, onRetry }: { file: Blob; onRetry: () => void }) {
       </div>
     );
   }
-  return <PdfPages doc={opened.doc} />;
+  return <Workspace doc={opened.doc} patternId={patternId} />;
 }
 
-function PdfPages({ doc }: { doc: PdfDocument }) {
+/** The PDF and the Clips view take turns: the product owner wants one at a time. */
+function Workspace({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
+  const [view, setView] = useState<"pdf" | "clips">("pdf");
+  return (
+    <div>
+      <div role="group" aria-label="View" className="mb-4 flex gap-2">
+        <ViewButton
+          pressed={view === "pdf"}
+          onClick={() => {
+            setView("pdf");
+          }}
+        >
+          PDF
+        </ViewButton>
+        <ViewButton
+          pressed={view === "clips"}
+          onClick={() => {
+            setView("clips");
+          }}
+        >
+          Clips
+        </ViewButton>
+      </div>
+      {view === "pdf" ? (
+        <PdfPages doc={doc} patternId={patternId} />
+      ) : (
+        <ClipsBoard doc={doc} patternId={patternId} />
+      )}
+    </div>
+  );
+}
+
+/** A toggle button. Its pressed state shows in its border too, never color alone. */
+function ViewButton({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      variant={pressed ? "primary" : "secondary"}
+      aria-pressed={pressed}
+      className={pressed ? "underline decoration-2 underline-offset-4" : ""}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
+interface Selection {
+  pageNumber: number;
+  region: PdfRegion;
+}
+
+function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const [aspect, setAspect] = useState(LETTER_ASPECT);
   const [current, setCurrent] = useState(1);
   const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
@@ -94,6 +178,48 @@ function PdfPages({ doc }: { doc: PdfDocument }) {
   const figures = useRef(new Map<number, HTMLElement>());
   // The page to bring back into view once a new zoom level has been laid out.
   const keepInView = useRef<number | null>(null);
+
+  // The clip tool: whether it is on, the box she has drawn, and the last save.
+  const [clipping, setClipping] = useState(false);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [focusForm, setFocusForm] = useState(0);
+  const [saved, setSaved] = useState(false);
+  const createClip = useCreateClip(patternId);
+  const clipHintId = useId();
+
+  function select(pageNumber: number, region: PdfRegion, focusTitle: boolean) {
+    setSelection({ pageNumber, region });
+    setSaved(false);
+    createClip.reset();
+    if (focusTitle) setFocusForm((n) => n + 1);
+  }
+
+  function cancelSelection() {
+    const pageNumber = selection?.pageNumber;
+    setSelection(null);
+    createClip.reset();
+    if (pageNumber !== undefined) focusSelector(pageNumber);
+  }
+
+  function focusSelector(pageNumber: number) {
+    figures.current.get(pageNumber)?.querySelector<HTMLElement>('[role="application"]')?.focus();
+  }
+
+  function saveClip(title: string) {
+    if (!selection) return;
+    const { pageNumber, region } = selection;
+    createClip.mutate(
+      { page_number: pageNumber, ...region, title: title.trim() || null },
+      {
+        onSuccess: () => {
+          setSelection(null);
+          setSaved(true);
+          // Keep the tool on, so she can clip the next piece straight away.
+          focusSelector(pageNumber);
+        },
+      },
+    );
+  }
 
   const onCenterChange = useCallback((pageNumber: number, isCentered: boolean) => {
     if (isCentered) centered.current.add(pageNumber);
@@ -190,6 +316,28 @@ function PdfPages({ doc }: { doc: PdfDocument }) {
             Fit width
           </Button>
         </div>
+        <Button
+          variant={clipping ? "primary" : "secondary"}
+          aria-pressed={clipping}
+          className={clipping ? "underline decoration-2 underline-offset-4" : ""}
+          onClick={() => {
+            setClipping(!clipping);
+            setSelection(null);
+            setSaved(false);
+            createClip.reset();
+          }}
+        >
+          Clip an area
+        </Button>
+        {clipping && (
+          <p id={clipHintId} className="basis-full text-sm text-muted">
+            Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
+            Enter, move the box with the arrow keys, and resize it with Shift and the arrow keys.
+          </p>
+        )}
+        <p role="status" className="basis-full text-sm empty:hidden">
+          {saved ? "Clip saved. Switch to Clips to see it." : ""}
+        </p>
       </div>
       {/* Pages zoomed wider than the column scroll sideways inside this box. */}
       <div className="mt-4 space-y-4 overflow-x-auto pb-2">
@@ -203,7 +351,40 @@ function PdfPages({ doc }: { doc: PdfDocument }) {
             zoom={zoom}
             onCenterChange={onCenterChange}
             registerFigure={registerFigure}
-          />
+          >
+            {clipping && (
+              <ClipSelector
+                pageNumber={pageNumber}
+                region={selection?.pageNumber === pageNumber ? selection.region : null}
+                hintId={clipHintId}
+                onSelect={(region) => {
+                  // The arrow keys move the box; only a drag sends her on to the title.
+                  select(pageNumber, region, false);
+                }}
+                onDrawn={(region) => {
+                  select(pageNumber, region, true);
+                }}
+                onConfirm={() => {
+                  setFocusForm((n) => n + 1);
+                }}
+                onCancel={cancelSelection}
+              />
+            )}
+            {clipping && selection?.pageNumber === pageNumber && (
+              <ClipForm
+                region={selection.region}
+                focusRequest={focusForm}
+                saving={createClip.isPending}
+                serverError={
+                  createClip.isError
+                    ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
+                    : undefined
+                }
+                onSave={saveClip}
+                onCancel={cancelSelection}
+              />
+            )}
+          </PdfPageView>
         ))}
       </div>
     </div>
@@ -278,6 +459,8 @@ interface PdfPageViewProps {
   zoom: number;
   onCenterChange: (pageNumber: number, isCentered: boolean) => void;
   registerFigure: (pageNumber: number, figure: HTMLElement | null) => void;
+  /** Drawn over the page, such as the clip tool. */
+  children?: ReactNode;
 }
 
 function PdfPageView({
@@ -288,6 +471,7 @@ function PdfPageView({
   zoom,
   onCenterChange,
   registerFigure,
+  children,
 }: PdfPageViewProps) {
   const figureRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -365,6 +549,7 @@ function PdfPageView({
           Page {pageNumber} couldn’t be shown.
         </p>
       )}
+      {children}
     </figure>
   );
 }

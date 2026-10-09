@@ -65,6 +65,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/clips": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Clips
+     * @description This pattern's clips, oldest first by default. Never another pattern's.
+     */
+    get: operations["list_clips_api_v1_patterns__pattern_id__clips_get"];
+    put?: never;
+    /**
+     * Create Clip
+     * @description Save a rectangle from one page of the pattern as a clip.
+     */
+    post: operations["create_clip_api_v1_patterns__pattern_id__clips_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/clips/{clip_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Clip */
+    get: operations["read_clip_api_v1_patterns__pattern_id__clips__clip_id__get"];
+    put?: never;
+    post?: never;
+    /** Delete Clip */
+    delete: operations["delete_clip_api_v1_patterns__pattern_id__clips__clip_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Rename Clip
+     * @description Change the title. An empty title makes the clip untitled.
+     */
+    patch: operations["rename_clip_api_v1_patterns__pattern_id__clips__clip_id__patch"];
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/file": {
     parameters: {
       query?: never;
@@ -188,6 +234,77 @@ export interface components {
        */
       title: string;
     };
+    /** ClipCreate */
+    ClipCreate: {
+      /**
+       * Height
+       * @example 0.25
+       */
+      height: number;
+      /**
+       * Page Number
+       * @example 3
+       */
+      page_number: number;
+      /**
+       * Title
+       * @example Yardage
+       */
+      title?: string | null;
+      /**
+       * Width
+       * @example 0.5
+       */
+      width: number;
+      /**
+       * X
+       * @example 0.1
+       */
+      x: number;
+      /**
+       * Y
+       * @example 0.2
+       */
+      y: number;
+    };
+    /** ClipRead */
+    ClipRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Height */
+      height: number;
+      /** Id */
+      id: number;
+      /** Page Number */
+      page_number: number;
+      /** Pattern Id */
+      pattern_id: number;
+      /** Title */
+      title: string | null;
+      /** Width */
+      width: number;
+      /** X */
+      x: number;
+      /** Y */
+      y: number;
+    };
+    /** ClipRename */
+    ClipRename: {
+      /**
+       * Title
+       * @example Yardage
+       */
+      title?: string | null;
+    };
+    /**
+     * ClipSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    ClipSort: "created_at" | "-created_at" | "title" | "-title" | "page_number" | "-page_number";
     /** ErrorResponse */
     ErrorResponse: {
       /**
@@ -213,6 +330,17 @@ export interface components {
        * @constant
        */
       status: "ok";
+    };
+    /** Page[ClipRead] */
+    Page_ClipRead_: {
+      /** Items */
+      items: components["schemas"]["ClipRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
     };
     /** Page[PatternRead] */
     Page_PatternRead_: {
@@ -473,6 +601,266 @@ export interface operations {
         };
       };
       /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_clips_api_v1_patterns__pattern_id__clips_get: {
+    parameters: {
+      query?: {
+        /** @description Search clip titles. */
+        q?: string | null;
+        sort?: components["schemas"]["ClipSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ClipRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_clip_api_v1_patterns__pattern_id__clips_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClipCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The rectangle is not on the page */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_clip_api_v1_patterns__pattern_id__clips__clip_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_clip_api_v1_patterns__pattern_id__clips__clip_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  rename_clip_api_v1_patterns__pattern_id__clips__clip_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClipRename"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
       404: {
         headers: {
           [name: string]: unknown;

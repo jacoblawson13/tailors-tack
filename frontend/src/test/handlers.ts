@@ -7,7 +7,7 @@
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
 
-import type { Pattern, PatternPage, User } from "../api/client";
+import type { Clip, ClipCreate, Pattern, PatternPage, User } from "../api/client";
 
 interface StoredUser extends User {
   password: string;
@@ -16,15 +16,23 @@ interface StoredUser extends User {
 interface FakeState {
   users: StoredUser[];
   patterns: (Pattern & { ownerId: number })[];
+  clips: (Clip & { isDeleted: boolean })[];
   signedInUserId: number | null;
   nextId: number;
 }
 
-export const fake: FakeState = { users: [], patterns: [], signedInUserId: null, nextId: 1 };
+export const fake: FakeState = {
+  users: [],
+  patterns: [],
+  clips: [],
+  signedInUserId: null,
+  nextId: 1,
+};
 
 export function resetFake(): void {
   fake.users = [];
   fake.patterns = [];
+  fake.clips = [];
   fake.signedInUserId = null;
   fake.nextId = 1;
 }
@@ -59,6 +67,39 @@ export function seedPatterns(count: number, ownerId: number): void {
   }
 }
 
+/** Add a clip to a pattern. Returns it. */
+export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
+  const clip = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    page_number: 1,
+    x: 0.1,
+    y: 0.2,
+    width: 0.5,
+    height: 0.25,
+    title: null,
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+    isDeleted: false,
+  };
+  fake.clips.push(clip);
+  return publicClip(clip);
+}
+
+function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
+  return {
+    id: clip.id,
+    pattern_id: clip.pattern_id,
+    page_number: clip.page_number,
+    x: clip.x,
+    y: clip.y,
+    width: clip.width,
+    height: clip.height,
+    title: clip.title,
+    created_at: clip.created_at,
+  };
+}
+
 /** The fake PDF module never parses these bytes; they only need to arrive. */
 const FAKE_PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n%fake\n");
 
@@ -90,6 +131,22 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
 function currentUser(): StoredUser | undefined {
   return fake.users.find((u) => u.id === fake.signedInUserId);
 }
+
+const patternNotFound = (id: unknown) =>
+  error(404, "pattern_not_found", `Pattern ${String(id)} does not exist.`);
+const clipNotFound = (id: unknown) =>
+  error(404, "clip_not_found", `Clip ${String(id)} does not exist.`);
+
+function ownPattern(user: StoredUser, id: unknown) {
+  return fake.patterns.find((p) => p.id === Number(id) && p.ownerId === user.id);
+}
+
+function liveClip(patternId: number, id: unknown) {
+  return fake.clips.find((c) => c.id === Number(id) && c.pattern_id === patternId && !c.isDeleted);
+}
+
+/** Blank or missing means untitled, as on the real API. */
+const cleanTitle = (title: string | null | undefined) => title?.trim() || null;
 
 const API = "*/api/v1";
 
@@ -198,6 +255,69 @@ export const handlers: RequestHandler[] = [
       status: 201,
       headers: { Location: `/api/v1/patterns/${String(pattern.id)}` },
     });
+  }),
+
+  http.get(`${API}/patterns/:id/clips`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const clips = fake.clips
+      .filter((c) => c.pattern_id === pattern.id && !c.isDeleted)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: clips.slice((page - 1) * pageSize, page * pageSize).map(publicClip),
+      total: clips.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/clips`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as ClipCreate;
+    const clip = {
+      ...body,
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      title: cleanTitle(body.title),
+      created_at: new Date().toISOString(),
+      isDeleted: false,
+    };
+    fake.clips.push(clip);
+    return HttpResponse.json(publicClip(clip), {
+      status: 201,
+      headers: { Location: `/api/v1/patterns/${String(pattern.id)}/clips/${String(clip.id)}` },
+    });
+  }),
+
+  http.patch(`${API}/patterns/:id/clips/:clipId`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    const body = (await request.json()) as { title?: string | null };
+    clip.title = cleanTitle(body.title);
+    return HttpResponse.json(publicClip(clip));
+  }),
+
+  http.delete(`${API}/patterns/:id/clips/:clipId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    clip.isDeleted = true;
+    return new HttpResponse(null, { status: 204 });
   }),
 
   http.get(`${API}/patterns/:id/file`, ({ params }) => {
