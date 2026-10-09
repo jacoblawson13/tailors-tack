@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { openPdf, type PdfDocument, type PdfPage } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
+import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
+import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
 const NEAR_SCREEN = "100% 0px";
@@ -11,6 +13,12 @@ const MIDDLE_LINE = "-50% 0px -50% 0px";
 
 // Until a page has loaded we only know page 1's shape; US Letter is the guess before that.
 const LETTER_ASPECT = { width: 612, height: 792 };
+
+// Zoom levels, as a share of the reading column's width. 1 means the page fits the
+// column. 3 is the top: past that, Safari's canvas limit (see lib/pdf.ts) makes an
+// iPad draw the page at lower density, so zooming further would only blur it.
+const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+const FIT_WIDTH = 2; // Index of 1 in ZOOM_LEVELS.
 
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
 
@@ -78,15 +86,43 @@ function OpenedPdf({ file, onRetry }: { file: Blob; onRetry: () => void }) {
 function PdfPages({ doc }: { doc: PdfDocument }) {
   const [aspect, setAspect] = useState(LETTER_ASPECT);
   const [current, setCurrent] = useState(1);
+  const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
+  const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
   // between two pages is there, and then the current page stays what it was.
   const centered = useRef(new Set<number>());
+  const figures = useRef(new Map<number, HTMLElement>());
+  // The page to bring back into view once a new zoom level has been laid out.
+  const keepInView = useRef<number | null>(null);
 
   const onCenterChange = useCallback((pageNumber: number, isCentered: boolean) => {
     if (isCentered) centered.current.add(pageNumber);
     else centered.current.delete(pageNumber);
     if (centered.current.size > 0) setCurrent(Math.min(...centered.current));
   }, []);
+
+  const registerFigure = useCallback((pageNumber: number, figure: HTMLElement | null) => {
+    if (figure) figures.current.set(pageNumber, figure);
+    else figures.current.delete(pageNumber);
+  }, []);
+
+  const scrollToPage = useCallback((pageNumber: number) => {
+    // Instant, not smooth: a smooth scroll past twenty pages would draw all twenty.
+    figures.current.get(pageNumber)?.scrollIntoView({ block: "start" });
+  }, []);
+
+  function changeZoom(level: number) {
+    keepInView.current = current;
+    setZoomLevel(level);
+  }
+
+  // Zooming changes every page's height, which would leave her somewhere else in the
+  // pattern. Before the browser paints, scroll the page she was reading back into view.
+  useLayoutEffect(() => {
+    if (keepInView.current === null) return;
+    scrollToPage(keepInView.current);
+    keepInView.current = null;
+  }, [zoom, scrollToPage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,10 +141,58 @@ function PdfPages({ doc }: { doc: PdfDocument }) {
 
   return (
     <div>
-      <p className="sticky top-0 z-10 border-b border-ink/10 bg-paper/95 py-2 text-sm">
-        Page {current} of {doc.pageCount}
-      </p>
-      <div className="mt-4 space-y-4">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2">
+        <p className="text-sm">
+          Page {current} of {doc.pageCount}
+        </p>
+        <PageJump
+          pageCount={doc.pageCount}
+          onJump={(pageNumber) => {
+            setCurrent(pageNumber);
+            scrollToPage(pageNumber);
+          }}
+        />
+        <div role="group" aria-label="Zoom" className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            className="px-3"
+            aria-label="Zoom out"
+            disabled={zoomLevel === 0}
+            onClick={() => {
+              changeZoom(zoomLevel - 1);
+            }}
+          >
+            <span aria-hidden="true">−</span>
+          </Button>
+          <p aria-live="polite" className="w-14 text-center text-sm">
+            <span className="sr-only">Zoom </span>
+            {Math.round(zoom * 100)}%
+          </p>
+          <Button
+            variant="secondary"
+            className="px-3"
+            aria-label="Zoom in"
+            disabled={zoomLevel === ZOOM_LEVELS.length - 1}
+            onClick={() => {
+              changeZoom(zoomLevel + 1);
+            }}
+          >
+            <span aria-hidden="true">+</span>
+          </Button>
+          <Button
+            variant="secondary"
+            className="px-3"
+            disabled={zoomLevel === FIT_WIDTH}
+            onClick={() => {
+              changeZoom(FIT_WIDTH);
+            }}
+          >
+            Fit width
+          </Button>
+        </div>
+      </div>
+      {/* Pages zoomed wider than the column scroll sideways inside this box. */}
+      <div className="mt-4 space-y-4 overflow-x-auto pb-2">
         {pageNumbers.map((pageNumber) => (
           <PdfPageView
             key={pageNumber}
@@ -116,11 +200,72 @@ function PdfPages({ doc }: { doc: PdfDocument }) {
             pageNumber={pageNumber}
             pageCount={doc.pageCount}
             placeholderAspect={aspect}
+            zoom={zoom}
             onCenterChange={onCenterChange}
+            registerFigure={registerFigure}
           />
         ))}
       </div>
     </div>
+  );
+}
+
+/** "Go to page" box. Invalid input never moves the viewer; it explains what to type. */
+function PageJump({
+  pageCount,
+  onJump,
+}: {
+  pageCount: number;
+  onJump: (pageNumber: number) => void;
+}) {
+  const id = useId();
+  const errorId = `${id}-error`;
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | undefined>();
+
+  return (
+    <>
+      <form
+        noValidate
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const problem = validatePageNumber(value, pageCount);
+          setError(problem);
+          if (problem) return;
+          onJump(Number(value.trim()));
+          setValue("");
+        }}
+      >
+        <label htmlFor={id} className="text-sm font-medium">
+          Go to page
+        </label>
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`min-h-11 w-20 rounded-md border bg-white px-3 py-2 text-base ${
+            error ? "border-2 border-danger" : "border-ink/30"
+          }`}
+        />
+        <Button type="submit" variant="secondary" className="px-4">
+          Go
+        </Button>
+      </form>
+      {/* Its own row at the bottom of the toolbar, so the controls never jump around. */}
+      {error && (
+        <div className="order-last basis-full">
+          <FieldError id={errorId} message={error} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -129,7 +274,10 @@ interface PdfPageViewProps {
   pageNumber: number;
   pageCount: number;
   placeholderAspect: { width: number; height: number };
+  /** Share of the reading column's width the page takes up. */
+  zoom: number;
   onCenterChange: (pageNumber: number, isCentered: boolean) => void;
+  registerFigure: (pageNumber: number, figure: HTMLElement | null) => void;
 }
 
 function PdfPageView({
@@ -137,7 +285,9 @@ function PdfPageView({
   pageNumber,
   pageCount,
   placeholderAspect,
+  zoom,
   onCenterChange,
+  registerFigure,
 }: PdfPageViewProps) {
   const figureRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -149,6 +299,13 @@ function PdfPageView({
   useEffect(() => {
     onCenterChange(pageNumber, atMiddle);
   }, [atMiddle, pageNumber, onCenterChange]);
+
+  useEffect(() => {
+    registerFigure(pageNumber, figureRef.current);
+    return () => {
+      registerFigure(pageNumber, null);
+    };
+  }, [pageNumber, registerFigure]);
 
   // Load the page the first time it comes near the screen.
   useEffect(() => {
@@ -167,8 +324,9 @@ function PdfPageView({
     };
   }, [near, page, doc, pageNumber]);
 
-  // Draw it while it is near the screen. When it scrolls away, shrink the canvas to
-  // nothing: a drawn page can take 15 MB of memory, which adds up fast on an iPad.
+  // Draw it while it is near the screen, and again at each new zoom level so it stays
+  // sharp. When it scrolls away, shrink the canvas to nothing: a drawn page can take
+  // 15 MB of memory, which adds up fast on an iPad.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!near || !page || !canvas) return;
@@ -181,14 +339,17 @@ function PdfPageView({
       canvas.width = 0;
       canvas.height = 0;
     };
-  }, [near, page]);
+  }, [near, page, zoom]);
 
   const shape = page ?? placeholderAspect;
   return (
     <figure
       ref={figureRef}
       aria-label={`Page ${String(pageNumber)} of ${String(pageCount)}`}
-      className="relative"
+      // Below 100% the page is centered; above it, the box around the pages scrolls.
+      // scroll-mt keeps a page jumped to from hiding under the sticky toolbar.
+      className="relative mx-auto scroll-mt-32"
+      style={{ width: `${String(zoom * 100)}%` }}
     >
       <canvas
         ref={canvasRef}

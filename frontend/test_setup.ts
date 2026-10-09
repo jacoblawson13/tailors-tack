@@ -7,6 +7,7 @@ import { cleanup } from "@testing-library/react";
 import { resetFakePdf } from "./src/test/fakePdf";
 import { resetFake } from "./src/test/handlers";
 import { installIntersectionObserver } from "./src/test/intersectionObserver";
+import { installScrollIntoView, scrollIntoView } from "./src/test/scroll";
 import { server } from "./src/test/server";
 
 // jsdom supplies its own FormData, File, and Blob, but fetch and Request come from
@@ -26,6 +27,7 @@ Object.assign(globalThis, {
 });
 
 installIntersectionObserver();
+installScrollIntoView();
 
 // Any request without a handler fails the test, so no test silently hits a real network.
 beforeAll(() => {
@@ -35,6 +37,7 @@ afterEach(() => {
   server.resetHandlers();
   resetFake();
   resetFakePdf();
+  scrollIntoView.mockClear();
   cleanup();
 });
 afterAll(() => {

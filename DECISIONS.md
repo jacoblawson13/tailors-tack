@@ -336,6 +336,43 @@ nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its mult
 
 **Acceptance tests.** Jacob confirmed 2026-10-09 that the revised draft is the official version. It replaces the older file at the repo root, with two stray "Pasted markdown" fragments removed.
 
+## Backlog item 2, Step 2: zoom, jump to a page, invalid page numbers
+
+**Plan approved by the team 2026-10-09 (Jacob).** Covers AT-2.3 (zoom and scroll), AT-2.4 (jump to a page) and AT-2.5 (reject an invalid page number). Frontend only, no new dependencies.
+
+**Zoom is buttons: "−", "+" and "Fit width", with the level shown.** 100% means the page fits the reading column, which is how every pattern opens. Alternative: 100% as the printed size (1 PDF point = 1/72 inch), as desktop PDF readers do. Not taken because the column, not the paper, is what she reads in; "Fit width" is one tap back.
+
+**Levels: 50%, 75%, 100%, 125%, 150%, 200%, 250%, 300%.** 300% is the top because past it Safari's canvas limit (16 million pixels, see Step 1) makes an iPad draw the page at lower pixel density, so further zoom would only magnify blur. Even at 300% on an iPad the density drops a little, from 2x to about 1.5x. Checked in Chromium at iPad size.
+
+**Each zoom level redraws the page at the new size.** Stretching the old drawing with CSS would be instant but blurry, which fails "remains readable". Only the pages near the screen are redrawn, as before.
+
+**Zooming keeps her on the page she was reading.** Every page's height changes, so without help the scroll position would land in another page. Before the browser paints the new zoom level, the viewer scrolls the current page back into view.
+
+**Pages wider than the column scroll sideways inside the viewer**, not the whole window, so the toolbar and header stay put.
+
+**Pinch-to-zoom on the iPad is Safari's own.** It still works, but it magnifies the drawn pixels, so text gets soft. A custom pinch gesture that redraws sharp is a separate piece of work; added as a question for the product owner.
+
+**"Go to page" is a text box with `inputMode="numeric"`, not `type="number"`.** A number input silently drops letters in most browsers, so typing "abc" would do nothing with no message, which fails AT-2.5's "visible feedback". The numeric input mode still brings up the number keypad on the iPad.
+
+**Rules and messages for the page box** (`validatePageNumber` in `src/lib/validation.ts`):
+
+| Typed | Message |
+|---|---|
+| Nothing | "Enter a page number. Enter a number from 1 to N." |
+| Letters, decimals, negative numbers | "Page numbers are whole numbers. Enter a number from 1 to N." |
+| 0 or more than N | "This pattern has N pages. Enter a number from 1 to N." |
+| Anything but 1, in a one-page pattern | "This pattern has only 1 page." |
+
+The message is tied to the box with `aria-describedby` and `aria-invalid`, starts with a hidden "Error:", and the viewer does not move. The wording is ours; the product owner may want to change it.
+
+**A valid page scrolls there instantly, not smoothly.** A smooth scroll past twenty pages would draw all twenty on the way. The box empties after a jump, ready for the next number.
+
+**The jumped-to page sits just below the sticky toolbar** (`scroll-mt-32`), so the toolbar never covers its top.
+
+**Tests.** jsdom has no scrolling, so a test helper (`src/test/scroll.ts`) records which page the viewer asked the browser to scroll to. The Playwright smoke test now zooms to 200% and checks the page was redrawn at about twice the pixels.
+
+**Known limits:** resizing the window still stretches drawn pages instead of redrawing them; the next zoom change redraws them sharp. Zoom resets to 100% each time a pattern is opened (remembering it is not asked for).
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -353,6 +390,8 @@ nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its mult
 13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns?)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
 14. **Printing:** the whole PDF, chosen pages, or clips? Is the browser's own print enough?
 15. *(Answered 2026-10-09: yes, a pattern can be open on both at once. AT-6.2 and the resume design must handle that.)* **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
+16. **Pinch-to-zoom on the iPad:** Safari's own pinch works but makes text soft. Does she want a pinch that redraws pages sharp, or are the zoom buttons enough?
+17. **Maximum zoom:** is 300% of the reading column's width enough for the smallest print in her patterns?
 
 ## Open decisions for the team
 

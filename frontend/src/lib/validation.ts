@@ -66,3 +66,23 @@ export function validatePdfFile(file: File | null): string | undefined {
 export function hasErrors<K extends string>(errors: FieldErrors<K>): boolean {
   return Object.values(errors).some(Boolean);
 }
+
+/**
+ * A page to jump to: a whole number from 1 to the page count. Typed as text, not
+ * read from a number input, because browsers silently drop letters from those and
+ * she would get no feedback at all.
+ */
+export function validatePageNumber(value: string, pageCount: number): string | undefined {
+  const text = value.trim();
+  const range =
+    pageCount === 1
+      ? "This pattern has only 1 page."
+      : `Enter a number from 1 to ${String(pageCount)}.`;
+  if (!text) return `Enter a page number. ${range}`;
+  if (!/^\d+$/.test(text)) return `Page numbers are whole numbers. ${range}`;
+  const page = Number(text);
+  if (page < 1 || page > pageCount) {
+    return pageCount === 1 ? range : `This pattern has ${String(pageCount)} pages. ${range}`;
+  }
+  return undefined;
+}
