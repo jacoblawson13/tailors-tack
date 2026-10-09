@@ -28,6 +28,8 @@ class FileStore(Protocol):
 
     def delete(self, key: str) -> None: ...
 
+    def path(self, key: str) -> Path: ...
+
 
 class LocalFileStore:
     """Files on local disk (a Docker named volume in production).
@@ -62,6 +64,9 @@ class LocalFileStore:
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+
+    def path(self, key: str) -> Path:
+        return self._path(key)
 
     def _path(self, key: str) -> Path:
         if not key.isalnum():  # keys are hex; anything else is a bug or an attack
