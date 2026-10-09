@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Open a pattern (backlog item 2, Step 1): each title in the library opens a viewer at `/patterns/{id}` showing every page of the PDF in order, with a "Page n of N" counter.
+  - PDF.js (`pdfjs-dist` 6.3.289, legacy build) draws the pages; only pages near the screen are drawn, to spare iPad memory.
+  - Loading, error-with-retry, damaged-PDF and "Pattern not found" states. Another user's pattern is "not found".
+  - The viewer's code loads only when a pattern is opened.
+  - Tests: file endpoint refuses another user (404) and a signed-out visitor (401); the Playwright smoke test opens the uploaded PDF and checks its page was drawn.
+- Revised acceptance tests for backlog items 1 to 6 replace the earlier draft.
 - Deployment (Stage 5): multi-stage, non-root Docker images for both apps; Docker Compose with healthchecks and named volumes for the database and PDFs; nginx serving the app and proxying `/api`.
   - 100 MB upload limit enforced at nginx as well as the backend, with JSON error messages from both.
   - Security headers (Content-Security-Policy and others) and long-term caching for built assets.

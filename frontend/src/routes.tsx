@@ -12,6 +12,12 @@ import { UploadPage } from "./pages/UploadPage";
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
+    // Shown only while a lazily loaded page (the pattern viewer) arrives on first visit.
+    hydrateFallbackElement: (
+      <p role="status" className="p-8 text-muted">
+        Loading Pattern Clipper…
+      </p>
+    ),
     children: [
       { index: true, element: <Navigate to="/patterns" replace /> },
       {
@@ -26,6 +32,12 @@ export const routes: RouteObject[] = [
         children: [
           { path: "patterns", element: <LibraryPage /> },
           { path: "patterns/new", element: <UploadPage /> },
+          {
+            path: "patterns/:patternId",
+            // Loaded on first use: PDF.js is most of the app's size, and the sign-in
+            // and library pages should not wait for it.
+            lazy: async () => ({ Component: (await import("./pages/PatternPage")).PatternPage }),
+          },
         ],
       },
       { path: "*", element: <NotFoundPage /> },

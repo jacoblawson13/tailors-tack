@@ -76,7 +76,14 @@ export function LibraryPage() {
             <ul className="mt-3 divide-y divide-ink/10 rounded-lg border border-ink/10 bg-white">
               {data.items.map((pattern) => (
                 <li key={pattern.id} className="p-4">
-                  <h2 className="text-lg font-semibold">{pattern.title}</h2>
+                  <h2 className="text-lg font-semibold">
+                    <Link
+                      to={`/patterns/${String(pattern.id)}`}
+                      className="text-thread underline underline-offset-4"
+                    >
+                      {pattern.title}
+                    </Link>
+                  </h2>
                   <p className="text-muted">
                     {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
                   </p>

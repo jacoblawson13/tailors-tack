@@ -4,7 +4,9 @@ import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 
 import { cleanup } from "@testing-library/react";
 
+import { resetFakePdf } from "./src/test/fakePdf";
 import { resetFake } from "./src/test/handlers";
+import { installIntersectionObserver } from "./src/test/intersectionObserver";
 import { server } from "./src/test/server";
 
 // jsdom supplies its own FormData, File, and Blob, but fetch and Request come from
@@ -23,6 +25,8 @@ Object.assign(globalThis, {
   Blob: NodeBlob,
 });
 
+installIntersectionObserver();
+
 // Any request without a handler fails the test, so no test silently hits a real network.
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
@@ -30,6 +34,7 @@ beforeAll(() => {
 afterEach(() => {
   server.resetHandlers();
   resetFake();
+  resetFakePdf();
   cleanup();
 });
 afterAll(() => {

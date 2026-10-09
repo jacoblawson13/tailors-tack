@@ -59,6 +59,9 @@ export function seedPatterns(count: number, ownerId: number): void {
   }
 }
 
+/** The fake PDF module never parses these bytes; they only need to arrive. */
+const FAKE_PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n%fake\n");
+
 export const error = (status: number, code: string, detail: string) =>
   HttpResponse.json({ code, detail }, { status });
 
@@ -195,6 +198,16 @@ export const handlers: RequestHandler[] = [
       status: 201,
       headers: { Location: `/api/v1/patterns/${String(pattern.id)}` },
     });
+  }),
+
+  http.get(`${API}/patterns/:id/file`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = fake.patterns.find((p) => p.id === Number(params.id) && p.ownerId === user.id);
+    if (!pattern) {
+      return error(404, "pattern_not_found", `Pattern ${String(params.id)} does not exist.`);
+    }
+    return new HttpResponse(FAKE_PDF_BYTES, { headers: { "Content-Type": "application/pdf" } });
   }),
 
   http.get(`${API}/patterns/:id`, ({ params }) => {

@@ -296,6 +296,44 @@ nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its mult
 
 **CI gains an `e2e` job** after the lint and test jobs. It builds the stack, runs the deploy check and the Playwright test, uploads the Playwright report and container logs on failure, and always tears the stack down.
 
+## Backlog item 2, Step 1: open a pattern and see its pages
+
+**Approved by the team 2026-10-09 (Jacob):** `pdfjs-dist` (Mozilla PDF.js, Apache-2.0) in the frontend. It is outside the locked stack, so it was asked for first.
+
+**Why PDF.js, and the alternatives.**
+
+| Option | Why not |
+|---|---|
+| The browser's own viewer in an iframe (what `GET /patterns/{id}/file` was built for) | The app gets no page count, no page jump, and no page coordinates, which clips, notes and resume all need. nginx also sends `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every response, so the iframe would be refused once deployed. |
+| `react-pdf` | A second library tied to PDF.js versions; the constitution prefers building components. |
+| Server-side page images (PyMuPDF, poppler) | PyMuPDF is AGPL; poppler adds system packages; stored images cost disk; zoom gets blurry. |
+
+**Version 6.3.289, pinned exactly.** 6.4.299 was six days old on 2026-10-09; we take a release that has been out for over a month. Upgrades are a deliberate change, not a side effect of `pnpm install`.
+
+**The "legacy" build, not the standard one.** The standard build uses `Map.prototype.getOrInsertComputed`, which current Chromium does not have: our own browser check crashed with "getOrInsertComputed is not a function". Safari on an iPad that is a few versions behind would be worse. The legacy build ships the missing pieces. Cost: about 57 KB more JavaScript, loaded only on the viewer page.
+
+**Everything PDF.js touches lives in `src/lib/pdf.ts`.** Pages use three small interfaces (`PdfDocument`, `PdfPage`, `RenderTask`). Tests swap the module for `src/test/fakePdf.ts`, because jsdom has no canvas. That fakes a dependency, not the code under test. The Playwright smoke test is the one test that proves real drawing.
+
+**The PDF is fetched through the typed API client and TanStack Query, as a `Blob`; PDF.js opens it in an effect.** This keeps the 401 and 404 handling every other request has, and MSW can fake it. Opening and freeing a PDF.js document is synchronizing with an outside system, which is what effects are for; it is not a fetch. The query uses `gcTime: 0` so a 100 MB PDF leaves memory when she leaves the pattern, and `staleTime: Infinity` so it is never downloaded twice while she reads. Alternative: let PDF.js download the file itself with HTTP Range requests, which shows page 1 of a large file sooner. Not done yet; revisit with the large-file acceptance test once the product owner names a file and a time limit.
+
+**Only pages near the screen are drawn.** Each page is a `<figure>` holding a `<canvas>`. A page is drawn when it comes within one screen of being visible, and its canvas is shrunk to nothing when it leaves. A drawn iPad-width page is about 15 MB of pixels, so 40 drawn pages would be 600 MB. Checked in Chromium with a 40-page PDF: with page 20 on screen, only pages 18 to 22 were drawn. Pages are drawn at the screen's pixel density (2x on an iPad) but capped at 16 million pixels, Safari's canvas limit.
+
+**"Page n of N" follows the page crossing the middle of the screen.** Uses `IntersectionObserver` with the window shrunk to a line across its middle. While the gap between two pages is on that line, the counter keeps its last value. Reading position (item 6) will reuse this.
+
+**No Content-Security-Policy change.** PDF.js 6 can use WebAssembly for some image formats, which our CSP does not allow. We set `useWasm: false`, so it uses its plain JavaScript decoders. Its font, character-map and decoder files are served from `/pdfjs/` on our own origin: a small plugin in `vite.config.ts` serves them in development and copies them into `dist/` (4 MB, fetched only when a PDF needs them). Verified with the exact nginx CSP in front of the production build: no CSP errors, and a PDF using a non-embedded font (Helvetica) drew its text.
+
+**The viewer page loads on first use** (React Router `lazy`). PDF.js is over half the app's JavaScript; the sign-in and library pages no longer download it. Main bundle: 373 KB (117 KB gzipped); viewer: 493 KB (150 KB gzipped); worker: 1.3 MB.
+
+**Another user's pattern says "Pattern not found",** the same as an id that does not exist, matching the API's 404. Addresses like `/patterns/abc` or `/patterns/0` say the same.
+
+**The iframe headers on `GET /patterns/{id}/file` stay for now.** They no longer matter, since PDF.js fetches the file with an ordinary request. Removing them is outside this step.
+
+**`@napi-rs/canvas` appears in the lockfile.** It is an optional dependency PDF.js uses only when run in Node, never in the browser. pnpm records it for every platform but only downloads the one matching the machine.
+
+**Known limits of this step:** no zoom and no page jump yet (Step 2). Resizing the window stretches drawn pages instead of redrawing them sharp; Step 2's zoom will redraw. Page content is not readable by screen readers (no text layer); each page is announced as "Page n of N".
+
+**Acceptance tests.** Jacob confirmed 2026-10-09 that the revised draft is the official version. It replaces the older file at the repo root, with two stray "Pasted markdown" fragments removed.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -316,5 +354,6 @@ nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its mult
 
 ## Open decisions for the team
 
-1. **Where to host,** and how HTTPS is provided. Required before she can use it on her iPad away from home.
+1. **Where to host,** and how HTTPS is provided. *(On hold by the team, 2026-10-09.)* Required before she can use it on her iPad away from home.
 2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.
+3. **Six acceptance tests from the older draft are not in the revised one:** failed upload recovery, Large Pattern within time T, search with no matches, attaching a note to a clip, position kept after signing out and in, and direct-URL privacy for a clip. Restore them, or confirm they were cut on purpose.
