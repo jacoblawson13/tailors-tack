@@ -1,0 +1,170 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
+
+import { fakePdf } from "../test/fakePdf";
+import { error, seedPatterns, seedUser } from "../test/handlers";
+import { scrollMiddleTo } from "../test/intersectionObserver";
+import { renderRoute } from "../test/render";
+import { server } from "../test/server";
+
+vi.mock("../lib/pdf", () => import("../test/fakePdf"));
+
+/** Sewist A, signed in, with one pattern. Returns that pattern's viewer URL. */
+function seedOwnPattern(): string {
+  const owner = seedUser();
+  seedPatterns(1, owner.id);
+  return "/patterns/2"; // The user is id 1 and the pattern id 2 in the fresh fake.
+}
+
+describe("Pattern page", () => {
+  it("shows a loading message while the pattern loads", async () => {
+    const url = seedOwnPattern();
+    server.use(
+      http.get("*/api/v1/patterns/:id", async () => {
+        await delay("infinite");
+        return HttpResponse.json({});
+      }),
+    );
+    renderRoute(url);
+
+    expect(await screen.findByText("Loading the pattern…")).toHaveAttribute("role", "status");
+  });
+
+  it("shows the title, designer and every page of the PDF in order", async () => {
+    const url = seedOwnPattern();
+    fakePdf.pageCount = 24;
+    renderRoute(url);
+
+    expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    expect(screen.getByText("by Elliott Makes")).toBeVisible();
+    const pages = await screen.findAllByRole("figure");
+    expect(pages).toHaveLength(24);
+    expect(pages.map((page) => page.getAttribute("aria-label"))).toEqual(
+      Array.from({ length: 24 }, (_, i) => `Page ${String(i + 1)} of 24`),
+    );
+    expect(screen.getByText("Page 1 of 24")).toBeVisible();
+  });
+
+  it("updates the page counter as she scrolls", async () => {
+    const url = seedOwnPattern();
+    renderRoute(url);
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    expect(screen.getByText("Page 1 of 3")).toBeVisible();
+
+    scrollMiddleTo(third);
+
+    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("links back to the library", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    await user.click(await screen.findByRole("link", { name: "My patterns" }));
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+  });
+
+  it("says another user's pattern is not found, and never shows it", async () => {
+    const other = seedUser({ signedIn: false, username: "sewist_a" });
+    seedPatterns(1, other.id);
+    seedUser({ username: "sewist_b" });
+    renderRoute("/patterns/2");
+
+    expect(await screen.findByRole("heading", { name: "Pattern not found" })).toBeVisible();
+    expect(screen.queryByText("Pattern 1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to my patterns" })).toHaveAttribute(
+      "href",
+      "/patterns",
+    );
+  });
+
+  it.each(["0", "abc", "1.5"])("treats the address /patterns/%s as not found", async (id) => {
+    seedUser();
+    renderRoute(`/patterns/${id}`);
+
+    expect(await screen.findByRole("heading", { name: "Pattern not found" })).toBeVisible();
+  });
+
+  it("sends a signed-out visitor to sign in", async () => {
+    renderRoute("/patterns/2");
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+
+  it("shows an error with a retry that works when the pattern fails to load", async () => {
+    const url = seedOwnPattern();
+    let fail = true;
+    server.use(
+      http.get("*/api/v1/patterns/:id", () => {
+        if (fail) return error(500, "server_error", "The server failed.");
+        return undefined;
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn’t load this pattern. The server failed.");
+
+    fail = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows an error with a retry that works when the PDF fails to download", async () => {
+    const url = seedOwnPattern();
+    let fail = true;
+    server.use(
+      http.get("*/api/v1/patterns/:id/file", () => {
+        if (fail) return error(503, "service_unavailable", "Pattern Clipper is restarting.");
+        return undefined;
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn’t download the PDF. Pattern Clipper is restarting.");
+    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
+
+    fail = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findAllByRole("figure")).toHaveLength(3);
+  });
+
+  it("explains when the PDF cannot be opened, and tries again on request", async () => {
+    const url = seedOwnPattern();
+    fakePdf.failToOpen = true;
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn’t open this PDF. It may be damaged");
+    expect(fakePdf.opened).toBe(1);
+
+    fakePdf.failToOpen = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findAllByRole("figure")).toHaveLength(3);
+    expect(fakePdf.opened).toBe(2);
+  });
+
+  it("marks a single page that cannot be shown and keeps the others", async () => {
+    const url = seedOwnPattern();
+    fakePdf.brokenPages = new Set([2]);
+    renderRoute(url);
+
+    const second = await screen.findByRole("figure", { name: "Page 2 of 3" });
+    expect(await within(second).findByRole("alert")).toHaveTextContent("Page 2 couldn’t be shown.");
+    const first = screen.getByRole("figure", { name: "Page 1 of 3" });
+    expect(within(first).queryByRole("alert")).not.toBeInTheDocument();
+  });
+});

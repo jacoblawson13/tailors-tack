@@ -256,3 +256,31 @@ async def test_read_pattern_when_signed_out_returns_401(client: httpx.AsyncClien
     response = await client.get("/api/v1/patterns/1")
 
     assert response.status_code == 401
+
+
+async def test_read_another_users_pattern_file_returns_404(client: httpx.AsyncClient) -> None:
+    """Her PDF is never served to someone else, and the answer matches a missing id."""
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await _switch_to_new_user(client)
+
+    response = await client.get(f"/api/v1/patterns/{theirs['id']}/file")
+    missing = await client.get("/api/v1/patterns/999999/file")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
+    assert MINIMAL_PDF not in response.content
+    assert missing.status_code == 404
+    assert missing.json()["code"] == "pattern_not_found"
+
+
+async def test_read_pattern_file_after_sign_out_returns_401(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in)).json()
+    await signed_in.delete("/api/v1/sessions/current")
+
+    response = await signed_in.get(f"/api/v1/patterns/{created['id']}/file")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"

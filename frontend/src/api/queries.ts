@@ -10,6 +10,8 @@ export const queryKeys = {
   currentUser: ["current-user"] as const,
   patterns: ["patterns"] as const,
   patternPage: (page: number) => ["patterns", { page }] as const,
+  pattern: (id: number) => ["patterns", id] as const,
+  patternFile: (id: number) => ["patterns", id, "file"] as const,
 };
 
 export const PAGE_SIZE = 25;
@@ -86,6 +88,34 @@ export function usePatterns(page: number) {
           params: { query: { page, page_size: PAGE_SIZE, sort: "-created_at" } },
         }),
       ),
+  });
+}
+
+export function usePattern(id: number) {
+  return useQuery({
+    queryKey: queryKeys.pattern(id),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}", { params: { path: { pattern_id: id } } }),
+      ),
+  });
+}
+
+/** The pattern's PDF file itself. */
+export function usePatternFile(id: number) {
+  return useQuery({
+    queryKey: queryKeys.patternFile(id),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/file", {
+          params: { path: { pattern_id: id } },
+          parseAs: "blob",
+        }),
+      ),
+    // A PDF can be 100 MB. Never refetch it behind her back, and drop it from
+    // memory as soon as she leaves the pattern.
+    staleTime: Infinity,
+    gcTime: 0,
   });
 }
 

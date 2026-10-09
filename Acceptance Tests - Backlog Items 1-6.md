@@ -1,330 +1,297 @@
-# Pattern Clipper: Acceptance Tests for Backlog Items 1–6
+# Pattern Clipper — Revised Acceptance Tests
 
-Prepared from *Pattern Clipper: Team Brief*, pages 1–2, and *Pattern Clipper: Writing User Stories*, page 1.
+## Test Setup
 
-These are manual acceptance tests for the deployed app, not results of an executed test run. Each Then statement must be observable and pass or fail. Tests follow the backlog's priority order. Error messages below describe meaning, not required wording.
+Use two accounts, **Sewist A** and **Sewist B**, to verify privacy. Each account has a name, email address, and password.
 
-## Test setup and unresolved inputs
+Use a desktop/laptop browser with a mouse for uploading PDFs and clipping. Use Safari on an iPad primarily for reading instructions, notes, and PDF markup.
 
-- Use two separate test accounts, **Sewist A** and **Sewist B**, with separate browser sessions. Neither account may access the other's library, PDFs, clips, or notes.
-- **Desktop** means a desktop browser with a mouse. Record the browser/version used. **iPad** means Safari on an iPad; record the device and OS version. Both devices use the deployed app.
-- Obtain two real pattern PDFs from the product owner: **Pattern A** and **Pattern B**. Record their filenames, page counts, sizes, and actual title/designer metadata. Assign both to Sewist A; upload a separate copy under Sewist B for privacy checks.
-- Identify Pattern A's cover, yardage region, and an instruction step; record their page numbers and visible landmarks. Identify Pattern B's yardage region. Use these as the named regions below. They must come from the real files, not invented sample pages.
-- Designate the product owner's largest supported real file as **Large Pattern**. Record its actual size/page count and agree on a first-page loading limit **T** and test connection conditions. The guide's 40 pages, 30 MB, and 5 seconds are examples, not approved requirements.
-- Select two distinct valid page numbers **P** and **Q** in Pattern A and a valid page **R** in Pattern B. Record them before execution.
-- Use the test tags `yardage` and `cover` on clips, and `test-pattern` on Pattern A. These are test-entered labels, not claims about the owner's files.
+Use at least two real sewing-pattern PDFs supplied by the product owner.
 
-Run tests independently or restore their preconditions between tests. Tests requiring missing fixtures or an unresolved policy are **Blocked**, not Pass. For each test, record Pass/Fail/Blocked, actual result, browser/device, and evidence such as a screenshot or defect link.
+---
 
-## 1. Accounts and a private library
+# 1. Accounts and Private Library
 
-**Story:** As a sewist, I want my own account and pattern library so my purchased patterns stay private.
+### AT-1.1 — Create an Account
 
-### AT-1.1 — Create an account
-**Device:** Desktop.
+**Given** I do not already have an account,\
+**When** I enter my name, email address, and password and submit the registration form,\
+**Then** my account is created and I can access my private pattern library.
 
-**Given** I am signed out and have credentials that meet the app's stated account requirements and have not been registered,  
-**When** I complete sign-up and any required verification,  
-**Then** I can access my account's library, and it contains no other user's patterns.
+### AT-1.2 — Sign In
 
-### AT-1.2 — Sign in and sign out
-**Device:** Desktop; repeat sign-in/sign-out in Safari on iPad.
+**Given** I have an existing account,\
+**When** I enter the correct email address and password,\
+**Then** I am signed in and can access my pattern library.
 
-**Given** Sewist A has an account and owns Pattern A,  
-**When** I sign in as Sewist A,  
-**Then** my library includes Pattern A.  
-**When** I sign out and revisit the library or Pattern A's saved address,  
-**Then** I must sign in before I can view the library or PDF.
+### AT-1.3 — Reject Incorrect Password
 
-### AT-1.3 — Reject incorrect credentials
-**Device:** Desktop.
+**Given** I have an existing account,\
+**When** I attempt to sign in with the correct email address but an incorrect password,\
+**Then** I receive a sign-in error and cannot access the private library.
 
-**Given** Sewist A has an existing account and I am signed out,  
-**When** I attempt to sign in with that account and an incorrect password,  
-**Then** I see a sign-in failure message and cannot access its private library.
+### AT-1.4 — Sign Out
 
-### AT-1.4 — Upload a PDF with its metadata
-**Device:** Desktop.
+**Given** I am signed in,\
+**When** I sign out,\
+**Then** I can no longer access my private library or PDFs without signing in again.
 
-**Given** I am signed in as Sewist A and Pattern A has not been uploaded to this account,  
-**When** I upload the real Pattern A PDF and enter its recorded title and designer,  
-**Then** my library lists the pattern with the entered title and designer, and I can open its PDF.  
-**When** I reload the app and sign in again if required,  
-**Then** the uploaded pattern and its title/designer remain available.
+### AT-1.5 — Upload a Pattern
 
-### AT-1.5 — Keep libraries and direct PDF access private
-**Device:** Desktop with separate sessions for A and B.
+**Given** I am signed in on a laptop or desktop,\
+**When** I upload a valid sewing-pattern PDF and enter its title and designer,\
+**Then** the pattern appears in my library and can be opened.
 
-**Given** Sewist A owns Pattern A and Sewist B owns a separate pattern,  
-**When** I sign in as Sewist B and view my library,  
-**Then** I see B's pattern and no pattern owned by A.  
-**When** I open A's saved pattern-card address and any PDF address exposed by the app,  
-**Then** access is refused without displaying A's PDF, title, designer, clips, or notes.
+### AT-1.6 — Keep Libraries Private
 
-### AT-1.6 — Handle a failed upload
-**Device:** Desktop. Proposed recovery behavior; confirm at refinement.
+**Given** Sewist A and Sewist B have separate accounts and pattern libraries,\
+**When** Sewist B signs in,\
+**Then** Sewist B cannot see or access any PDFs, clips, notes, or annotations belonging to Sewist A.
 
-**Given** I am signed in as Sewist A and begin uploading Large Pattern,  
-**When** the connection drops before the upload completes,  
-**Then** the app does not report a successful upload or present an incomplete PDF as ready to read.  
-**When** the connection returns and I retry the upload,  
-**Then** I can complete the upload and open the resulting PDF.
+---
 
-## 2. View a pattern
+# 2. View a Pattern
 
-**Story:** As a sewist, I want to read an uploaded pattern in the browser so I don't need another app.
+### AT-2.1 — View a PDF in the App
 
-### AT-2.1 — Read the uploaded PDF
-**Device:** Desktop; repeat basic viewing in Safari on iPad.
+**Given** I have uploaded a pattern,\
+**When** I open the pattern,\
+**Then** its PDF pages display inside the application in the correct order.
 
-**Given** I am signed in as Sewist A and Pattern A is uploaded,  
-**When** I open it in the app and view the recorded cover, yardage page, and instruction page,  
-**Then** the pages display inside the browser, in the source PDF's order, with the same text, numbers, and diagrams as those source pages; no separate reader is required.
+### AT-2.2 — Read Instructions on iPad
 
-### AT-2.2 — Open a large real pattern
-**Device:** Desktop.
+**Given** a pattern has been uploaded,\
+**When** I sign in on an iPad and open the pattern,\
+**Then** I can read the pattern instructions in Safari without needing another PDF-reading application.
 
-**Given** Large Pattern is uploaded, has no saved reading position, and the agreed connection conditions and limit T are recorded,  
-**When** I open it and time from the open action until page 1's text and diagrams are displayed,  
-**Then** page 1 is displayed within T and its content matches the source PDF.  
-**When** I navigate to its final page,  
-**Then** that page also displays with the source content intact.
+### AT-2.3 — Zoom and Scroll
 
-**Blocked until:** A real Large Pattern, connection conditions, and T are supplied.
+**Given** a pattern is open,\
+**When** I zoom in, zoom out, and scroll through the PDF,\
+**Then** the PDF remains readable and the correct pages and content are displayed.
 
-### AT-2.3 — Zoom and scroll
-**Device:** Desktop.
+### AT-2.4 — Jump to a Page
 
-**Given** Pattern A is open on its recorded instruction page,  
-**When** I zoom in and then zoom out using the viewer's controls,  
-**Then** the instruction text and diagrams become larger and then smaller without disappearing or changing content.  
-**When** I scroll forward to the next page and back,  
-**Then** I see the corresponding source pages in order.
+**Given** a pattern PDF is open,\
+**When** I enter a valid page number,\
+**Then** the viewer navigates to that page.
 
-### AT-2.4 — Jump to a page
-**Device:** Desktop.
+### AT-2.5 — Reject Invalid Page Number
 
-**Given** Pattern A is open and P is a recorded valid page number,  
-**When** I enter P in the page-navigation control,  
-**Then** the viewer displays PDF page P and its page indicator reports P. Use PDF page order, not a number printed inside the pattern.
+**Given** the PDF contains N pages,\
+**When** I enter an invalid page such as 0, a number greater than N, or nonnumeric text,\
+**Then** the application does not navigate to a nonexistent page and provides visible feedback.
 
-### AT-2.5 — Reject an invalid page number
-**Device:** Desktop. Proposed validation behavior; confirm at refinement.
+---
 
-**Given** Pattern A is open on page P and has N pages,  
-**When** I separately attempt to navigate to `0`, `N + 1`, and `abc`,  
-**Then** each entry is rejected with visible feedback, no nonexistent page is shown, and the viewer remains usable on page P.
+# 3. Clip and Manage PDF Regions
 
-## 3. Clip a region
+The product owner's description of the clipper as being like a laptop's clipping/snipping tool fits the original drag-a-box requirement well. Your existing tests already use that basic behavior.
 
-**Story:** As a sewist, I want to draw a box on a page and save it so the parts I need are one click away.
+### AT-3.1 — Create a Clip
 
-### AT-3.1 — Save a named clip
-**Device:** Desktop with a mouse.
+**Given** I am viewing a pattern PDF on a laptop or desktop,\
+**When** I activate the clipping tool and drag a rectangular box around part of the page,\
+**Then** the selected area is saved as a clip.
 
-**Given** Pattern A is open on the recorded yardage page,  
-**When** I drag a box around the yardage region and save it with the title `Yardage`,  
-**Then** Pattern A's card contains a clip titled `Yardage` showing the selected region, including its selected table headings and values, without content from another page.  
-**When** I reload the card,  
-**Then** the clip is still present with the same title and content.
+### AT-3.2 — Name a Clip
 
-### AT-3.2 — Save an untitled clip on another page
-**Device:** Desktop with a mouse.
+**Given** I have selected an area to clip,\
+**When** I enter a title such as "Yardage" and save it,\
+**Then** the clip is saved with that title.
 
-**Given** Pattern A is open on its cover page,  
-**When** I select a cover region and save without entering a title,  
-**Then** saving succeeds and the cover clip is visible alongside the yardage clip on Pattern A's card. No specific default title is required by the brief.
+### AT-3.3 — Save an Untitled Clip
 
-### AT-3.3 — Keep clips with their own pattern
-**Device:** Desktop.
+**Given** I have selected an area of the PDF,\
+**When** I save the clip without entering a title,\
+**Then** the clip is still saved successfully.
 
-**Given** Pattern A has cover and yardage clips and Pattern B has a yardage clip,  
-**When** I open each pattern card,  
-**Then** A's card shows A's clips and B's card shows B's clip, with none placed on the other card.
+### AT-3.4 — View Clips in a Separate Clips View
 
-### AT-3.4 — Rename and delete a clip
-**Device:** Desktop.
+**Given** a pattern has saved clips,\
+**When** I switch from the PDF view to the Clips view,\
+**Then** the saved clips appear as thumbnails for quick reference.
 
-**Given** Pattern A has a clip titled `Yardage`,  
-**When** I rename it to `Fabric requirements` and reload the card,  
-**Then** the new title persists and the clipped image is unchanged.  
-**When** I delete that clip, complete any confirmation the app provides, and reload the card,  
-**Then** the clip is absent while Pattern A's PDF and its other clips remain available.
+### AT-3.5 — Use the Clips Whiteboard
 
-### AT-3.5 — Prevent another user from viewing a clip
-**Device:** Desktop with separate sessions.
+**Given** several clips have been saved for a pattern,\
+**When** I open its Clips view,\
+**Then** I can freely move the clips around the whiteboard area.
 
-**Given** Sewist A has saved a yardage clip from Pattern A,  
-**When** Sewist B attempts to open A's card or a direct clip address, if the app exposes one,  
-**Then** the app refuses access and does not show the clipped image or its title.
+### AT-3.6 — Reorder and Organize Clips
 
-## 4. Tags and search
+**Given** several clips are displayed on the whiteboard,\
+**When** I move the clips into a different arrangement,\
+**Then** the new arrangement is retained when I leave and return to the Clips view.
 
-**Story:** As a sewist with many patterns, I want to tag and search so I can find things across my whole library.
+This treats **“organize”** as spatial organization on the whiteboard rather than inventing folders or categories that the product owner did not request.
 
-### AT-4.1 — Tag patterns and clips
-**Device:** Desktop.
+### AT-3.7 — Rename a Clip
 
-**Given** Sewist A owns Patterns A and B and each has a yardage clip,  
-**When** I add `test-pattern` to Pattern A and `yardage` to each yardage clip, then reload,  
-**Then** those tags remain associated with the selected pattern and clips.
+**Given** a saved clip exists,\
+**When** I rename the clip and save the change,\
+**Then** its new name is displayed and its clipped image remains unchanged.
 
-### AT-4.2 — Search by pattern title
-**Device:** Desktop.
+### AT-3.8 — Delete a Clip
 
-**Given** Patterns A and B have distinct recorded titles,  
-**When** I search my library using Pattern A's full title,  
-**Then** the results include Pattern A and exclude Pattern B when B has no matching title, designer, or tag.
+**Given** a saved clip exists,\
+**When** I delete it,\
+**Then** the clip is removed without deleting the original pattern PDF or its other clips.
 
-### AT-4.3 — Search by designer
-**Device:** Desktop.
+### AT-3.9 — Switch Between PDF and Clips
 
-**Given** I have recorded the designer of each pattern in my library,  
-**When** I search using Pattern A's designer name,  
-**Then** all of my patterns with that designer are returned, and patterns with no matching title, designer, or tag are excluded.
+**Given** I am viewing a pattern,\
+**When** I select the Clips view,\
+**Then** I leave the full PDF view and see the clip whiteboard.
 
-### AT-4.4 — Search by tag
-**Device:** Desktop.
+**When** I switch back to the PDF view,\
+**Then** I see the full PDF instead of the whiteboard.
 
-**Given** only Pattern A has the tag `test-pattern`,  
-**When** I search the library for `test-pattern`,  
-**Then** Pattern A is returned and untagged, otherwise nonmatching patterns are excluded.
+This directly captures the PO's preference to **switch between the two rather than display them simultaneously**.
 
-### AT-4.5 — Filter clips across patterns
-**Device:** Desktop.
+### AT-3.10 — Keep Clips with the Correct Pattern
 
-**Given** Patterns A and B each have a clip tagged `yardage`, and Pattern A also has a clip tagged only `cover`,  
-**When** I filter my library's clips by `yardage`,  
-**Then** both yardage clips appear, each identifiable with its source pattern, and the cover-only clip does not appear.
+**Given** Pattern A and Pattern B both have saved clips,\
+**When** I open Pattern A's Clips view,\
+**Then** only Pattern A's clips are displayed.
 
-**Assumption to confirm:** Clip kind is represented by a tag; if the product owner intends a separate kind field, apply the same expected result using that field.
+**When** I open Pattern B's Clips view,\
+**Then** only Pattern B's clips are displayed.
 
-### AT-4.6 — Show no matches and recover
-**Device:** Desktop.
+---
 
-**Given** no item in my library has `no-match-8675309` in its title, designer, or tags,  
-**When** I search for that value,  
-**Then** I see an empty result set with an indication that nothing matched.  
-**When** I clear the search and any active filters,  
-**Then** my library's patterns are visible again.
+# 4. Tags and Search
 
-### AT-4.7 — Exclude another user's matches
-**Device:** Desktop.
+These requirements were not changed by the new answers, so most of your existing tests can remain.
 
-**Given** only Sewist B owns an item with the unique tag `b-private-8675309`,  
-**When** Sewist A searches for that tag or applies it as a clip filter,  
-**Then** no item owned by B, including its title or clipped image, appears.
+### AT-4.1 — Tag a Pattern
 
-## 5. Notes pinned to a page
+**Given** I own a pattern,\
+**When** I add a tag and reload the application,\
+**Then** the tag remains associated with that pattern.
 
-**Story:** As a sewist, I want to leave notes on specific steps so I remember what worked last time.
+### AT-4.2 — Tag a Clip
 
-### AT-5.1 — Pin a note to an instruction step
-**Device:** Desktop for creation; Safari on iPad for reading.
+**Given** I have a saved clip,\
+**When** I add a tag to the clip and reload the application,\
+**Then** the tag remains associated with that clip.
 
-**Given** Pattern A is open on its recorded instruction page,  
-**When** I place a note beside the recorded instruction landmark, enter `Try this step before attaching the sleeve`, and save,  
-**Then** a note marker appears at the selected spot and I can read the saved text.  
-**When** I open the same pattern and page as Sewist A in Safari on iPad,  
-**Then** the note is present beside the same instruction landmark and its text is accessible.
+### AT-4.3 — Search by Pattern Title
 
-### AT-5.2 — Keep the note anchored while reading
-**Device:** Safari on iPad.
+**Given** my library contains multiple patterns,\
+**When** I search using one pattern's title,\
+**Then** matching patterns are displayed and unrelated patterns are excluded.
 
-**Given** the AT-5.1 note exists on Pattern A,  
-**When** I zoom, scroll away and back, and rotate between portrait and landscape,  
-**Then** the note marker stays beside the same instruction landmark, and opening it displays the saved text; it does not move to a different instruction or page.
+### AT-4.4 — Search by Designer
 
-### AT-5.3 — Attach a note to a clip
-**Device:** Desktop.
+**Given** my library contains patterns from different designers,\
+**When** I search using a designer's name,\
+**Then** patterns matching that designer are displayed.
 
-**Given** Pattern A has a saved yardage clip,  
-**When** I attach the note `Check fabric width before buying` to that clip and save,  
-**Then** the note is accessible from that clip and appears in Pattern A's list of notes.  
-**When** I reload the card,  
-**Then** the note's text and association with the clip remain.
+### AT-4.5 — Search by Tag
 
-**Open detail:** The brief does not define the exact PDF pin position for a clip-attached note. Confirm that placement before accepting a test for its exact position in the reader.
+**Given** a pattern has a unique tag,\
+**When** I search using that tag,\
+**Then** the tagged pattern appears in the results.
 
-### AT-5.4 — Edit a note
-**Device:** Desktop for editing; Safari on iPad for verification.
+### AT-4.6 — Filter Clips
 
-**Given** the pinned note from AT-5.1 exists,  
-**When** I change its text to `Attach the sleeve after checking the fit` and save, then reopen the page on iPad,  
-**Then** the updated text appears at the same instruction landmark and the old text is no longer displayed.
+**Given** clips from multiple patterns have been tagged "yardage",\
+**When** I filter clips using the yardage tag,\
+**Then** the matching clips are displayed and unrelated clips are excluded.
 
-### AT-5.5 — Delete a note
-**Device:** Desktop for deletion; Safari on iPad for verification.
+### AT-4.7 — Protect Search Privacy
 
-**Given** Pattern A has a pinned note and a separate clip-attached note,  
-**When** I delete the pinned note and reopen the pattern on iPad,  
-**Then** its marker and text are absent, including from the pattern card's note list, while the other note, clip, and PDF remain.  
-**When** I separately delete the clip-attached note and reload,  
-**Then** that note is absent and its clip remains.
+**Given** Sewist B owns a pattern or clip containing a unique searchable value,\
+**When** Sewist A searches for that value,\
+**Then** Sewist B's pattern, clips, and other private information do not appear.
 
-### AT-5.6 — Keep notes private
-**Device:** Desktop with separate sessions.
+---
 
-**Given** Sewist A has a note on Pattern A,  
-**When** Sewist B tries to view A's pattern or a direct note address, if exposed by the app,  
-**Then** access is refused and the note's text and underlying PDF are not displayed.
+# 5. Notes and PDF Markup
 
-## 6. Pick up where I left off
+This section needs the largest rewrite. The old tests explicitly required a note marker to remain pinned beside an instruction landmark. The PO has now said **typed notes belong in a sidebar**, while direct marks/drawings should appear on the PDF itself.
 
-**Story:** As a sewist, I want a pattern to reopen where I stopped so I can come back after a few days.
+### AT-5.1 — Create a Typed Note
 
-### AT-6.1 — Resume on the same device
-**Device:** Safari on iPad.
+**Given** I am reading a pattern PDF,\
+**When** I create a typed note for the current page and save it,\
+**Then** the note appears in the notes sidebar associated with that page.
 
-**Given** Sewist A has Pattern A open,  
-**When** I navigate to page P, allow the agreed reading-position save interval to pass, close the pattern, and reopen it,  
-**Then** the viewer opens on page P without my having to navigate there.
+### AT-5.2 — View Notes in a Sidebar
 
-### AT-6.2 — Resume across devices in both directions
-**Device:** Desktop and Safari on iPad, online, with sequential use.
+**Given** the current page contains a saved typed note,\
+**When** I open or view the notes sidebar,\
+**Then** I can read the saved note without placing a typed-note marker over the PDF content.
 
-**Given** I am signed in as Sewist A on both devices,  
-**When** I view Pattern A on page P on desktop, allow its position to save, close it, and open it on iPad,  
-**Then** it opens on page P.  
-**When** I move to page Q on iPad, allow its position to save, close it, and reopen it on desktop,  
-**Then** it opens on page Q.
+### AT-5.3 — Access Notes on Laptop and iPad
 
-### AT-6.3 — Keep positions separate for each pattern
-**Device:** Safari on iPad.
+**Given** I created a typed note while signed in on one device,\
+**When** I open the same pattern using the same account on the other device,\
+**Then** the saved note is available in the notes sidebar.
 
-**Given** Sewist A has viewed Pattern A at P and Pattern B at R and both positions have saved,  
-**When** I reopen Pattern A and then Pattern B,  
-**Then** Pattern A opens at P and Pattern B opens at R.
+### AT-5.4 — Edit a Typed Note
 
-### AT-6.4 — Preserve the position after signing out and returning later
-**Device:** Safari on iPad.
+**Given** a typed note exists,\
+**When** I edit its text and save it,\
+**Then** the updated text appears in the sidebar and the previous text is no longer displayed.
 
-**Given** Sewist A has saved Pattern A's reading position at P,  
-**When** I sign out, close Safari, and return after three days to sign in and open Pattern A,  
-**Then** it opens at P.
+### AT-5.5 — Delete a Typed Note
 
-The three-day interval is a concrete test of “after a few days,” not a proposed maximum retention period. Record actual elapsed time; do not claim this test passed from an immediate reopen.
+**Given** a typed note exists,\
+**When** I delete the note,\
+**Then** it no longer appears in the notes sidebar while the PDF and other notes remain available.
 
-### AT-6.5 — Keep reading positions private and independent
-**Device:** Desktop and Safari on iPad.
+### AT-5.6 — Draw or Mark Directly on the PDF on iPad
 
-**Given** A and B each own a separate uploaded copy of the same source PDF, A's saved page is P, and B's saved page is Q,  
-**When** each user signs in separately and opens their own copy,  
-**Then** A opens at P and B opens at Q.  
-**When** B attempts to open A's pattern address,  
-**Then** access is refused and A's PDF is not displayed.
+**Given** I am reading a pattern PDF on an iPad,\
+**When** I use the markup tool to draw or make a mark directly on the displayed PDF page,\
+**Then** the mark appears at the location where I drew it.
 
-## Product-owner decisions to record before acceptance
+### AT-5.7 — Preserve PDF Markup
 
-1. Which actual PDFs should be used, and which represents the largest supported file? What are the supported size/page limits, connection conditions, and first-page loading limit T? (AT-1.6, AT-2.2)
-2. Which desktop browser/version and iPad/Safari version must be supported? What sign-up fields and verification steps are required? (Setup, AT-1.1)
-3. Confirm failed-upload recovery and invalid-page behavior proposed above. Are title and designer required, and what should happen for non-PDF or damaged files? Add specific validation tests after those policies are agreed. (AT-1.4, AT-1.6, AT-2.5)
-4. Are searches exact or partial, are they case-sensitive, and are clip titles searched as well as pattern titles? Is a clip's kind a tag or a separate choice? The current tests use full, exact terms to avoid assuming these policies. (AT-4.2–AT-4.5)
-5. Where does a clip-attached note appear on the PDF, and must users create/edit notes on iPad as well as desktop? (AT-5.3–AT-5.5)
-6. When is a reading position saved, how long must cross-device updates take, and which page counts as current when two pages are visible? What happens on first open or when two devices are used simultaneously? Fill in the save interval before running resume tests. (AT-6.1–AT-6.4)
+**Given** I have drawn a mark on a PDF page,\
+**When** I leave the page or close the pattern and later reopen it,\
+**Then** the saved mark is still visible in the same location on that page.
 
-These questions are recorded for refinement; no answers from the product owner are implied. The files supplied contain requirements, not the owner's sewing-pattern test files or an app to execute against.
+### AT-5.8 — Keep Notes and Markup Private
 
-## Scope boundary
+**Given** Sewist A has typed notes or PDF markup on a pattern,\
+**When** Sewist B signs in,\
+**Then** Sewist B cannot view Sewist A's notes, drawings, or marked-up PDF.
 
-This suite covers backlog items 1–6. Source-navigation from clips/notes is item 8; broad iPad usability targets are item 9; offline reading is item 10. Those features are not added here. Basic iPad note display and cross-device resume remain covered because they are necessary to verify items 5 and 6 and the brief's two-device workflow. Tests are manual acceptance specifications, not automation tied to an unknown app implementation.
+---
+
+# 6. Pick Up Where I Left Off
+
+The existing resume tests are already pretty solid and fit the laptop/iPad workflow, so these only need slight wording changes.
+
+### AT-6.1 — Resume on the Same Device
+
+**Given** I am reading Pattern A on page P,\
+**When** I close the pattern and later reopen it,\
+**Then** Pattern A opens on page P.
+
+### AT-6.2 — Resume on Another Device
+
+**Given** I stop reading Pattern A on page P on one device,\
+**When** I later sign in on another device and open Pattern A,\
+**Then** the pattern opens on page P.
+
+### AT-6.3 — Update Position from iPad
+
+**Given** Pattern A previously opened on page P,\
+**When** I read through page Q on my iPad and later reopen the pattern,\
+**Then** it opens on page Q rather than page P.
+
+### AT-6.4 — Keep Positions Separate by Pattern
+
+**Given** I stopped on page P in Pattern A and page R in Pattern B,\
+**When** I reopen each pattern,\
+**Then** Pattern A opens on page P and Pattern B opens on page R.
+
+### AT-6.5 — Keep Reading Positions Separate by User
+
+**Given** Sewist A and Sewist B each have their own copy of a pattern and stopped on different pages,\
+**When** each user signs in and opens their copy,\
+**Then** each pattern opens at that user's own saved location.

@@ -5,11 +5,11 @@ import { expect, test } from "@playwright/test";
 const samplePdf = fileURLToPath(new URL("./fixtures/sample-pattern.pdf", import.meta.url));
 
 /**
- * Story 1's happy path, end to end through nginx, the backend, the database,
+ * Story 1's happy path plus opening a PDF, end to end through nginx, the backend, the database,
  * and the PDF volume. A unique username per run means the test can run
  * against a stack that already has data in it.
  */
-test("sign up, upload a pattern, see it, sign out, sign back in", async ({ page }) => {
+test("sign up, upload a pattern, open it, sign out, sign back in", async ({ page }) => {
   const runId = Date.now().toString(36);
   const username = `smoke_${runId}`;
   const password = "knit2purl2!";
@@ -40,6 +40,16 @@ test("sign up, upload a pattern, see it, sign out, sign back in", async ({ page 
     await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByText("by Smoke Test Designs")).toBeVisible();
+  });
+
+  await test.step("open the pattern and see its page drawn by PDF.js", async () => {
+    await page.getByRole("link", { name: title }).click();
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    await expect(page.getByText("Page 1 of 1")).toBeVisible();
+    const canvas = page.getByRole("figure", { name: "Page 1 of 1" }).locator("canvas");
+    // An undrawn canvas stays 0 pixels wide; a drawn one has the page's pixels.
+    await expect(canvas).toHaveAttribute("width", /^[1-9]\d*$/);
+    await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 
   await test.step("sign out", async () => {

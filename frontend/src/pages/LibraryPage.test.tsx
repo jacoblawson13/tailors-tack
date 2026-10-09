@@ -6,6 +6,8 @@ import { error, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
+vi.mock("../lib/pdf", () => import("../test/fakePdf"));
+
 describe("Library page", () => {
   it("shows a loading message while patterns load", async () => {
     seedUser();
@@ -47,6 +49,18 @@ describe("Library page", () => {
     expect(within(oldest).getByText("by Elliott Makes")).toBeVisible();
     expect(within(oldest).getByText(/2\.0 MB · Added/)).toBeVisible();
     expect(screen.getByText("2 patterns")).toBeVisible();
+  });
+
+  it("opens a pattern when she selects its title", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+
+    await user.click(await screen.findByRole("link", { name: "Pattern 1" }));
+
+    expect(await screen.findByRole("heading", { name: "Pattern 1", level: 1 })).toBeVisible();
+    expect(await screen.findAllByRole("figure")).toHaveLength(3);
   });
 
   it("never shows another user's patterns", async () => {
