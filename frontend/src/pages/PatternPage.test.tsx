@@ -56,7 +56,7 @@ describe("Pattern page", () => {
 
     scrollMiddleTo(third);
 
-    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
   });
 
   it("links back to the library", async () => {
@@ -221,6 +221,8 @@ describe("Pattern page", () => {
       renderRoute(url);
       const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
       scrollMiddleTo(third);
+      // She is reading page 3 before she zooms.
+      expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
       await user.click(screen.getByRole("button", { name: "Zoom in" }));
 

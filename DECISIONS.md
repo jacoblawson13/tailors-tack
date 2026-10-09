@@ -371,6 +371,8 @@ The message is tied to the box with `aria-describedby` and `aria-invalid`, start
 
 **Tests.** jsdom has no scrolling, so a test helper (`src/test/scroll.ts`) records which page the viewer asked the browser to scroll to. The Playwright smoke test now zooms to 200% and checks the page was redrawn at about twice the pixels.
 
+**Fix after merge: the zoom test failed once in CI on main.** The fake `IntersectionObserver` only told observers about a scroll if they already existed. On a slow machine the test could scroll before the viewer had set up its observers, so the scroll was lost and the viewer stayed on page 1. Reproduced by making the viewer set up its observers one tick late, which failed with the same "Page 1 of 3" as CI. Fix, in test code only: an observer that starts watching after a scroll now reports the current position, as a real browser does, and both scroll tests wait for "Page 3 of 3" to show before going on. With the same delay forced, all 25 viewer tests pass. Alternative: re-running the CI job. Not taken, because it would only hide the timing bug.
+
 **Known limits:** resizing the window still stretches drawn pages instead of redrawing them; the next zoom change redraws them sharp. Zoom resets to 100% each time a pattern is opened (remembering it is not asked for).
 
 ## Open follow-ups for the product owner
