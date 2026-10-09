@@ -31,6 +31,16 @@ Recorded 2026-10-09, relayed by Franklin. Answers are in the product owner's wor
 | Clip layout | A freeform "whiteboard" space, not a fixed list or sidebar. |
 | PDF and clips at the same time? | No. She switches between the PDF and a separate clips view. |
 
+**Follow-up answers, same day.** Franklin relayed short answers to some of the follow-ups below. Where the reply was a bare "yes", the question it answers is our reading of the order in which they were asked.
+
+| Follow-up | Answer |
+|---|---|
+| 7. Name at sign-up | A separate display name, in addition to the existing username. |
+| 9. Sidebar notes | "Yes": each note is tied to a page. Our reading; the clip-attachment part is still open. |
+| 10. Drawing | Drawing works on both the laptop and the iPad. Drawings show when she prints ("yes"; our reading). Erase, colours and undo are still open. |
+| 12. Organizing clips | "Everything is visually pleasing." Our reading is that she arranges clips freely on the whiteboard for looks, with no groups or folders. Needs confirming. |
+| 15. Both devices at once | A pattern can be open on both devices at the same time. |
+
 **Team decision: keep full password authentication.** The product owner said accounts need only a name and email and that authentication may not be necessary. Garrett's note on the same answer: "Add full authentication with password. We'll want it later." Stage 2 already built username or email plus password sign-in with server-side sessions, so this decision keeps what exists rather than adding new work. Alternative: drop passwords and identify users by name and email only. Not taken, because the team expects to need authentication later, and without it anyone who knows an email address could open that person's private library, which the acceptance tests (AT-1.5) forbid.
 
 **Typed notes live in a sidebar, not pinned to a spot on the page.** This replaces the "pinned to a page" wording in backlog item 5 and the placement checks in AT-5.1, AT-5.2 and AT-5.3 ("a note marker appears at the selected spot", "stays beside the same instruction landmark"). Those acceptance tests need rewriting before item 5 is built. Whether a sidebar note is still tied to a page or step is a follow-up below.
@@ -293,15 +303,15 @@ nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its mult
 4. **Titles:** is a 200-character maximum fine? Should "Chloe " (trailing space) count as the same title as "Chloe"? We assumed yes.
 5. **Viewing a PDF:** is opening or downloading the PDF part of Story 1, or a later story?
 6. **Upload progress:** is "Uploading…" enough, or does she want a percentage for large files?
-7. **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
+7. *(Answered 2026-10-09: a separate display name.)* **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
 8. **Notes on the laptop:** can a laptop-only user create, edit and delete notes, or only read them? We assumed full use on both.
-9. **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
-10. **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
+9. *(Partly answered 2026-10-09: tied to a page. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
+10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
-12. **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
+12. *(Answer needs confirming: "everything is visually pleasing".)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
 13. **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
 14. **Printing:** the whole PDF, chosen pages, or clips? Is the browser's own print enough?
-15. **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
+15. *(Answered 2026-10-09: yes, a pattern can be open on both at once. AT-6.2 and the resume design must handle that.)* **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
 
 ## Open decisions for the team
 
