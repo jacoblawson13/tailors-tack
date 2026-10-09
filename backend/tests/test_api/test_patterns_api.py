@@ -211,6 +211,31 @@ async def test_read_own_pattern_returns_200(signed_in: httpx.AsyncClient) -> Non
     assert response.json() == created
 
 
+async def test_read_own_pattern_file_returns_pdf_inline(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, title="Chloe", filename="chloe.pdf")).json()
+
+    response = await signed_in.get(f"/api/v1/patterns/{created['id']}/file")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/pdf")
+    assert response.headers["content-disposition"].startswith('inline; filename="chloe.pdf"')
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in response.headers["content-security-policy"]
+    assert response.content == MINIMAL_PDF
+
+
+async def test_read_own_pattern_file_with_unicode_filename_is_sanitized(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in, title="Chloe", filename="chloé-pattern.pdf")).json()
+
+    response = await signed_in.get(f"/api/v1/patterns/{created['id']}/file")
+
+    assert response.status_code == 200
+    assert response.headers["content-disposition"].startswith('inline; filename="chloe-pattern.pdf"')
+    assert response.content == MINIMAL_PDF
+
+
 async def test_read_another_users_pattern_returns_404(client: httpx.AsyncClient) -> None:
     """Same answer as a pattern that does not exist, so ids reveal nothing."""
     await sign_up(client)

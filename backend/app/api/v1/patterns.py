@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
+from starlette.responses import FileResponse
 
 from app.api.v1.dependencies import CurrentUser, PatternServiceDep
 from app.models.pattern import PatternSort
@@ -70,3 +71,27 @@ def list_patterns(
 )
 def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> PatternRead:
     return PatternRead.model_validate(service.get(user, pattern_id))
+
+
+@router.get(
+    "/{pattern_id}/file",
+    responses={404: {"model": ErrorResponse, "description": "No such pattern in her library"}},
+)
+def read_pattern_file(
+    pattern_id: int,
+    user: CurrentUser,
+    service: PatternServiceDep,
+) -> FileResponse:
+    pattern, path = service.file_path(user, pattern_id)
+    safe_filename = pattern.original_filename.encode("ascii", errors="ignore").decode("ascii")
+    safe_filename = safe_filename.strip() or "pattern.pdf"
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=safe_filename,
+        headers={
+            "Content-Disposition": f'inline; filename="{safe_filename}"',
+            "X-Frame-Options": "SAMEORIGIN",
+            "Content-Security-Policy": "frame-ancestors 'self'",
+        },
+    )

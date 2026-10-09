@@ -3,7 +3,8 @@
 No HTTP here. The service receives a plain binary stream and plain values.
 """
 
-from pathlib import PureWindowsPath
+import unicodedata
+from pathlib import Path, PureWindowsPath
 from typing import BinaryIO
 
 from sqlalchemy.orm import Session
@@ -30,10 +31,15 @@ PDF_MARKER_WINDOW = 1024
 
 
 def _clean_filename(raw: str | None) -> str:
-    """Keep only the last path segment, for display. Never used to touch the disk."""
+    """Keep only the last path segment and strip any non-ASCII characters for headers."""
     # PureWindowsPath splits on both / and \\, whichever OS the browser ran on.
     name = PureWindowsPath(raw or "").name.strip()
-    return (name or "pattern.pdf")[:255]
+    if not name:
+        name = "pattern.pdf"
+    normalized = unicodedata.normalize("NFKD", name)
+    safe = normalized.encode("ascii", errors="ignore").decode("ascii")
+    safe = safe.strip() or "pattern.pdf"
+    return safe[:255]
 
 
 class PatternService:
@@ -100,3 +106,7 @@ class PatternService:
         if pattern is None:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
         return pattern
+
+    def file_path(self, owner: User, pattern_id: int) -> tuple[Pattern, Path]:
+        pattern = self.get(owner, pattern_id)
+        return pattern, self._store.path(pattern.file_key)
