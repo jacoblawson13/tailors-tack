@@ -49,6 +49,17 @@ test("sign up, upload a pattern, open it, sign out, sign back in", async ({ page
     const canvas = page.getByRole("figure", { name: "Page 1 of 1" }).locator("canvas");
     // An undrawn canvas stays 0 pixels wide; a drawn one has the page's pixels.
     await expect(canvas).toHaveAttribute("width", /^[1-9]\d*$/);
+    const fitted = Number(await canvas.getAttribute("width"));
+
+    // Zooming to 200% redraws the page at about twice the pixels (give or take one for
+    // rounding), so it stays sharp instead of being stretched.
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(page.getByText("200%")).toBeVisible();
+    await expect
+      .poll(async () => Number(await canvas.getAttribute("width")))
+      .toBeGreaterThanOrEqual(fitted * 2 - 1);
     await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 

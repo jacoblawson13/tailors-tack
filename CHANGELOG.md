@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Zoom and page jump in the pattern viewer (backlog item 2, Step 2).
+  - Zoom out, zoom in and "Fit width" buttons, from 50% to 300%. Pages redraw sharp at each level, and the page being read stays in view.
+  - "Go to page" box. 0, a number past the last page, decimals, text and a blank box are refused with a message under the box, and the viewer stays where it was.
+  - Tests for every zoom limit, a valid jump, and each kind of invalid page number; the smoke test zooms to 200% and checks the page was redrawn.
 - Open a pattern (backlog item 2, Step 1): each title in the library opens a viewer at `/patterns/{id}` showing every page of the PDF in order, with a "Page n of N" counter.
   - PDF.js (`pdfjs-dist` 6.3.289, legacy build) draws the pages; only pages near the screen are drawn, to spare iPad memory.
   - Loading, error-with-retry, damaged-PDF and "Pattern not found" states. Another user's pattern is "not found".
