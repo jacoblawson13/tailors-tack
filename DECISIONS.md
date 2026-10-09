@@ -15,6 +15,36 @@ Recorded 2026-10-05, relayed by the team. Open follow-ups are listed at the end 
 | Maximum PDF size | 100 MB |
 | Session length | No automatic expiry. The user stays signed in until she signs out. |
 
+## Product owner answers (devices, notes, clips)
+
+Recorded 2026-10-09, relayed by Franklin. Answers are in the product owner's words where the wording matters. New follow-ups are added to the list at the end of this file. None of the six earlier follow-ups (Story 1) were answered in this round; they stay open.
+
+| Question | Answer |
+|---|---|
+| How will she use the laptop and the iPad? | The laptop is for printing patterns. The iPad is for reading the instructions. |
+| Account setup on first sign-in | "Name and email address. I don't think authentication would be necessary." See the team decision below: password authentication stays. |
+| Notes on both devices? | Yes, because others may use only a laptop. |
+| Drawing on the PDF (iPad) | Marking or drawing directly on the PDF "would be fantastic". |
+| How typed notes appear | In a sidebar. |
+| How clipping works | Like the clipping (snipping) tool on a laptop. |
+| Managing clips | Rename, reorder, organize, and delete. Clips work as quick-look thumbnails; she does not use them while reading the full PDF. |
+| Clip layout | A freeform "whiteboard" space, not a fixed list or sidebar. |
+| PDF and clips at the same time? | No. She switches between the PDF and a separate clips view. |
+
+**Team decision: keep full password authentication.** The product owner said accounts need only a name and email and that authentication may not be necessary. Garrett's note on the same answer: "Add full authentication with password. We'll want it later." Stage 2 already built username or email plus password sign-in with server-side sessions, so this decision keeps what exists rather than adding new work. Alternative: drop passwords and identify users by name and email only. Not taken, because the team expects to need authentication later, and without it anyone who knows an email address could open that person's private library, which the acceptance tests (AT-1.5) forbid.
+
+**Typed notes live in a sidebar, not pinned to a spot on the page.** This replaces the "pinned to a page" wording in backlog item 5 and the placement checks in AT-5.1, AT-5.2 and AT-5.3 ("a note marker appears at the selected spot", "stays beside the same instruction landmark"). Those acceptance tests need rewriting before item 5 is built. Whether a sidebar note is still tied to a page or step is a follow-up below.
+
+**Notes are available on both devices.** This answers half of acceptance-test decision 5 ("must users create and edit notes on iPad as well as desktop?"). We read "available" as create, edit and delete on both, since a laptop-only user would otherwise have no way to make notes. That reading is an inference and is listed as a follow-up.
+
+**Drawing on the PDF is a new feature, not in backlog items 1 to 6.** It needs a backlog item and acceptance tests. How it is stored (as a layer over the page, keeping the uploaded PDF unchanged, or written into the PDF) is a design choice for when the item is built; the product owner questions it raises are listed below.
+
+**Clips are made by dragging a rectangle, like a laptop snipping tool.** This matches AT-3.1 ("drag a box around the yardage region"). Freeform (lasso) snips are not assumed.
+
+**Clips are shown on a freeform whiteboard in their own view.** The user switches between the PDF and the clips view; they are never on screen together. Reordering and organizing are new beyond AT-3.4, which covers only rename and delete. AT-3.1 to AT-3.3 refer to clips appearing on the "pattern card"; that wording should change to the whiteboard view once its scope (per pattern or whole library) is settled.
+
+**Printing happens on the laptop.** No backlog item covers printing. The `GET /api/v1/patterns/{id}/file` endpoint already serves the PDF, so the browser's own print may be enough; whether she means printing the whole PDF, chosen pages, or clips is a follow-up.
+
 ## Stage 1: scaffold
 
 **Python 3.14 pinned in `.python-version`, `requires-python = ">=3.13"`.** The constitution names 3.14 with 3.13 as the floor. uv installs 3.14 automatically, locally and in CI. Alternative: pin 3.13 everywhere. Not taken, because 3.14 is the stated target.
@@ -263,6 +293,15 @@ nginx allows 1 MiB extra so a file of exactly 100 MiB still fits inside its mult
 4. **Titles:** is a 200-character maximum fine? Should "Chloe " (trailing space) count as the same title as "Chloe"? We assumed yes.
 5. **Viewing a PDF:** is opening or downloading the PDF part of Story 1, or a later story?
 6. **Upload progress:** is "Uploading…" enough, or does she want a percentage for large files?
+7. **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
+8. **Notes on the laptop:** can a laptop-only user create, edit and delete notes, or only read them? We assumed full use on both.
+9. **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
+10. **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
+11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
+12. **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
+13. **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
+14. **Printing:** the whole PDF, chosen pages, or clips? Is the browser's own print enough?
+15. **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
 
 ## Open decisions for the team
 
