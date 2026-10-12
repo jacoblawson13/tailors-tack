@@ -1,7 +1,10 @@
 /**
- * Where clips sit on a whiteboard. Clips she has moved keep their saved spot;
- * the rest fill the open slots of a simple grid, in the order they were made,
- * so a new clip never lands on top of one she has arranged.
+ * Sizes and places clips on a whiteboard.
+ *
+ * Each clip shows at its real printed size, so small print stays readable and
+ * clips keep their sizes relative to each other, like paper snips on a board.
+ * Clips she has moved keep their saved spot; the rest are packed into rows, in
+ * the order they were made, skipping anything she has arranged.
  */
 
 export interface Spot {
@@ -9,57 +12,86 @@ export interface Spot {
   y: number;
 }
 
-/** Every clip card is this wide on the board, in CSS pixels. */
-export const CARD_WIDTH = 232;
-/** The grid unclaimed clips fill: one card plus the gap around it. */
-export const SLOT = { width: CARD_WIDTH + 16, height: 360 };
-/** Three columns fit an iPad held upright. */
-export const AUTO_COLUMNS = 3;
+export interface Size {
+  width: number;
+  height: number;
+}
 
-const overlaps = (a: Spot, b: Spot) =>
-  a.x < b.x + SLOT.width &&
-  b.x < a.x + SLOT.width &&
-  a.y < b.y + SLOT.height &&
-  b.y < a.y + SLOT.height;
+type Rect = Spot & Size;
 
-/** A spot for every clip: saved ones as saved, the others in the first free slots. */
+/** CSS pixels per PDF point: 96 per inch on screen, 72 per inch in a PDF. */
+const PX_PER_POINT = 96 / 72;
+/** No clip is drawn wider or taller than this, so a huge one still fits the screen. */
+export const MAX_SIDE = 720;
+/** A tiny clip is drawn at least this big on its longer side, so it can be grabbed. */
+export const MIN_SIDE = 96;
+/** Unmoved clips fill rows this wide: an iPad held upright. */
+export const ROW_WIDTH = 760;
+/** Space between unmoved clips. */
+export const GAP = 24;
+
+/**
+ * How big a clip is drawn: its real printed size, scaled down to fit MAX_SIDE or
+ * up to reach MIN_SIDE. `region` is in fractions of the page, `page` in points.
+ */
+export function clipSize(region: Size, page: Size): Size {
+  const width = region.width * page.width * PX_PER_POINT;
+  const height = region.height * page.height * PX_PER_POINT;
+  const longer = Math.max(width, height);
+  const scale = longer > MAX_SIDE ? MAX_SIDE / longer : longer < MIN_SIDE ? MIN_SIDE / longer : 1;
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** A spot for every clip: saved ones as saved, the others packed into rows around them. */
 export function layoutBoard(
-  clipIds: number[],
+  clips: readonly ({ id: number } & Size)[],
   saved: ReadonlyMap<number, Spot>,
 ): Map<number, Spot> {
   const spots = new Map<number, Spot>();
-  const taken: Spot[] = [];
-  for (const id of clipIds) {
-    const spot = saved.get(id);
+  const taken: Rect[] = [];
+  for (const clip of clips) {
+    const spot = saved.get(clip.id);
     if (spot) {
-      spots.set(id, spot);
-      taken.push(spot);
+      spots.set(clip.id, spot);
+      taken.push({ ...spot, width: clip.width, height: clip.height });
     }
   }
-  let slot = 0;
-  for (const id of clipIds) {
-    if (spots.has(id)) continue;
-    let spot: Spot;
-    do {
-      spot = {
-        x: (slot % AUTO_COLUMNS) * SLOT.width,
-        y: Math.floor(slot / AUTO_COLUMNS) * SLOT.height,
-      };
-      slot++;
-    } while (taken.some((other) => overlaps(spot, other)));
-    spots.set(id, spot);
-    taken.push(spot);
+
+  let x = 0;
+  let y = 0;
+  let rowHeight = 0;
+  for (const clip of clips) {
+    if (spots.has(clip.id)) continue;
+    for (;;) {
+      if (x > 0 && x + clip.width > ROW_WIDTH) {
+        // Next row. Always move down a little, so a tall arranged clip can't trap us.
+        y += Math.max(rowHeight, GAP) + GAP;
+        x = 0;
+        rowHeight = 0;
+      }
+      const rect = { x, y, width: clip.width, height: clip.height };
+      const hit = taken.find((other) => overlaps(rect, other));
+      if (!hit) break;
+      x = hit.x + hit.width + GAP;
+    }
+    spots.set(clip.id, { x, y });
+    taken.push({ x, y, width: clip.width, height: clip.height });
+    rowHeight = Math.max(rowHeight, clip.height);
+    x += clip.width + GAP;
   }
   return spots;
 }
 
 /** How big the board must be to hold every clip, plus room to drag one further out. */
-export function boardSize(spots: Iterable<Spot>): { width: number; height: number } {
-  let width = AUTO_COLUMNS * SLOT.width;
-  let height = SLOT.height;
-  for (const { x, y } of spots) {
-    width = Math.max(width, x + SLOT.width * 2);
-    height = Math.max(height, y + SLOT.height * 2);
+export function boardSize(rects: Iterable<Rect>): Size {
+  let width = ROW_WIDTH;
+  let height = MIN_SIDE * 4;
+  for (const rect of rects) {
+    width = Math.max(width, rect.x + rect.width + MAX_SIDE / 2);
+    height = Math.max(height, rect.y + rect.height + MAX_SIDE / 2);
   }
   return { width, height };
 }

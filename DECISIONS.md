@@ -413,7 +413,7 @@ Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard pe
 
 **Every pattern gets one board, called "Clips", when it is uploaded.** Migration `0004` gives patterns uploaded earlier theirs. Alternative: make the board the first time the Clips view is opened. Not taken: a `GET` that writes rows is surprising and harder to test.
 
-**Only clips she has moved are saved on the board.** A clip she has never moved has no row; the board puts it in the first open slot of a three-column grid, in the order clips were made, skipping slots that overlap a moved clip. So a new clip never lands on top of one she arranged. Alternative: save a spot for every clip when it is made. Not taken: the backend would need to know the card size and the grid, which belong to the screen. One side effect: dropping a clip on top of one she has never moved makes that one jump to the next open slot.
+**Only clips she has moved are saved on the board.** A clip she has never moved has no row; the board packs these into rows 760 pixels wide (an iPad held upright), in the order clips were made, sliding each one past any moved clip it would overlap. So a new clip never lands on top of one she arranged. Alternative: save a spot for every clip when it is made. Not taken: the backend would need to know each clip's drawn size and the row width, which belong to the screen. One side effect: dropping a clip on top of one she has never moved makes that one jump to the next open spot.
 
 **The clip moved last is drawn on top.** The order comes from `moved_at`, which is a fact about the move; no separate stacking number is stored (constitution: derived values are computed).
 
@@ -421,11 +421,13 @@ Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard pe
 
 **Only clips from the board's own pattern can go on it, never a deleted one (404 `clip_not_found`).** Deleting a clip takes it off the board.
 
-**Dragging is built with pointer events, with no library.** The picture and title are the handle: dragging them moves the clip; on the iPad, dragging anywhere else scrolls. A press that moves less than 4 pixels is a click, not a move. The move shows at once and is put back, with a message, if the save fails.
+**Dragging is built with pointer events, with no library.** The clip itself is the handle: dragging it moves it; on the iPad, dragging empty board space scrolls. A press that moves less than 4 pixels is a click, not a move. The move shows at once and is put back, with a message, if the save fails.
 
-**Keyboard alternative** (accessibility floor): each clip has a Move button. With it focused, the arrow keys move the clip 16 pixels, and 64 with Shift. Each press is saved.
+**Keyboard alternative** (accessibility floor): each clip is a button. With it focused, the arrow keys move the clip 16 pixels, and 64 with Shift; each press is saved. Enter opens its options.
 
-**Cards are 232 pixels wide and do not resize.** AT-3.5 asks only to move clips. Three columns fit an iPad held upright. The board grows as clips move out, and scrolls inside its box.
+**Clips show at their real printed size, as the picture alone** (team decision from Jacob, 2026-10-12, after trying the first version: the 232-pixel cards with the name underneath were too small to read). A clip is drawn at 96 CSS pixels per printed inch, so a 2-inch chart is 2 inches on screen and clips keep their sizes relative to each other. A clip larger than 720 pixels on its longer side is scaled down to fit; one smaller than 96 is scaled up so it can be grabbed. The name shows as a hover tooltip and in the options panel, not under the picture. Alternative: fixed-size cards with the name printed below (the first version). Not taken: small print was unreadable, which is the point of a clip. Clips still do not resize (follow-up 20). The board grows as clips move out, and scrolls inside its box.
+
+**Rename and Delete live in an options panel opened by clicking a clip.** Clicking (or Enter) selects the clip: a thick outline in the accent color plus a panel above it (below it near the top of the board) with the name, page, Rename, Delete and Close. Only one clip is open at a time. Close, Escape, clicking the clip again, or pressing empty board space closes it. A drag never opens it. Alternative: buttons always visible on every clip. Not taken: they cover the picture and crowd the board.
 
 ## Open follow-ups for the product owner
 

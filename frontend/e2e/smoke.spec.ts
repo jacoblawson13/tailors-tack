@@ -82,30 +82,28 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await expect(page.getByText("Clip saved. Switch to Clips to see it.")).toBeVisible();
 
     await page.getByRole("button", { name: "Clips" }).click();
-    await expect(page.getByRole("heading", { name: "Yardage" })).toBeVisible();
-    const thumbnail = page.getByRole("img", { name: "Clip of page 1" });
-    await expect(thumbnail).toHaveAttribute("width", /^[1-9]\d*$/);
+    const clip = page.getByRole("button", { name: "Yardage, page 1" });
+    await expect(clip).toBeVisible();
+    // The picture is drawn from the PDF once the page loads.
+    await expect(clip.locator("canvas")).toHaveAttribute("width", /^[1-9]\d*$/);
   });
 
   await test.step("drag the clip on the whiteboard and find it there after a reload", async () => {
-    const card = page.getByRole("listitem").filter({ hasText: "Yardage" });
-    const picture = card.getByRole("img", { name: "Clip of page 1" });
-    const box = await picture.boundingBox();
+    const clip = page.getByRole("button", { name: "Yardage, page 1" });
+    const spot = page.getByRole("listitem").filter({ has: clip });
+    const box = await clip.boundingBox();
     if (!box) throw new Error("The clip is not on screen.");
     const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(start.x + 200, start.y + 120, { steps: 5 });
     await page.mouse.up();
-    await expect(card).toHaveCSS("left", "200px");
-    await expect(card).toHaveCSS("top", "120px");
+    await expect(spot).toHaveCSS("left", "200px");
+    await expect(spot).toHaveCSS("top", "120px");
 
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Yardage" })).toHaveCSS(
-      "left",
-      "200px",
-    );
+    await expect(spot).toHaveCSS("left", "200px");
     await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 
