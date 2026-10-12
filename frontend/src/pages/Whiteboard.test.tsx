@@ -30,6 +30,22 @@ async function spotOf(name: string): Promise<HTMLElement> {
   return item;
 }
 
+/** The size a clip's picture is drawn at. */
+async function pictureOf(name: string): Promise<Element | null> {
+  return (await clipButton(name)).firstElementChild;
+}
+
+/** Drag a clip's corner handle by (dx, dy) pixels. */
+async function dragCorner(user: UserEvent, name: string, dx: number, dy: number) {
+  const target = within(await spotOf(name)).getByTitle("Drag to resize");
+  await user.pointer([
+    { keys: "[MouseLeft>]", target, coords: { clientX: 100, clientY: 100 } },
+    { target, coords: { clientX: 100 + dx / 2, clientY: 100 + dy / 2 } },
+    { target, coords: { clientX: 100 + dx, clientY: 100 + dy } },
+    { keys: "[/MouseLeft]", target, coords: { clientX: 100 + dx, clientY: 100 + dy } },
+  ]);
+}
+
 /** Drag a clip by (dx, dy) pixels. */
 async function drag(user: UserEvent, name: string, dx: number, dy: number) {
   const target = await clipButton(name);
@@ -43,6 +59,13 @@ async function drag(user: UserEvent, name: string, dx: number, dy: number) {
 
 const savedSpots = () =>
   (fake.boardItems.get(PATTERN) ?? []).map(({ clip_id, x, y }) => ({ clip_id, x, y }));
+const savedSizes = () =>
+  (fake.boardItems.get(PATTERN) ?? []).map(({ clip_id, x, y, width }) => ({
+    clip_id,
+    x,
+    y,
+    width,
+  }));
 
 // A default seeded clip is half a Letter page wide and a quarter tall: 408 by 264 CSS pixels
 // at printed size. A quarter-wide one is 204 by 264.
@@ -193,6 +216,91 @@ describe("Clips whiteboard", () => {
     expect(button).toHaveFocus();
   });
 
+  it("resizes a clip by its corner, keeping its shape, and keeps the size after switching away", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+
+    await user.click(await clipButton("Yardage, page 1"));
+    // Half again as wide; the height follows, so the picture isn't stretched.
+    await dragCorner(user, "Yardage, page 1", 204, 0);
+
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "612px", height: "396px" });
+    // Resizing a clip she never moved saves it where it was.
+    expect(savedSizes()).toEqual([{ clip_id: clip.id, x: 0, y: 0, width: 612 }]);
+
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "612px", height: "396px" });
+  });
+
+  it("keeps a resized clip between 96 and 1,600 pixels on its longer side", async () => {
+    seedOwnPattern();
+    seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    await user.click(await clipButton("Yardage, page 1"));
+
+    await dragCorner(user, "Yardage, page 1", 5000, 0);
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "1600px", height: "1035px" });
+
+    await dragCorner(user, "Yardage, page 1", -5000, -5000);
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "96px", height: "62px" });
+  });
+
+  it("lets her resize a clip with the + and − keys", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+
+    const button = await clipButton("Yardage, page 1");
+    expect(button).toHaveAccessibleDescription(expect.stringContaining("+ and − to resize it"));
+    button.focus();
+    await user.keyboard("+");
+
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "449px", height: "291px" });
+    expect(savedSizes()).toEqual([{ clip_id: clip.id, x: 0, y: 0, width: 449 }]);
+
+    await user.keyboard("-");
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "408px", height: "264px" });
+    expect(await clipButton("Yardage, page 1")).toHaveFocus();
+  });
+
+  it("keeps a clip's size when she moves it", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    seedBoardItem(PATTERN, clip.id, 40, 40, 600);
+    const user = userEvent.setup();
+    await openBoard(user);
+
+    await drag(user, "Yardage, page 1", 100, 100);
+
+    expect(savedSizes()).toEqual([{ clip_id: clip.id, x: 140, y: 140, width: 600 }]);
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "600px" });
+  });
+
+  it("puts a resized clip back to its printed size with Reset size", async () => {
+    seedOwnPattern();
+    const resized = seedClip(PATTERN, { title: "Yardage" });
+    seedClip(PATTERN, { title: "Sizing chart" });
+    seedBoardItem(PATTERN, resized.id, 40, 40, 600);
+    const user = userEvent.setup();
+    await openBoard(user);
+
+    // A clip already at printed size has nothing to reset.
+    await user.click(await clipButton("Sizing chart, page 1"));
+    expect(screen.queryByRole("button", { name: "Reset size" })).not.toBeInTheDocument();
+
+    await user.click(await clipButton("Yardage, page 1"));
+    await user.click(screen.getByRole("button", { name: "Reset size" }));
+
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "408px", height: "264px" });
+    expect(savedSizes()).toEqual([{ clip_id: resized.id, x: 40, y: 40, width: null }]);
+    expect(await clipButton("Yardage, page 1")).toHaveFocus();
+  });
+
   it("draws the clip moved last on top", async () => {
     seedOwnPattern();
     const first = seedClip(PATTERN, { title: "Yardage" });
@@ -244,7 +352,7 @@ describe("Clips whiteboard", () => {
     await drag(user, "Yardage, page 1", 300, 150);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "That move wasn’t saved. The server failed.",
+      "That change wasn’t saved. The server failed.",
     );
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "40px", top: "40px" });
   });

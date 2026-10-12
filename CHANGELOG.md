@@ -9,9 +9,10 @@
 - Clips whiteboard (backlog item 3, Step 2).
   - The Clips view is now a board: each clip shows as its picture at real printed size (up to 720 pixels on a side), with its name on hover. Drag a clip to move it, or Tab to it and use the arrow keys. Clips stay where they are left, and the one moved last is on top.
   - Clicking a clip (or pressing Enter on it) outlines it and opens a panel with its name, page, Rename, Delete and Close.
+  - Clips can be resized by dragging the round handle on their corner, or with + and − on the keyboard. They keep their shape, stay between 96 and 1,600 pixels on the longer side, and "Reset size" puts them back to printed size. The size is saved (migration `0005` adds `whiteboard_items.width`).
   - Clips never moved are packed into rows around arranged ones, so a new clip never covers an arranged one.
   - Backend: each pattern gets a "Clips" whiteboard (migration `0004` adds one for existing patterns); `GET /api/v1/patterns/{id}/whiteboards`, `GET .../whiteboards/{id}` with saved spots, and `PUT .../whiteboards/{id}/items/{clip_id}` to move a clip.
-  - Tests for every endpoint and rule, sizing and row packing, dragging, opening and closing a clip's options, keyboard moves, a failed save, and the layout surviving a switch away and back; the smoke test drags a clip and finds it in place after a reload.
+  - Tests for every endpoint and rule, sizing, resizing and its limits, row packing, dragging, opening and closing a clip's options, keyboard moves, a failed save, and the layout surviving a switch away and back; the smoke test drags a clip and finds it in place after a reload.
 - Clips (backlog item 3, Step 1).
   - "Clip an area" tool in the viewer: drag a box over a page, give it an optional title, and save. Works with the keyboard too.
   - PDF / Clips switch. The Clips view shows each clip as a thumbnail drawn from the PDF, with its title and page, and Rename and Delete buttons.

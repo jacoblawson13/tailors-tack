@@ -1,4 +1,13 @@
-import { boardSize, clipSize, layoutBoard, MAX_SIDE, MIN_SIDE, ROW_WIDTH } from "./boardLayout";
+import {
+  boardSize,
+  clipSize,
+  layoutBoard,
+  MAX_RESIZE,
+  MAX_SIDE,
+  MIN_SIDE,
+  resizeTo,
+  ROW_WIDTH,
+} from "./boardLayout";
 
 const LETTER = { width: 612, height: 792 };
 
@@ -19,6 +28,23 @@ describe("clipSize", () => {
       width: MIN_SIDE,
       height: 62,
     });
+  });
+});
+
+describe("resizeTo", () => {
+  const PRINTED = { width: 400, height: 200 };
+
+  it("keeps the clip's shape at the width she picks", () => {
+    expect(resizeTo(PRINTED, 600)).toEqual({ width: 600, height: 300 });
+  });
+
+  it("stops at MAX_RESIZE and MIN_SIDE on the longer side", () => {
+    expect(resizeTo(PRINTED, 5000)).toEqual({ width: MAX_RESIZE, height: 800 });
+    expect(resizeTo({ width: 100, height: 400 }, 10)).toEqual({ width: 24, height: MIN_SIDE });
+  });
+
+  it("treats a width below zero, from dragging past the far corner, as the smallest size", () => {
+    expect(resizeTo(PRINTED, -300)).toEqual({ width: MIN_SIDE, height: 48 });
   });
 });
 

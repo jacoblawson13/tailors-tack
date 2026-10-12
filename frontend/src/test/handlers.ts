@@ -97,12 +97,19 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
 export const boardIdFor = (patternId: number) => 1000 + patternId;
 
 /** Save a spot for a clip on its pattern's whiteboard, as if she had moved it there. */
-export function seedBoardItem(patternId: number, clipId: number, x: number, y: number): void {
+export function seedBoardItem(
+  patternId: number,
+  clipId: number,
+  x: number,
+  y: number,
+  width: number | null = null,
+): void {
   const items = fake.boardItems.get(patternId) ?? [];
   items.push({
     clip_id: clipId,
     x,
     y,
+    width,
     moved_at: new Date(Date.UTC(2026, 9, 2, 0, items.length)).toISOString(),
   });
   fake.boardItems.set(patternId, items);
@@ -394,7 +401,11 @@ export const handlers: RequestHandler[] = [
       const pattern = ownPattern(user, params.id);
       if (!pattern) return patternNotFound(params.id);
       if (!liveClip(pattern.id, params.clipId)) return clipNotFound(params.clipId);
-      const { x, y } = (await request.json()) as { x: number; y: number };
+      const { x, y, width } = (await request.json()) as {
+        x: number;
+        y: number;
+        width?: number | null;
+      };
       const items = (fake.boardItems.get(pattern.id) ?? []).filter(
         (item) => item.clip_id !== Number(params.clipId),
       );
@@ -403,6 +414,7 @@ export const handlers: RequestHandler[] = [
         clip_id: Number(params.clipId),
         x,
         y,
+        width: width ?? null,
         moved_at: new Date().toISOString(),
       };
       fake.boardItems.set(pattern.id, [...items, item]);

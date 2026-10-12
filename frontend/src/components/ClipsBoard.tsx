@@ -10,7 +10,14 @@ import {
 
 import { errorMessage, type Clip, type Whiteboard } from "../api/client";
 import { useClips, useDeleteClip, useMoveClip, useRenameClip, useWhiteboard } from "../api/queries";
-import { boardSize, clipSize, layoutBoard, type Size, type Spot } from "../lib/boardLayout";
+import {
+  boardSize,
+  clipSize,
+  layoutBoard,
+  resizeTo,
+  type Size,
+  type Spot,
+} from "../lib/boardLayout";
 import type { PdfDocument, PdfPage } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
 import { validateClipTitle } from "../lib/validation";
@@ -29,6 +36,8 @@ const BIG_KEY_STEP = 64;
 const MAX_SPOT = 100_000;
 // A press that moves less than this is a click, not a drag.
 const DRAG_THRESHOLD = 4;
+// One + or − press makes a clip this much bigger or smaller.
+const RESIZE_KEY_FACTOR = 1.1;
 // A clip nearer the top than this opens its toolbar below it instead of above.
 const TOOLBAR_ROOM = 180;
 
@@ -40,8 +49,8 @@ const clipLabel = (clip: Clip) => `${clipName(clip)}, page ${String(clip.page_nu
 
 /**
  * The pattern's whiteboard (AT-3.5, AT-3.6): its clips at their printed size, which
- * she can drag anywhere. Where she leaves a clip is saved. Clicking a clip opens
- * its name and its Rename and Delete buttons.
+ * she can drag anywhere and resize. Where she leaves a clip, and how big, is saved.
+ * Clicking a clip opens its name and its Rename and Delete buttons.
  */
 export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const clips = useClips(patternId);
@@ -146,8 +155,17 @@ function Board({
     clips.map((clip) => clip.page_number),
   );
 
-  const sizes = new Map(
+  // Printed size, then the width she chose if she resized it (same shape either way).
+  const natural = new Map(
     clips.map((clip) => [clip.id, clipSize(clip, pages.get(clip.page_number) ?? LETTER)]),
+  );
+  const chosenWidth = new Map(whiteboard.items.map((item) => [item.clip_id, item.width]));
+  const sizes = new Map(
+    clips.map((clip) => {
+      const printed = natural.get(clip.id) ?? LETTER;
+      const width = chosenWidth.get(clip.id);
+      return [clip.id, width == null ? printed : resizeTo(printed, width)];
+    }),
   );
   const saved = new Map(whiteboard.items.map((item) => [item.clip_id, { x: item.x, y: item.y }]));
   const spots = layoutBoard(
@@ -166,9 +184,9 @@ function Board({
   return (
     <section aria-label="Clips">
       <p id={hintId} className="mb-3 text-sm text-muted">
-        Drag a clip to move it, or click it to rename or delete it. With a keyboard, Tab to a clip,
-        use the arrow keys to move it (hold Shift to move further), and press Enter for its options.
-        Clips stay where you leave them.
+        Drag a clip to move it, drag its corner to resize it, or click it to rename or delete it.
+        With a keyboard, Tab to a clip, use the arrow keys to move it (hold Shift to move further),
+        + and − to resize it, and Enter for its options. Clips stay where and how you leave them.
       </p>
       {total > clips.length && (
         <p className="mb-3 text-sm text-muted">
@@ -177,7 +195,7 @@ function Board({
       )}
       {move.isError && (
         <div className="mb-3">
-          <Alert>That move wasn’t saved. {errorMessage(move.error)}</Alert>
+          <Alert>That change wasn’t saved. {errorMessage(move.error)}</Alert>
         </div>
       )}
       {/* The board scrolls inside this box as it grows past the screen. */}
@@ -199,14 +217,16 @@ function Board({
               patternId={patternId}
               spot={spots.get(clip.id) ?? { x: 0, y: 0 }}
               size={sizes.get(clip.id) ?? LETTER}
+              natural={natural.get(clip.id) ?? LETTER}
+              resized={chosenWidth.get(clip.id) != null}
               stacking={stacking.get(clip.id) ?? 0}
               hintId={hintId}
               selected={selected === clip.id}
               onSelect={(on) => {
                 setSelected(on ? clip.id : null);
               }}
-              onMove={(spot) => {
-                move.mutate({ clipId: clip.id, ...spot });
+              onPlace={(spot, width) => {
+                move.mutate({ clipId: clip.id, ...spot, width });
               }}
             />
           ))}
@@ -225,12 +245,17 @@ interface BoardClipProps {
   spot: Spot;
   /** How big the picture is drawn, in CSS pixels. */
   size: Size;
+  /** Its printed size, which keeps its shape when resized. */
+  natural: Size;
+  /** True when she has chosen a size for it. */
+  resized: boolean;
   /** Higher draws on top. */
   stacking: number;
   hintId: string;
   selected: boolean;
   onSelect: (selected: boolean) => void;
-  onMove: (spot: Spot) => void;
+  /** Save where it sits and how wide it is (null: its printed size). */
+  onPlace: (spot: Spot, width: number | null) => void;
 }
 
 function BoardClip({
@@ -239,12 +264,14 @@ function BoardClip({
   pageFailed,
   patternId,
   spot,
-  size,
+  size: savedSize,
+  natural,
+  resized,
   stacking,
   hintId,
   selected,
   onSelect,
-  onMove,
+  onPlace,
 }: BoardClipProps) {
   // Where the pointer went down, while she is pressing on this clip.
   const grab = useRef<{ x: number; y: number } | null>(null);
@@ -252,6 +279,19 @@ function BoardClip({
   // Set when a press turned into a drag, so letting go doesn't also count as a click.
   const dragged = useRef(false);
   const clipButton = useRef<HTMLButtonElement>(null);
+  // Where the pointer went down on the corner handle, and the size then, while resizing.
+  const resizeGrab = useRef<{ x: number; y: number; size: Size } | null>(null);
+  const [resizing, setResizing] = useState<Size | null>(null);
+  const size = resizing ?? savedSize;
+  // A move keeps the size she chose; a clip she never resized stays at printed size.
+  const keptWidth = resized ? savedSize.width : null;
+  const onMove = (to: Spot) => {
+    onPlace(to, keptWidth);
+  };
+  const onResize = (width: number) => {
+    const next = resizeTo(natural, width);
+    if (next.width !== savedSize.width) onPlace(spot, next.width);
+  };
 
   function endDrag(event: PointerEvent<HTMLButtonElement>) {
     const start = grab.current;
@@ -270,6 +310,19 @@ function BoardClip({
       onSelect(false);
       return;
     }
+    const grow: Record<string, number> = {
+      "+": RESIZE_KEY_FACTOR,
+      "=": RESIZE_KEY_FACTOR,
+      "-": 1 / RESIZE_KEY_FACTOR,
+      "−": 1 / RESIZE_KEY_FACTOR,
+      _: 1 / RESIZE_KEY_FACTOR,
+    };
+    const factor = grow[event.key];
+    if (factor) {
+      event.preventDefault();
+      onResize(savedSize.width * factor);
+      return;
+    }
     const step = event.shiftKey ? BIG_KEY_STEP : KEY_STEP;
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
@@ -285,12 +338,12 @@ function BoardClip({
 
   return (
     <li
-      className="absolute"
+      className="group absolute"
       style={{
         left: spot.x + (dragOffset?.x ?? 0),
         top: spot.y + (dragOffset?.y ?? 0),
-        // A clip being dragged or opened floats above the rest.
-        zIndex: dragOffset || selected ? 10_000 : stacking,
+        // A clip being dragged, resized or opened floats above the rest.
+        zIndex: dragOffset || resizing || selected ? 10_000 : stacking,
       }}
     >
       <button
@@ -331,11 +384,55 @@ function BoardClip({
       >
         <ClipPicture clip={clip} page={page} pageFailed={pageFailed} size={size} />
       </button>
+      {/* Pointer-only: the + and − keys on the clip do the same for the keyboard. */}
+      <span
+        aria-hidden="true"
+        title="Drag to resize"
+        className={`absolute -right-3 -bottom-3 size-7 cursor-nwse-resize touch-none rounded-full bg-thread ring-4 ring-white ${
+          selected || resizing ? "block" : "hidden group-hover:block"
+        }`}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.stopPropagation();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          resizeGrab.current = { x: event.clientX, y: event.clientY, size: savedSize };
+          setResizing(savedSize);
+        }}
+        onPointerMove={(event) => {
+          const start = resizeGrab.current;
+          if (!start) return;
+          // Follow whichever edge she pulled further; the clip keeps its shape.
+          const scale = Math.max(
+            (start.size.width + event.clientX - start.x) / start.size.width,
+            (start.size.height + event.clientY - start.y) / start.size.height,
+          );
+          setResizing(resizeTo(natural, start.size.width * scale));
+        }}
+        onPointerUp={() => {
+          const final = resizing;
+          resizeGrab.current = null;
+          setResizing(null);
+          if (final) onResize(final.width);
+        }}
+        onPointerCancel={() => {
+          resizeGrab.current = null;
+          setResizing(null);
+        }}
+      />
       {selected && (
         <ClipToolbar
           clip={clip}
           patternId={patternId}
           below={spot.y < TOOLBAR_ROOM}
+          onResetSize={
+            resized
+              ? () => {
+                  onPlace(spot, null);
+                  // The Reset button goes away, so focus goes back to the clip.
+                  clipButton.current?.focus();
+                }
+              : undefined
+          }
           onClose={() => {
             onSelect(false);
             clipButton.current?.focus();
@@ -351,11 +448,14 @@ function ClipToolbar({
   clip,
   patternId,
   below,
+  onResetSize,
   onClose,
 }: {
   clip: Clip;
   patternId: number;
   below: boolean;
+  /** Put a resized clip back to its printed size; absent when it already is. */
+  onResetSize?: () => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"view" | "rename" | "delete">("view");
@@ -395,7 +495,7 @@ function ClipToolbar({
       <h3 className="font-semibold break-words">{name}</h3>
       <p className="text-sm text-muted">Page {clip.page_number}</p>
       {mode === "view" && (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button
             ref={renameButton}
             variant="secondary"
@@ -416,6 +516,11 @@ function ClipToolbar({
           >
             Delete
           </Button>
+          {onResetSize && (
+            <Button variant="secondary" className="text-sm" onClick={onResetSize}>
+              Reset size
+            </Button>
+          )}
           <Button variant="secondary" className="ml-auto text-sm" onClick={onClose}>
             Close
           </Button>

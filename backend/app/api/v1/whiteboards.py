@@ -84,8 +84,10 @@ def place_clip(
     user: CurrentUser,
     service: WhiteboardServiceDep,
 ) -> WhiteboardItemRead:
-    """Move a clip to (x, y) on the board. 201 the first time, 200 after that."""
-    placement = service.place(user, pattern_id, whiteboard_id, clip_id, x=spot.x, y=spot.y)
+    """Move or resize a clip on the board. 201 the first time, 200 after that."""
+    placement = service.place(
+        user, pattern_id, whiteboard_id, clip_id, x=spot.x, y=spot.y, width=spot.width
+    )
     if placement.created:
         response.status_code = status.HTTP_201_CREATED
         response.headers["Location"] = (

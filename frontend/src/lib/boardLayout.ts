@@ -25,6 +25,8 @@ const PX_PER_POINT = 96 / 72;
 export const MAX_SIDE = 720;
 /** A tiny clip is drawn at least this big on its longer side, so it can be grabbed. */
 export const MIN_SIDE = 96;
+/** She can make a clip at most this big on its longer side. */
+export const MAX_RESIZE = 1600;
 /** Unmoved clips fill rows this wide: an iPad held upright. */
 export const ROW_WIDTH = 760;
 /** Space between unmoved clips. */
@@ -40,6 +42,21 @@ export function clipSize(region: Size, page: Size): Size {
   const longer = Math.max(width, height);
   const scale = longer > MAX_SIDE ? MAX_SIDE / longer : longer < MIN_SIDE ? MIN_SIDE / longer : 1;
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/**
+ * A clip's size at `width` pixels wide, keeping the shape of `natural` (its printed
+ * size). The longer side is kept between MIN_SIDE and MAX_RESIZE.
+ */
+export function resizeTo(natural: Size, width: number): Size {
+  const ratio = natural.height / natural.width;
+  // A drag past the opposite corner asks for a negative width: treat it as tiny.
+  width = Math.max(width, 1);
+  const longer = Math.max(width, width * ratio);
+  const scale =
+    longer > MAX_RESIZE ? MAX_RESIZE / longer : longer < MIN_SIDE ? MIN_SIDE / longer : 1;
+  const clamped = width * scale;
+  return { width: Math.round(clamped), height: Math.round(clamped * ratio) };
 }
 
 const overlaps = (a: Rect, b: Rect) =>

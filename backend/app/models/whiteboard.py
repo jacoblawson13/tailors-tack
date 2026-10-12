@@ -33,9 +33,13 @@ class Whiteboard(Base):
 class WhiteboardItem(Base):
     """Where one clip sits on one whiteboard, once she has moved it there.
 
-    A clip she has never moved has no row; the board places it in the next open
-    spot. Positions are in board pixels from the top-left corner. Clips moved
-    later are drawn on top, so the stacking order is `moved_at`, not a stored number.
+    A clip she has never moved or resized has no row; the board places it in the
+    next open spot. Positions are in board pixels from the top-left corner. Clips
+    moved later are drawn on top, so the stacking order is `moved_at`, not a
+    stored number.
+
+    `width` is the size she chose, in board pixels; null means its printed size.
+    Only the width is stored: the height follows from the clip's own shape.
     """
 
     __tablename__ = "whiteboard_items"
@@ -45,6 +49,7 @@ class WhiteboardItem(Base):
     clip_id: Mapped[int] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), index=True)
     x: Mapped[float] = mapped_column(Float)
     y: Mapped[float] = mapped_column(Float)
+    width: Mapped[float | None] = mapped_column(Float, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     moved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 

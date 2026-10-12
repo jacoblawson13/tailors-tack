@@ -550,6 +550,22 @@
       },
       "WhiteboardItemPlace": {
         "properties": {
+          "width": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1600.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              480
+            ],
+            "title": "Width"
+          },
           "x": {
             "examples": [
               320
@@ -587,6 +603,17 @@
             "title": "Moved At",
             "type": "string"
           },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
           "x": {
             "title": "X",
             "type": "number"
@@ -600,6 +627,7 @@
           "clip_id",
           "x",
           "y",
+          "width",
           "moved_at"
         ],
         "title": "WhiteboardItemRead",
@@ -1636,7 +1664,7 @@
         ]
       },
       "put": {
-        "description": "Move a clip to (x, y) on the board. 201 the first time, 200 after that.",
+        "description": "Move or resize a clip on the board. 201 the first time, 200 after that.",
         "operationId": "place_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__put",
         "parameters": [
           {

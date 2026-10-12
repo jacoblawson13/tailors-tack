@@ -80,8 +80,11 @@ class WhiteboardService:
         *,
         x: float,
         y: float,
+        width: float | None = None,
     ) -> Placement:
-        """Put a clip at (x, y) on the board, where it stays (AT-3.6).
+        """Put a clip at (x, y) on the board, `width` pixels wide, where it stays (AT-3.6).
+
+        A null width means the clip's printed size.
 
         Only clips from the board's own pattern can go on it, and never a deleted one.
         """
@@ -93,11 +96,12 @@ class WhiteboardService:
         created = item is None
         if item is None:
             item = self._whiteboards.add_item(
-                WhiteboardItem(whiteboard_id=whiteboard.id, clip_id=clip_id, x=x, y=y)
+                WhiteboardItem(whiteboard_id=whiteboard.id, clip_id=clip_id, x=x, y=y, width=width)
             )
         else:
             item.x = x
             item.y = y
+            item.width = width
             item.moved_at = utc_now()
         self._db.commit()
         return Placement(item=item, created=created)

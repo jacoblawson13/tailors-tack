@@ -179,7 +179,7 @@ export interface paths {
     get: operations["read_whiteboard_item_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__get"];
     /**
      * Place Clip
-     * @description Move a clip to (x, y) on the board. 201 the first time, 200 after that.
+     * @description Move or resize a clip on the board. 201 the first time, 200 after that.
      */
     put: operations["place_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__put"];
     post?: never;
@@ -520,6 +520,11 @@ export interface components {
     /** WhiteboardItemPlace */
     WhiteboardItemPlace: {
       /**
+       * Width
+       * @example 480
+       */
+      width?: number | null;
+      /**
        * X
        * @example 320
        */
@@ -539,6 +544,8 @@ export interface components {
        * Format: date-time
        */
       moved_at: string;
+      /** Width */
+      width: number | null;
       /** X */
       x: number;
       /** Y */

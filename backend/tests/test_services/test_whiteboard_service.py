@@ -142,6 +142,26 @@ def test_moving_a_placed_clip_updates_the_same_spot_and_puts_it_on_top(
     assert len(db_session.scalars(select(WhiteboardItem)).all()) == 2
 
 
+def test_a_clip_keeps_the_width_she_gives_it_until_a_placement_without_one(
+    service: WhiteboardService,
+    db_session: Session,
+    owner: User,
+    pattern: Pattern,
+    board: Whiteboard,
+) -> None:
+    clip = _clip(db_session, owner, pattern)
+
+    resized = service.place(owner, pattern.id, board.id, clip.id, x=0, y=0, width=480)
+    assert resized.item.width == 480
+    moved = service.place(owner, pattern.id, board.id, clip.id, x=40, y=40, width=480)
+    assert (moved.item.x, moved.item.width) == (40, 480)
+
+    reset = service.place(owner, pattern.id, board.id, clip.id, x=40, y=40)
+
+    assert reset.item.width is None
+    assert service.get_item(owner, pattern.id, board.id, clip.id).width is None
+
+
 def test_another_patterns_clip_cannot_go_on_this_board(
     service: WhiteboardService,
     db_session: Session,

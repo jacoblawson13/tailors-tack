@@ -108,7 +108,7 @@ async def test_read_board_lists_moved_clips_with_their_spots(
     data = response.json()
     assert set(data) == {"id", "pattern_id", "name", "created_at", "items"}
     assert [(i["clip_id"], i["x"], i["y"]) for i in data["items"]] == [(moved, 320, 48)]
-    assert set(data["items"][0]) == {"clip_id", "x", "y", "moved_at"}
+    assert set(data["items"][0]) == {"clip_id", "x", "y", "width", "moved_at"}
 
 
 async def test_read_missing_board_returns_404(client: httpx.AsyncClient, pattern_id: int) -> None:
@@ -143,8 +143,9 @@ async def test_first_placement_returns_201_with_location(
 
     assert response.status_code == 201
     assert response.headers["location"] == _item(pattern_id, board_id, clip_id)
-    assert set(response.json()) == {"clip_id", "x", "y", "moved_at"}
+    assert set(response.json()) == {"clip_id", "x", "y", "width", "moved_at"}
     assert (response.json()["x"], response.json()["y"]) == (10.5, 0)
+    assert response.json()["width"] is None
     located = await client.get(response.headers["location"])
     assert located.status_code == 200
     assert located.json() == response.json()
@@ -165,12 +166,34 @@ async def test_moving_again_returns_200_and_the_new_spot_is_kept(
     assert [(i["x"], i["y"]) for i in board["items"]] == [(700, 90)]
 
 
+async def test_resizing_saves_the_width_and_leaving_it_out_returns_to_printed_size(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    board_id = await _board_id(client, pattern_id)
+    clip_id = await _clip_id(client, pattern_id)
+
+    resized = await client.put(
+        _item(pattern_id, board_id, clip_id), json={"x": 10, "y": 10, "width": 480}
+    )
+    assert resized.status_code == 201
+    assert resized.json()["width"] == 480
+    board = (await client.get(f"{_boards(pattern_id)}/{board_id}")).json()
+    assert [i["width"] for i in board["items"]] == [480]
+
+    reset = await client.put(_item(pattern_id, board_id, clip_id), json={"x": 10, "y": 10})
+
+    assert reset.status_code == 200
+    assert reset.json()["width"] is None
+
+
 @pytest.mark.parametrize(
     ("spot", "field"),
     [
         ({"x": -1, "y": 0}, "body.x"),
         ({"x": 0, "y": 100_001}, "body.y"),
         ({"x": 0}, "body.y"),
+        ({"x": 0, "y": 0, "width": 0}, "body.width"),
+        ({"x": 0, "y": 0, "width": 1_601}, "body.width"),
     ],
 )
 async def test_placement_off_the_board_returns_422(

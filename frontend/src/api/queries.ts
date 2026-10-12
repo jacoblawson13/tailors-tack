@@ -264,21 +264,38 @@ export function useMoveClip(patternId: number, whiteboardId: number) {
   const queryClient = useQueryClient();
   const key = queryKeys.whiteboard(patternId);
   return useMutation({
-    mutationFn: async ({ clipId, x, y }: { clipId: number; x: number; y: number }) =>
+    // A PUT replaces the whole spot, so a move sends the clip's width (null: printed size) too.
+    mutationFn: async ({
+      clipId,
+      x,
+      y,
+      width,
+    }: {
+      clipId: number;
+      x: number;
+      y: number;
+      width: number | null;
+    }) =>
       unwrap(
         await api.PUT("/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}/items/{clip_id}", {
           params: {
             path: { pattern_id: patternId, whiteboard_id: whiteboardId, clip_id: clipId },
           },
-          body: { x, y },
+          body: { x, y, width },
         }),
       ),
-    onMutate: async ({ clipId, x, y }) => {
+    onMutate: async ({ clipId, x, y, width }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const before = queryClient.getQueryData<Whiteboard>(key);
       if (before) {
         // Moved last means drawn on top, so the clip goes to the end of the list.
-        const moved: WhiteboardItem = { clip_id: clipId, x, y, moved_at: new Date().toISOString() };
+        const moved: WhiteboardItem = {
+          clip_id: clipId,
+          x,
+          y,
+          width,
+          moved_at: new Date().toISOString(),
+        };
         queryClient.setQueryData<Whiteboard>(key, {
           ...before,
           items: [...before.items.filter((item) => item.clip_id !== clipId), moved],
