@@ -421,7 +421,7 @@ Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard pe
 
 **Only clips from the board's own pattern can go on it, never a deleted one (404 `clip_not_found`).** Deleting a clip takes it off the board.
 
-**Dragging is built with pointer events, with no library.** The clip itself is the handle: dragging it moves it; on the iPad, dragging empty board space scrolls. A press that moves less than 4 pixels is a click, not a move. The move shows at once and is put back, with a message, if the save fails.
+**Dragging is built with pointer events, with no library.** The clip itself is the handle: dragging it moves it; on the iPad, dragging empty board space scrolls. A press that moves less than 4 pixels is a click, not a move. A drag or resize only follows the pointer while the button is held: if the browser never delivers the release (seen on a Mac on 2026-10-12, where hovering the corner afterwards kept resizing), the next movement with no button down ends it without saving. The move shows at once and is put back, with a message, if the save fails.
 
 **Keyboard alternative** (accessibility floor): each clip is a button. With it focused, the arrow keys move the clip 16 pixels, and 64 with Shift; each press is saved. Enter opens its options.
 

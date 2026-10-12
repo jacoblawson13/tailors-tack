@@ -235,6 +235,46 @@ describe("Clips whiteboard", () => {
     expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "612px", height: "396px" });
   });
 
+  it("only resizes while the button is held, even if the browser missed the release", async () => {
+    seedOwnPattern();
+    seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    await user.click(await clipButton("Yardage, page 1"));
+    const corner = within(await spotOf("Yardage, page 1")).getByTitle("Drag to resize");
+
+    // She presses the corner and lets go somewhere the corner never hears about.
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: corner, coords: { clientX: 100, clientY: 100 } },
+      { keys: "[/MouseLeft]", target: document.body, coords: { clientX: 100, clientY: 100 } },
+    ]);
+    // Then the pointer just passes over the corner, with no button down.
+    await user.pointer([
+      { target: corner, coords: { clientX: 300, clientY: 300 } },
+      { target: corner, coords: { clientX: 400, clientY: 400 } },
+    ]);
+
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "408px", height: "264px" });
+    expect(savedSizes()).toEqual([]);
+  });
+
+  it("only moves a clip while the button is held, even if the browser missed the release", async () => {
+    seedOwnPattern();
+    seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    const target = await clipButton("Yardage, page 1");
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target, coords: { clientX: 100, clientY: 100 } },
+      { keys: "[/MouseLeft]", target: document.body, coords: { clientX: 100, clientY: 100 } },
+    ]);
+    await user.pointer([{ target, coords: { clientX: 300, clientY: 250 } }]);
+
+    expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "0px", top: "0px" });
+    expect(savedSpots()).toEqual([]);
+  });
+
   it("keeps a resized clip between 96 and 1,600 pixels on its longer side", async () => {
     seedOwnPattern();
     seedClip(PATTERN, { title: "Yardage" });

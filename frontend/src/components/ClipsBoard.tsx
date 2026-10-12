@@ -41,6 +41,9 @@ const RESIZE_KEY_FACTOR = 1.1;
 // A clip nearer the top than this opens its toolbar below it instead of above.
 const TOOLBAR_ROOM = 180;
 
+/** True while the main button is held (or a finger or pen is down). */
+const isPressed = (event: PointerEvent) => (event.buttons & 1) === 1;
+
 const clampSpot = (value: number) => Math.min(Math.max(Math.round(value), 0), MAX_SPOT);
 
 /** What a clip is called: its title, or "Untitled clip", plus its page. */
@@ -293,6 +296,16 @@ function BoardClip({
     if (next.width !== savedSize.width) onPlace(spot, next.width);
   };
 
+  function cancelDrag() {
+    grab.current = null;
+    setDragOffset(null);
+  }
+
+  function cancelResize() {
+    resizeGrab.current = null;
+    setResizing(null);
+  }
+
   function endDrag(event: PointerEvent<HTMLButtonElement>) {
     const start = grab.current;
     grab.current = null;
@@ -366,13 +379,17 @@ function BoardClip({
         }}
         onPointerMove={(event) => {
           const start = grab.current;
-          if (start) setDragOffset({ x: event.clientX - start.x, y: event.clientY - start.y });
+          if (!start) return;
+          // The button is up but we never heard it let go: stop, and save nothing.
+          if (!isPressed(event)) {
+            cancelDrag();
+            return;
+          }
+          setDragOffset({ x: event.clientX - start.x, y: event.clientY - start.y });
         }}
         onPointerUp={endDrag}
-        onPointerCancel={() => {
-          grab.current = null;
-          setDragOffset(null);
-        }}
+        onPointerCancel={cancelDrag}
+        onLostPointerCapture={cancelDrag}
         onClick={() => {
           if (dragged.current) {
             dragged.current = false;
@@ -401,6 +418,10 @@ function BoardClip({
         onPointerMove={(event) => {
           const start = resizeGrab.current;
           if (!start) return;
+          if (!isPressed(event)) {
+            cancelResize();
+            return;
+          }
           // Follow whichever edge she pulled further; the clip keeps its shape.
           const scale = Math.max(
             (start.size.width + event.clientX - start.x) / start.size.width,
@@ -414,10 +435,8 @@ function BoardClip({
           setResizing(null);
           if (final) onResize(final.width);
         }}
-        onPointerCancel={() => {
-          resizeGrab.current = null;
-          setResizing(null);
-        }}
+        onPointerCancel={cancelResize}
+        onLostPointerCapture={cancelResize}
       />
       {selected && (
         <ClipToolbar
