@@ -9,7 +9,9 @@ const samplePdf = fileURLToPath(new URL("./fixtures/sample-pattern.pdf", import.
  * and the PDF volume. A unique username per run means the test can run
  * against a stack that already has data in it.
  */
-test("sign up, upload a pattern, open it, clip it, sign out, sign back in", async ({ page }) => {
+test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign back in", async ({
+  page,
+}) => {
   const runId = Date.now().toString(36);
   const username = `smoke_${runId}`;
   const password = "knit2purl2!";
@@ -83,6 +85,27 @@ test("sign up, upload a pattern, open it, clip it, sign out, sign back in", asyn
     await expect(page.getByRole("heading", { name: "Yardage" })).toBeVisible();
     const thumbnail = page.getByRole("img", { name: "Clip of page 1" });
     await expect(thumbnail).toHaveAttribute("width", /^[1-9]\d*$/);
+  });
+
+  await test.step("drag the clip on the whiteboard and find it there after a reload", async () => {
+    const card = page.getByRole("listitem").filter({ hasText: "Yardage" });
+    const picture = card.getByRole("img", { name: "Clip of page 1" });
+    const box = await picture.boundingBox();
+    if (!box) throw new Error("The clip is not on screen.");
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 200, start.y + 120, { steps: 5 });
+    await page.mouse.up();
+    await expect(card).toHaveCSS("left", "200px");
+    await expect(card).toHaveCSS("top", "120px");
+
+    await page.reload();
+    await page.getByRole("button", { name: "Clips" }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "Yardage" })).toHaveCSS(
+      "left",
+      "200px",
+    );
     await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 

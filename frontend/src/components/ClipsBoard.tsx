@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
-import { errorMessage, type Clip } from "../api/client";
-import { useClips, useDeleteClip, useRenameClip } from "../api/queries";
+import { errorMessage, type Clip, type Whiteboard } from "../api/client";
+import { useClips, useDeleteClip, useMoveClip, useRenameClip, useWhiteboard } from "../api/queries";
+import { boardSize, CARD_WIDTH, layoutBoard, type Spot } from "../lib/boardLayout";
 import type { PdfDocument, PdfPage } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
 import { validateClipTitle } from "../lib/validation";
@@ -13,28 +22,45 @@ import { TextField } from "./TextField";
 const NEAR_SCREEN = "100% 0px";
 // Until its page has loaded, guess a US Letter page for the thumbnail's shape.
 const LETTER = { width: 612, height: 792 };
+// How far one arrow-key press moves a clip on the board, in CSS pixels; Shift moves further.
+const KEY_STEP = 16;
+const BIG_KEY_STEP = 64;
+// The API's limit for a spot on the board.
+const MAX_SPOT = 100_000;
+// A press that moves less than this is a click, not a drag.
+const DRAG_THRESHOLD = 4;
 
-/** The pattern's saved clips, as thumbnails, oldest first. */
+const clampSpot = (value: number) => Math.min(Math.max(Math.round(value), 0), MAX_SPOT);
+
+/**
+ * The pattern's whiteboard (AT-3.5, AT-3.6): its clips as thumbnails she can drag
+ * anywhere. Where she leaves a clip is saved.
+ */
 export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const clips = useClips(patternId);
+  const whiteboard = useWhiteboard(patternId);
 
-  if (clips.isPending) {
+  if (clips.isPending || whiteboard.isPending) {
     return (
       <p role="status" className="text-muted">
         Loading clips…
       </p>
     );
   }
-  if (clips.isError) {
+  if (clips.isError || whiteboard.isError) {
+    const retrying = clips.isRefetching || whiteboard.isRefetching;
     return (
       <div role="alert" className="space-y-3">
-        <p>We couldn’t load the clips. {errorMessage(clips.error)}</p>
+        <p>We couldn’t load the clips. {errorMessage(clips.error ?? whiteboard.error)}</p>
         <Button
           variant="secondary"
-          disabled={clips.isRefetching}
-          onClick={() => void clips.refetch()}
+          disabled={retrying}
+          onClick={() => {
+            if (clips.isError) void clips.refetch();
+            if (whiteboard.isError) void whiteboard.refetch();
+          }}
         >
-          {clips.isRefetching ? "Trying again…" : "Try again"}
+          {retrying ? "Trying again…" : "Try again"}
         </Button>
       </div>
     );
@@ -56,17 +82,76 @@ export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: nu
   }
 
   return (
+    <Board
+      clips={items}
+      total={total}
+      whiteboard={whiteboard.data}
+      doc={doc}
+      patternId={patternId}
+    />
+  );
+}
+
+function Board({
+  clips,
+  total,
+  whiteboard,
+  doc,
+  patternId,
+}: {
+  clips: Clip[];
+  total: number;
+  whiteboard: Whiteboard;
+  doc: PdfDocument;
+  patternId: number;
+}) {
+  const move = useMoveClip(patternId, whiteboard.id);
+  const hintId = useId();
+
+  const saved = new Map(whiteboard.items.map((item) => [item.clip_id, { x: item.x, y: item.y }]));
+  const spots = layoutBoard(
+    clips.map((clip) => clip.id),
+    saved,
+  );
+  // Items come least recently moved first, so later ones stack on top.
+  const stacking = new Map(whiteboard.items.map((item, index) => [item.clip_id, index + 1]));
+  const size = boardSize(spots.values());
+
+  return (
     <section aria-label="Clips">
-      {total > items.length && (
+      <p id={hintId} className="mb-3 text-sm text-muted">
+        Drag a clip by its picture to move it. With a keyboard, Tab to a clip’s Move button and use
+        the arrow keys (hold Shift to move further). Clips stay where you leave them.
+      </p>
+      {total > clips.length && (
         <p className="mb-3 text-sm text-muted">
-          Showing the first {items.length} of {total} clips.
+          Showing the first {clips.length} of {total} clips.
         </p>
       )}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((clip) => (
-          <ClipCard key={clip.id} clip={clip} doc={doc} patternId={patternId} />
-        ))}
-      </ul>
+      {move.isError && (
+        <div className="mb-3">
+          <Alert>That move wasn’t saved. {errorMessage(move.error)}</Alert>
+        </div>
+      )}
+      {/* The board scrolls inside this box as it grows past the screen. */}
+      <div className="overflow-auto rounded-md bg-ink/5 ring-1 ring-ink/10">
+        <ul className="relative" style={{ width: size.width, height: size.height }}>
+          {clips.map((clip) => (
+            <ClipCard
+              key={clip.id}
+              clip={clip}
+              doc={doc}
+              patternId={patternId}
+              spot={spots.get(clip.id) ?? { x: 0, y: 0 }}
+              stacking={stacking.get(clip.id) ?? 0}
+              hintId={hintId}
+              onMove={(spot) => {
+                move.mutate({ clipId: clip.id, ...spot });
+              }}
+            />
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
@@ -74,8 +159,23 @@ export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: nu
 const clipName = (clip: Clip) =>
   clip.title ?? `untitled clip from page ${String(clip.page_number)}`;
 
-function ClipCard({ clip, doc, patternId }: { clip: Clip; doc: PdfDocument; patternId: number }) {
+interface ClipCardProps {
+  clip: Clip;
+  doc: PdfDocument;
+  patternId: number;
+  /** Top-left corner on the board. */
+  spot: Spot;
+  /** Higher draws on top. */
+  stacking: number;
+  hintId: string;
+  onMove: (spot: Spot) => void;
+}
+
+function ClipCard({ clip, doc, patternId, spot, stacking, hintId, onMove }: ClipCardProps) {
   const [mode, setMode] = useState<"view" | "rename" | "delete">("view");
+  // Where the pointer went down, while she is dragging this clip.
+  const grab = useRef<{ x: number; y: number } | null>(null);
+  const [dragOffset, setDragOffset] = useState<Spot | null>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   // The button to put focus back on once the card's buttons are showing again.
@@ -95,10 +195,75 @@ function ClipCard({ clip, doc, patternId }: { clip: Clip; doc: PdfDocument; patt
     deleteClip.reset();
   }
 
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const start = grab.current;
+    grab.current = null;
+    setDragOffset(null);
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    onMove({ x: clampSpot(spot.x + dx), y: clampSpot(spot.y + dy) });
+  }
+
+  function onMoveKey(event: KeyboardEvent<HTMLButtonElement>) {
+    const step = event.shiftKey ? BIG_KEY_STEP : KEY_STEP;
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    const delta = moves[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    onMove({ x: clampSpot(spot.x + delta[0]), y: clampSpot(spot.y + delta[1]) });
+  }
+
+  const busy = mode !== "view" || dragOffset !== null;
   return (
-    <li className="flex flex-col rounded-md bg-white p-3 shadow-sm ring-1 ring-ink/10">
-      <ClipThumbnail clip={clip} doc={doc} />
-      {mode === "rename" ? (
+    <li
+      className={`absolute flex flex-col rounded-md bg-white p-3 ring-1 ring-ink/10 ${
+        dragOffset ? "shadow-xl" : "shadow-sm"
+      }`}
+      style={{
+        left: spot.x + (dragOffset?.x ?? 0),
+        top: spot.y + (dragOffset?.y ?? 0),
+        width: CARD_WIDTH,
+        // A clip being dragged or edited floats above the rest.
+        zIndex: busy ? 10_000 : stacking,
+      }}
+    >
+      {/* Dragging the picture or title moves the clip; elsewhere, a finger scrolls. */}
+      <div
+        className={`touch-none select-none ${dragOffset ? "cursor-grabbing" : "cursor-grab"}`}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          grab.current = { x: event.clientX, y: event.clientY };
+          setDragOffset({ x: 0, y: 0 });
+        }}
+        onPointerMove={(event) => {
+          const start = grab.current;
+          if (start) setDragOffset({ x: event.clientX - start.x, y: event.clientY - start.y });
+        }}
+        onPointerUp={endDrag}
+        onPointerCancel={() => {
+          grab.current = null;
+          setDragOffset(null);
+        }}
+      >
+        <ClipThumbnail clip={clip} doc={doc} />
+        {mode !== "rename" && (
+          <>
+            <h3 className="mt-3 line-clamp-2 font-semibold break-words">
+              {clip.title ?? "Untitled clip"}
+            </h3>
+            <p className="text-sm text-muted">Page {clip.page_number}</p>
+          </>
+        )}
+      </div>
+      {mode === "rename" && (
         <RenameForm
           clip={clip}
           patternId={patternId}
@@ -106,18 +271,23 @@ function ClipCard({ clip, doc, patternId }: { clip: Clip; doc: PdfDocument; patt
             backToView(renameButton);
           }}
         />
-      ) : (
-        <>
-          <h3 className="mt-3 font-semibold break-words">{clip.title ?? "Untitled clip"}</h3>
-          <p className="text-sm text-muted">Page {clip.page_number}</p>
-        </>
       )}
       {mode === "view" && (
-        <div className="mt-3 flex gap-2">
+        // Three equal buttons fill the card's width.
+        <div className="mt-3 grid grid-cols-3 gap-1.5">
+          <Button
+            variant="secondary"
+            className="px-1 text-sm"
+            aria-label={`Move ${name}`}
+            aria-describedby={hintId}
+            onKeyDown={onMoveKey}
+          >
+            <span aria-hidden="true">✥&nbsp;</span>Move
+          </Button>
           <Button
             ref={renameButton}
             variant="secondary"
-            className="px-3"
+            className="px-1 text-sm"
             aria-label={`Rename ${name}`}
             onClick={() => {
               setMode("rename");
@@ -128,7 +298,7 @@ function ClipCard({ clip, doc, patternId }: { clip: Clip; doc: PdfDocument; patt
           <Button
             ref={deleteButton}
             variant="secondary"
-            className="px-3"
+            className="px-1 text-sm"
             aria-label={`Delete ${name}`}
             onClick={() => {
               setMode("delete");
@@ -273,7 +443,7 @@ function ClipThumbnail({ clip, doc }: { clip: Clip; doc: PdfDocument }) {
         height={0}
         role="img"
         aria-label={`Clip of page ${String(clip.page_number)}`}
-        className="block max-h-80 w-full rounded-sm bg-white object-contain ring-1 ring-ink/10"
+        className="block max-h-48 w-full rounded-sm bg-white object-contain ring-1 ring-ink/10"
         style={{
           aspectRatio: `${String(shape.width * width)} / ${String(shape.height * height)}`,
         }}

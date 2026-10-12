@@ -405,6 +405,28 @@ Covers AT-3.1 to 3.4 and 3.7 to 3.10. The whiteboard (AT-3.5, 3.6) is Step 2 and
 
 **Tests.** jsdom has no layout or pointer capture, so `src/test/pointer.ts` gives a page a size on screen and stubs pointer capture. The Playwright smoke test drags out a clip on the real PDF and checks its thumbnail is drawn.
 
+## Backlog item 3, Step 2: the clips whiteboard
+
+Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard per pattern now, matching AT-3.10, while follow-up 13 waits on the product owner.
+
+**Whiteboards are their own table, and so are clip positions.** `whiteboards` holds a board for a pattern; `whiteboard_items` holds where a clip sits on a board. Alternative: `board_x` and `board_y` columns on `clips`. Not taken: if she wants several boards per pattern, or boards that mix patterns, a clip needs a spot per board. With separate tables that is an addition (more rows), not a reshaping of `clips`.
+
+**Every pattern gets one board, called "Clips", when it is uploaded.** Migration `0004` gives patterns uploaded earlier theirs. Alternative: make the board the first time the Clips view is opened. Not taken: a `GET` that writes rows is surprising and harder to test.
+
+**Only clips she has moved are saved on the board.** A clip she has never moved has no row; the board puts it in the first open slot of a three-column grid, in the order clips were made, skipping slots that overlap a moved clip. So a new clip never lands on top of one she arranged. Alternative: save a spot for every clip when it is made. Not taken: the backend would need to know the card size and the grid, which belong to the screen. One side effect: dropping a clip on top of one she has never moved makes that one jump to the next open slot.
+
+**The clip moved last is drawn on top.** The order comes from `moved_at`, which is a fact about the move; no separate stacking number is stored (constitution: derived values are computed).
+
+**Moving is `PUT .../whiteboards/{id}/items/{clip_id}` with `{x, y}`.** It answers 201 with a `Location` the first time a clip is put on the board, and 200 after that. A move is not a state change, so it is not a named `POST` transition. Positions are whole board pixels from the top-left corner, at least 0 and at most 100,000.
+
+**Only clips from the board's own pattern can go on it, never a deleted one (404 `clip_not_found`).** Deleting a clip takes it off the board.
+
+**Dragging is built with pointer events, with no library.** The picture and title are the handle: dragging them moves the clip; on the iPad, dragging anywhere else scrolls. A press that moves less than 4 pixels is a click, not a move. The move shows at once and is put back, with a message, if the save fails.
+
+**Keyboard alternative** (accessibility floor): each clip has a Move button. With it focused, the arrow keys move the clip 16 pixels, and 64 with Shift. Each press is saved.
+
+**Cards are 232 pixels wide and do not resize.** AT-3.5 asks only to move clips. Three columns fit an iPad held upright. The board grows as clips move out, and scrolls inside its box.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -419,13 +441,14 @@ Covers AT-3.1 to 3.4 and 3.7 to 3.10. The whiteboard (AT-3.5, 3.6) is Step 2 and
 10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
 12. *(Answered 2026-10-09: free arrangement on a whiteboard, no groups or folders.)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
-13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns?)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
+13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns, can one clip sit on several boards, and which board does a new clip go on? One board per pattern is built for now.)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
 14. **Printing:** the whole PDF, chosen pages, or clips? Is the browser's own print enough?
 15. *(Answered 2026-10-09: yes, a pattern can be open on both at once. AT-6.2 and the resume design must handle that.)* **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
 16. **Pinch-to-zoom on the iPad:** Safari's own pinch works but makes text soft. Does she want a pinch that redraws pages sharp, or are the zoom buttons enough?
 17. **Maximum zoom:** is 300% of the reading column's width enough for the smallest print in her patterns?
 18. **Clips across pages:** does she ever need one clip that spans two pages, such as a pattern piece split across a page break?
-19. **Many clips:** the Clips view shows the first 100 clips of a pattern. Is that enough before the whiteboard arrives?
+19. **Many clips:** the whiteboard shows the first 100 clips of a pattern. Is that enough?
+20. **Resizing clips:** does she want to make clips bigger or smaller on the whiteboard, or only move them?
 
 ## Open decisions for the team
 
