@@ -6,6 +6,11 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Clips (backlog item 3, Step 1).
+  - "Clip an area" tool in the viewer: drag a box over a page, give it an optional title, and save. Works with the keyboard too.
+  - PDF / Clips switch. The Clips view shows each clip as a thumbnail drawn from the PDF, with its title and page, and Rename and Delete buttons.
+  - Backend: `/api/v1/patterns/{id}/clips` with list (`q`, `sort`, `page`, `page_size`), create, read, rename (`PATCH`) and delete (soft); migration `0003` adds the `clips` table.
+  - Tests for every endpoint and rule, each Clips view state, rename, delete, and making a clip by mouse and keyboard; the smoke test clips a page and checks its thumbnail is drawn.
 - Zoom and page jump in the pattern viewer (backlog item 2, Step 2).
   - Zoom out, zoom in and "Fit width" buttons, from 50% to 300%. Pages redraw sharp at each level, and the page being read stays in view.
   - "Go to page" box. 0, a number past the last page, decimals, text and a blank box are refused with a message under the box, and the viewer stays where it was.

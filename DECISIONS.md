@@ -375,6 +375,36 @@ The message is tied to the box with `aria-describedby` and `aria-invalid`, start
 
 **Known limits:** resizing the window still stretches drawn pages instead of redrawing them; the next zoom change redraws them sharp. Zoom resets to 100% each time a pattern is opened (remembering it is not asked for).
 
+## Backlog item 3, Step 1: make and manage clips
+
+Covers AT-3.1 to 3.4 and 3.7 to 3.10. The whiteboard (AT-3.5, 3.6) is Step 2 and waits on follow-up 13.
+
+**A clip stores its box, not a picture.** Each clip is a page number plus a rectangle; the thumbnail is drawn from the PDF each time it is shown. Alternative: save a PNG snapshot when the clip is made. Not taken: the constitution says derived values are computed, a snapshot would need image storage, and a drawn clip stays sharp at any size. If the product owner wants clips to survive the PDF being replaced, that is a stored snapshot and must be asked for by name.
+
+**The box is stored in fractions of the page (0 to 1, from the top-left corner), not PDF points or screen pixels.** Fractions do not change with zoom, screen size, or the PDF's own page units. The backend refuses a box that runs past the right or bottom edge (422), allowing for rounding.
+
+**A clip stays on one page.** A box cannot cross from one page to the next. Asking the product owner if she ever needs a clip that spans two pages is a reasonable follow-up, but nothing in the acceptance tests asks for it.
+
+**The backend does not check the page number against the PDF's page count.** That would need a PDF parser on the backend, which the stack does not have. The viewer only offers real pages; a clip for a missing page shows "This clip couldn’t be shown."
+
+**Untitled clips are allowed** (AT-3.3). A blank title is saved as no title and shows as "Untitled clip". Titles are at most 200 characters, matching pattern titles; that limit is our guess.
+
+**Delete is soft, through `DELETE /api/v1/patterns/{id}/clips/{clip_id}`.** The row stays with `is_deleted` set, and the API answers 204 and then 404 for it. Alternative: a named transition, `POST .../clips/{clip_id}/delete`. Not taken: from her point of view the clip is gone, there is no restore yet, and `DELETE` is what the constitution names for deletes (204). If a restore is ever wanted, it becomes `POST .../restore`. Renaming is `PATCH`, since it changes a field, not a state.
+
+**Another user's clips answer 404**, the same as a clip that does not exist, as patterns already do.
+
+**The Clips view shows up to 100 clips** (the API's largest page) and says "Showing the first 100 of N clips" past that. Paging the Clips view is not worth building before the whiteboard replaces this grid.
+
+**The PDF and Clips views take turns** (AT-3.9), with a PDF / Clips switch above the viewer. The reading position is not kept when she switches back to the PDF; resume is backlog item 6.
+
+**The clip tool is a button, "Clip an area".** It was first called "Clip", which sat right next to the "Clips" view button and was easy to mix up. While it is on, dragging over a page draws a box instead of selecting text, and a small form below the box asks for an optional title. The tool stays on after a save so she can clip several pieces in a row.
+
+**Keyboard alternative** (accessibility floor): with the tool on, Tab to a page and press Enter to place a box, move it with the arrow keys, resize it with Shift and the arrow keys, press Enter again to go to the title, and Escape to throw the box away.
+
+**Known limit on the iPad:** while the clip tool is on, a finger drag on a page draws a box instead of scrolling. Turning the tool off scrolls again. Touch clipping was not asked for beyond the laptop (AT-3.1 says "on a laptop or desktop").
+
+**Tests.** jsdom has no layout or pointer capture, so `src/test/pointer.ts` gives a page a size on screen and stubs pointer capture. The Playwright smoke test drags out a clip on the real PDF and checks its thumbnail is drawn.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -394,6 +424,8 @@ The message is tied to the box with `aria-describedby` and `aria-invalid`, start
 15. *(Answered 2026-10-09: yes, a pattern can be open on both at once. AT-6.2 and the resume design must handle that.)* **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
 16. **Pinch-to-zoom on the iPad:** Safari's own pinch works but makes text soft. Does she want a pinch that redraws pages sharp, or are the zoom buttons enough?
 17. **Maximum zoom:** is 300% of the reading column's width enough for the smallest print in her patterns?
+18. **Clips across pages:** does she ever need one clip that spans two pages, such as a pattern piece split across a page break?
+19. **Many clips:** the Clips view shows the first 100 clips of a pattern. Is that enough before the whiteboard arrives?
 
 ## Open decisions for the team
 
