@@ -4,9 +4,11 @@ Revision ID: 0005
 Revises: 0004
 Create Date: 2026-10-12
 
-Written to match what autogenerate produces with batch mode (see env.py); the
-migration test checks it against the models. Existing items get null, which
-means their printed size.
+Written by hand; the migration test checks it against the models. Plain
+add_column and drop_column, not batch mode: SQLite 3.35+ alters the table in
+place, and a batch copy would reflect every related table, including the
+expression index on users that SQLAlchemy can't reflect. Existing items get
+null, which means their printed size.
 """
 
 from collections.abc import Sequence
@@ -21,10 +23,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("whiteboard_items") as batch_op:
-        batch_op.add_column(sa.Column("width", sa.Float(), nullable=True))
+    op.add_column("whiteboard_items", sa.Column("width", sa.Float(), nullable=True))
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("whiteboard_items") as batch_op:
-        batch_op.drop_column("width")
+    op.drop_column("whiteboard_items", "width")
