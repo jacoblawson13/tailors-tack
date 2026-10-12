@@ -86,3 +86,10 @@ export function validatePageNumber(value: string, pageCount: number): string | u
   }
   return undefined;
 }
+
+/** Clip titles are optional; blank saves an untitled clip. */
+export function validateClipTitle(value: string): string | undefined {
+  return value.trim().length > MAX_TITLE_LENGTH
+    ? `Clip titles must be ${String(MAX_TITLE_LENGTH)} characters or fewer.`
+    : undefined;
+}

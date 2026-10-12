@@ -4,7 +4,15 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, ApiError, unwrap, type Pattern, type User } from "./client";
+import {
+  api,
+  ApiError,
+  unwrap,
+  type Clip,
+  type ClipCreate,
+  type Pattern,
+  type User,
+} from "./client";
 
 export const queryKeys = {
   currentUser: ["current-user"] as const,
@@ -12,7 +20,11 @@ export const queryKeys = {
   patternPage: (page: number) => ["patterns", { page }] as const,
   pattern: (id: number) => ["patterns", id] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
+  clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
 };
+
+/** The most clips one request returns (the API's maximum page size). */
+export const CLIPS_PAGE_SIZE = 100;
 
 export const PAGE_SIZE = 25;
 
@@ -149,6 +161,70 @@ export function useUploadPattern() {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+    },
+  });
+}
+
+/** A pattern's clips, oldest first. */
+export function useClips(patternId: number) {
+  return useQuery({
+    queryKey: queryKeys.clips(patternId),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/clips", {
+          params: {
+            path: { pattern_id: patternId },
+            query: { page_size: CLIPS_PAGE_SIZE, sort: "created_at" },
+          },
+        }),
+      ),
+  });
+}
+
+export function useCreateClip(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (clip: ClipCreate): Promise<Clip> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/clips", {
+          params: { path: { pattern_id: patternId } },
+          body: clip,
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+    },
+  });
+}
+
+export function useRenameClip(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ clipId, title }: { clipId: number; title: string }): Promise<Clip> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/clips/{clip_id}", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+          body: { title },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+    },
+  });
+}
+
+export function useDeleteClip(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (clipId: number) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/clips/{clip_id}",
+        { params: { path: { pattern_id: patternId, clip_id: clipId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
     },
   });
 }

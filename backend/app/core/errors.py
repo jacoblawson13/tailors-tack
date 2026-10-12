@@ -77,3 +77,10 @@ class FileTooLargeError(TooLargeError):
 
 class PatternNotFoundError(NotFoundError):
     code = "pattern_not_found"
+
+
+# --- Clips ------------------------------------------------------------------
+
+
+class ClipNotFoundError(NotFoundError):
+    code = "clip_not_found"

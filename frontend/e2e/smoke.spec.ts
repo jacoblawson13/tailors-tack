@@ -5,11 +5,11 @@ import { expect, test } from "@playwright/test";
 const samplePdf = fileURLToPath(new URL("./fixtures/sample-pattern.pdf", import.meta.url));
 
 /**
- * Story 1's happy path plus opening a PDF, end to end through nginx, the backend, the database,
+ * Story 1's happy path plus opening a PDF and clipping it, end to end through nginx, the backend, the database,
  * and the PDF volume. A unique username per run means the test can run
  * against a stack that already has data in it.
  */
-test("sign up, upload a pattern, open it, sign out, sign back in", async ({ page }) => {
+test("sign up, upload a pattern, open it, clip it, sign out, sign back in", async ({ page }) => {
   const runId = Date.now().toString(36);
   const username = `smoke_${runId}`;
   const password = "knit2purl2!";
@@ -60,6 +60,29 @@ test("sign up, upload a pattern, open it, sign out, sign back in", async ({ page
     await expect
       .poll(async () => Number(await canvas.getAttribute("width")))
       .toBeGreaterThanOrEqual(fitted * 2 - 1);
+    await page.getByRole("button", { name: "Fit width" }).click();
+  });
+
+  await test.step("clip part of the page and see it drawn in the Clips view", async () => {
+    await page.getByRole("button", { name: "Clip an area" }).click();
+    const area = page.getByRole("application", { name: "Select an area on page 1" });
+    await area.scrollIntoViewIfNeeded();
+    const box = await area.boundingBox();
+    if (!box) throw new Error("Page 1 is not on screen.");
+    // Start well below the page's top edge, which can sit under the sticky toolbar.
+    const top = Math.max(box.y, 0) + 250;
+    await page.mouse.move(box.x + box.width * 0.1, top);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.6, top + 150, { steps: 5 });
+    await page.mouse.up();
+    await page.getByLabel("Clip title (optional)").fill("Yardage");
+    await page.getByRole("button", { name: "Save clip" }).click();
+    await expect(page.getByText("Clip saved. Switch to Clips to see it.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Clips" }).click();
+    await expect(page.getByRole("heading", { name: "Yardage" })).toBeVisible();
+    const thumbnail = page.getByRole("img", { name: "Clip of page 1" });
+    await expect(thumbnail).toHaveAttribute("width", /^[1-9]\d*$/);
     await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 
