@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 # Validated types for the upload form's text fields. They are used as separate
 # form parameters (not a form model) because FastAPI nests a form model under its
@@ -22,6 +22,8 @@ Designer = Annotated[
     AfterValidator(_blank_to_none),
 ]
 
+class ReadingPositionUpdate(BaseModel):
+    page: int = Field(ge=1)
 
 class PatternRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -31,4 +33,5 @@ class PatternRead(BaseModel):
     designer: str | None
     file_size_bytes: int
     original_filename: str
+    last_viewed_page: int | None
     created_at: datetime

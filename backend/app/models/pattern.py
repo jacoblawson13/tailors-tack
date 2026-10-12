@@ -24,6 +24,7 @@ class Pattern(Base):
     file_size_bytes: Mapped[int]
     # The name of the file on her device, kept only for display.
     original_filename: Mapped[str] = mapped_column(String(255))
+    last_viewed_page: Mapped[int | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
     # Product owner rule: no two patterns with the same title (exact match), per user.
