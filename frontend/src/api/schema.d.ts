@@ -128,6 +128,67 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/whiteboards": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Whiteboards
+     * @description This pattern's whiteboards. For now each pattern has one, called "Clips".
+     */
+    get: operations["list_whiteboards_api_v1_patterns__pattern_id__whiteboards_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Whiteboard
+     * @description The board and where each moved clip sits on it.
+     */
+    get: operations["read_whiteboard_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}/items/{clip_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Whiteboard Item */
+    get: operations["read_whiteboard_item_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__get"];
+    /**
+     * Place Clip
+     * @description Move a clip to (x, y) on the board. 201 the first time, 200 after that.
+     */
+    put: operations["place_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions": {
     parameters: {
       query?: never;
@@ -353,6 +414,17 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** Page[WhiteboardRead] */
+    Page_WhiteboardRead_: {
+      /** Items */
+      items: components["schemas"]["WhiteboardRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /** PatternRead */
     PatternRead: {
       /**
@@ -429,6 +501,69 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** WhiteboardDetail */
+    WhiteboardDetail: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Id */
+      id: number;
+      /** Items */
+      items: components["schemas"]["WhiteboardItemRead"][];
+      /** Name */
+      name: string;
+      /** Pattern Id */
+      pattern_id: number;
+    };
+    /** WhiteboardItemPlace */
+    WhiteboardItemPlace: {
+      /**
+       * X
+       * @example 320
+       */
+      x: number;
+      /**
+       * Y
+       * @example 48
+       */
+      y: number;
+    };
+    /** WhiteboardItemRead */
+    WhiteboardItemRead: {
+      /** Clip Id */
+      clip_id: number;
+      /**
+       * Moved At
+       * Format: date-time
+       */
+      moved_at: string;
+      /** X */
+      x: number;
+      /** Y */
+      y: number;
+    };
+    /** WhiteboardRead */
+    WhiteboardRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Pattern Id */
+      pattern_id: number;
+    };
+    /**
+     * WhiteboardSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    WhiteboardSort: "created_at" | "-created_at" | "name" | "-name";
   };
   responses: never;
   parameters: never;
@@ -910,6 +1045,226 @@ export interface operations {
         };
       };
       /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_whiteboards_api_v1_patterns__pattern_id__whiteboards_get: {
+    parameters: {
+      query?: {
+        /** @description Search board names. */
+        q?: string | null;
+        sort?: components["schemas"]["WhiteboardSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_WhiteboardRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern, whiteboard or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_whiteboard_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        whiteboard_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WhiteboardDetail"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern, whiteboard or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_whiteboard_item_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        whiteboard_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WhiteboardItemRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern, whiteboard or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  place_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        whiteboard_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WhiteboardItemPlace"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WhiteboardItemRead"];
+        };
+      };
+      /** @description First time on this board */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WhiteboardItemRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern, whiteboard or clip in her library */
       404: {
         headers: {
           [name: string]: unknown;

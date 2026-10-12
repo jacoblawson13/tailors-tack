@@ -56,3 +56,31 @@ def test_migrations_match_models_and_downgrade_cleanly(tmp_path: Path) -> None:
     with engine.connect() as connection:
         assert set(inspect(connection).get_table_names()) == {"alembic_version"}
     engine.dispose()
+
+
+def test_migration_gives_existing_patterns_a_clips_whiteboard(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'backfill.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0003")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        boards = connection.execute(text("SELECT pattern_id, name FROM whiteboards")).all()
+    assert [tuple(b) for b in boards] == [(7, "Clips")]
+    engine.dispose()

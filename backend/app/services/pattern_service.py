@@ -17,8 +17,10 @@ from app.core.errors import (
 )
 from app.models.pattern import Pattern, PatternSort
 from app.models.user import User
+from app.models.whiteboard import DEFAULT_WHITEBOARD_NAME, Whiteboard
 from app.repositories.file_store import FileStore, StoreLimitExceededError
 from app.repositories.pattern_repository import PatternPage, PatternRepository
+from app.repositories.whiteboard_repository import WhiteboardRepository
 
 # Product owner rule: 100 MB per PDF. Binary megabytes, matching how Finder,
 # Files, and Windows Explorer usually report file sizes.
@@ -48,6 +50,7 @@ class PatternService:
         self._store = store
         self._max_upload_bytes = max_upload_bytes
         self._patterns = PatternRepository(db)
+        self._whiteboards = WhiteboardRepository(db)
 
     def upload(
         self,
@@ -84,6 +87,8 @@ class PatternService:
                     original_filename=_clean_filename(filename),
                 )
             )
+            # Every pattern comes with its Clips whiteboard (AT-3.5, AT-3.10).
+            self._whiteboards.add(Whiteboard(pattern_id=pattern.id, name=DEFAULT_WHITEBOARD_NAME))
             self._db.commit()
         except BaseException:
             # The database refused the row (or something else failed): don't leave an
