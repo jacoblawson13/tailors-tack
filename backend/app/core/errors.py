@@ -84,3 +84,10 @@ class PatternNotFoundError(NotFoundError):
 
 class ClipNotFoundError(NotFoundError):
     code = "clip_not_found"
+
+
+# --- Whiteboards --------------------------------------------------------------
+
+
+class WhiteboardNotFoundError(NotFoundError):
+    code = "whiteboard_not_found"

@@ -7,7 +7,7 @@
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
 
-import type { Clip, ClipCreate, Pattern, PatternPage, User } from "../api/client";
+import type { Clip, ClipCreate, Pattern, PatternPage, User, WhiteboardItem } from "../api/client";
 
 interface StoredUser extends User {
   password: string;
@@ -17,6 +17,8 @@ interface FakeState {
   users: StoredUser[];
   patterns: (Pattern & { ownerId: number })[];
   clips: (Clip & { isDeleted: boolean })[];
+  /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
+  boardItems: Map<number, WhiteboardItem[]>;
   signedInUserId: number | null;
   nextId: number;
 }
@@ -25,6 +27,7 @@ export const fake: FakeState = {
   users: [],
   patterns: [],
   clips: [],
+  boardItems: new Map(),
   signedInUserId: null,
   nextId: 1,
 };
@@ -33,6 +36,7 @@ export function resetFake(): void {
   fake.users = [];
   fake.patterns = [];
   fake.clips = [];
+  fake.boardItems = new Map();
   fake.signedInUserId = null;
   fake.nextId = 1;
 }
@@ -84,6 +88,31 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
   };
   fake.clips.push(clip);
   return publicClip(clip);
+}
+
+/**
+ * Every pattern has one whiteboard, as on the real API. Its id is derived from the
+ * pattern's so seeding boards never shifts the ids tests rely on.
+ */
+export const boardIdFor = (patternId: number) => 1000 + patternId;
+
+/** Save a spot for a clip on its pattern's whiteboard, as if she had moved it there. */
+export function seedBoardItem(
+  patternId: number,
+  clipId: number,
+  x: number,
+  y: number,
+  width: number | null = null,
+): void {
+  const items = fake.boardItems.get(patternId) ?? [];
+  items.push({
+    clip_id: clipId,
+    x,
+    y,
+    width,
+    moved_at: new Date(Date.UTC(2026, 9, 2, 0, items.length)).toISOString(),
+  });
+  fake.boardItems.set(patternId, items);
 }
 
 function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
@@ -319,6 +348,79 @@ export const handlers: RequestHandler[] = [
     clip.isDeleted = true;
     return new HttpResponse(null, { status: 204 });
   }),
+
+  http.get(`${API}/patterns/:id/whiteboards`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    return HttpResponse.json({
+      items: [
+        {
+          id: boardIdFor(pattern.id),
+          pattern_id: pattern.id,
+          name: "Clips",
+          created_at: pattern.created_at,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+    });
+  }),
+
+  http.get(`${API}/patterns/:id/whiteboards/:boardId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    if (Number(params.boardId) !== boardIdFor(pattern.id)) {
+      return error(
+        404,
+        "whiteboard_not_found",
+        `Whiteboard ${String(params.boardId)} does not exist.`,
+      );
+    }
+    const items = (fake.boardItems.get(pattern.id) ?? [])
+      .filter((item) => liveClip(pattern.id, item.clip_id))
+      .sort((a, b) => a.moved_at.localeCompare(b.moved_at));
+    return HttpResponse.json({
+      id: boardIdFor(pattern.id),
+      pattern_id: pattern.id,
+      name: "Clips",
+      created_at: pattern.created_at,
+      items,
+    });
+  }),
+
+  http.put(
+    `${API}/patterns/:id/whiteboards/:boardId/items/:clipId`,
+    async ({ params, request }) => {
+      const user = currentUser();
+      if (!user) return notSignedIn();
+      const pattern = ownPattern(user, params.id);
+      if (!pattern) return patternNotFound(params.id);
+      if (!liveClip(pattern.id, params.clipId)) return clipNotFound(params.clipId);
+      const { x, y, width } = (await request.json()) as {
+        x: number;
+        y: number;
+        width?: number | null;
+      };
+      const items = (fake.boardItems.get(pattern.id) ?? []).filter(
+        (item) => item.clip_id !== Number(params.clipId),
+      );
+      const created = items.length === (fake.boardItems.get(pattern.id) ?? []).length;
+      const item: WhiteboardItem = {
+        clip_id: Number(params.clipId),
+        x,
+        y,
+        width: width ?? null,
+        moved_at: new Date().toISOString(),
+      };
+      fake.boardItems.set(pattern.id, [...items, item]);
+      return HttpResponse.json(item, { status: created ? 201 : 200 });
+    },
+  ),
 
   http.get(`${API}/patterns/:id/file`, ({ params }) => {
     const user = currentUser();

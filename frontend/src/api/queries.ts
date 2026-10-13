@@ -12,6 +12,8 @@ import {
   type ClipCreate,
   type Pattern,
   type User,
+  type Whiteboard,
+  type WhiteboardItem,
 } from "./client";
 
 export const queryKeys = {
@@ -21,6 +23,7 @@ export const queryKeys = {
   pattern: (id: number) => ["patterns", id] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
+  whiteboard: (patternId: number) => ["patterns", patternId, "whiteboard"] as const,
 };
 
 /** The most clips one request returns (the API's maximum page size). */
@@ -225,6 +228,86 @@ export function useDeleteClip(patternId: number) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+    },
+  });
+}
+
+/**
+ * The pattern's whiteboard, with where each moved clip sits. Every pattern has
+ * one for now (its Clips view), so this reads the first and only board.
+ */
+export function useWhiteboard(patternId: number) {
+  return useQuery({
+    queryKey: queryKeys.whiteboard(patternId),
+    queryFn: async (): Promise<Whiteboard> => {
+      const boards = unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/whiteboards", {
+          params: { path: { pattern_id: patternId }, query: { page_size: 1 } },
+        }),
+      );
+      const [board] = boards.items;
+      if (!board) throw new Error("This pattern has no whiteboard.");
+      return unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}", {
+          params: { path: { pattern_id: patternId, whiteboard_id: board.id } },
+        }),
+      );
+    },
+  });
+}
+
+/**
+ * Save a clip's new spot on the board. The board shows the move straight away
+ * and puts the clip back if the save fails.
+ */
+export function useMoveClip(patternId: number, whiteboardId: number) {
+  const queryClient = useQueryClient();
+  const key = queryKeys.whiteboard(patternId);
+  return useMutation({
+    // A PUT replaces the whole spot, so a move sends the clip's width (null: printed size) too.
+    mutationFn: async ({
+      clipId,
+      x,
+      y,
+      width,
+    }: {
+      clipId: number;
+      x: number;
+      y: number;
+      width: number | null;
+    }) =>
+      unwrap(
+        await api.PUT("/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}/items/{clip_id}", {
+          params: {
+            path: { pattern_id: patternId, whiteboard_id: whiteboardId, clip_id: clipId },
+          },
+          body: { x, y, width },
+        }),
+      ),
+    onMutate: async ({ clipId, x, y, width }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<Whiteboard>(key);
+      if (before) {
+        // Moved last means drawn on top, so the clip goes to the end of the list.
+        const moved: WhiteboardItem = {
+          clip_id: clipId,
+          x,
+          y,
+          width,
+          moved_at: new Date().toISOString(),
+        };
+        queryClient.setQueryData<Whiteboard>(key, {
+          ...before,
+          items: [...before.items.filter((item) => item.clip_id !== clipId), moved],
+        });
+      }
+      return { before };
+    },
+    onError: (_error, _move, context) => {
+      if (context?.before) queryClient.setQueryData(key, context.before);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
     },
   });
 }
