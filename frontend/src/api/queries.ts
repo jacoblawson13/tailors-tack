@@ -20,6 +20,7 @@ export const queryKeys = {
   currentUser: ["current-user"] as const,
   patterns: ["patterns"] as const,
   patternPage: (page: number) => ["patterns", { page }] as const,
+  deletedPage: (page: number) => ["patterns", "deleted", { page }] as const,
   pattern: (id: number) => ["patterns", id] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
@@ -103,6 +104,74 @@ export function usePatterns(page: number) {
           params: { query: { page, page_size: PAGE_SIZE, sort: "-created_at" } },
         }),
       ),
+  });
+}
+
+/** Her Recently Deleted: patterns she deleted in the last 30 days, newest deletion first. */
+export function useDeletedPatterns(page: number) {
+  return useQuery({
+    queryKey: queryKeys.deletedPage(page),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns", {
+          params: { query: { page, page_size: PAGE_SIZE, sort: "-deleted_at", deleted: true } },
+        }),
+      ),
+  });
+}
+
+/**
+ * Library and Recently Deleted both change when a pattern moves between them.
+ * Not awaited: the row that started the change disappears on refetch, and its own
+ * mutate callbacks only run while it is still on screen.
+ */
+function useRefreshPatterns() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+  };
+}
+
+/** Move a pattern to Recently Deleted. */
+export function useDeletePattern() {
+  const refresh = useRefreshPatterns();
+  return useMutation({
+    mutationFn: async (patternId: number) => {
+      const { response, error } = await api.DELETE("/api/v1/patterns/{pattern_id}", {
+        params: { path: { pattern_id: patternId } },
+      });
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
+  });
+}
+
+/** Bring a pattern back from Recently Deleted, under a new title if one is given. */
+export function useRestorePattern() {
+  const refresh = useRefreshPatterns();
+  return useMutation({
+    mutationFn: async ({ patternId, title }: { patternId: number; title?: string }) =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/restore", {
+          params: { path: { pattern_id: patternId } },
+          ...(title === undefined ? {} : { body: { title } }),
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Remove a pattern in Recently Deleted for good. */
+export function useDeletePatternForever() {
+  const refresh = useRefreshPatterns();
+  return useMutation({
+    mutationFn: async (patternId: number) => {
+      const { response, error } = await api.POST("/api/v1/patterns/{pattern_id}/delete-forever", {
+        params: { path: { pattern_id: patternId } },
+      });
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
   });
 }
 

@@ -352,6 +352,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
           "designer": {
             "anyOf": [
               {
@@ -375,6 +387,18 @@
             "title": "Original Filename",
             "type": "string"
           },
+          "purge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purge At"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -386,9 +410,31 @@
           "designer",
           "file_size_bytes",
           "original_filename",
-          "created_at"
+          "created_at",
+          "deleted_at",
+          "purge_at"
         ],
         "title": "PatternRead",
+        "type": "object"
+      },
+      "PatternRestore": {
+        "description": "Optional body for restore. A title restores it under a new name.",
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "PatternRestore",
         "type": "object"
       },
       "PatternSort": {
@@ -399,7 +445,9 @@
           "designer",
           "-designer",
           "created_at",
-          "-created_at"
+          "-created_at",
+          "deleted_at",
+          "-deleted_at"
         ],
         "title": "PatternSort",
         "type": "string"
@@ -768,6 +816,18 @@
               "title": "Page Size",
               "type": "integer"
             }
+          },
+          {
+            "description": "List her Recently Deleted instead of her library.",
+            "in": "query",
+            "name": "deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List her Recently Deleted instead of her library.",
+              "title": "Deleted",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -879,6 +939,60 @@
       }
     },
     "/api/v1/patterns/{pattern_id}": {
+      "delete": {
+        "description": "Move a pattern, with its clips and whiteboard, to Recently Deleted for 30 days.",
+        "operationId": "delete_pattern_api_v1_patterns__pattern_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Delete Pattern",
+        "tags": [
+          "patterns"
+        ]
+      },
       "get": {
         "operationId": "read_pattern_api_v1_patterns__pattern_id__get",
         "parameters": [
@@ -1338,6 +1452,72 @@
         ]
       }
     },
+    "/api/v1/patterns/{pattern_id}/delete-forever": {
+      "post": {
+        "description": "Remove a pattern in Recently Deleted for good, with its file, clips and whiteboard.",
+        "operationId": "delete_pattern_forever_api_v1_patterns__pattern_id__delete_forever_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her Recently Deleted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The pattern is still in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Delete Pattern Forever",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
     "/api/v1/patterns/{pattern_id}/file": {
       "get": {
         "operationId": "read_pattern_file_api_v1_patterns__pattern_id__file_get",
@@ -1393,6 +1573,96 @@
           }
         },
         "summary": "Read Pattern File",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/restore": {
+      "post": {
+        "description": "Bring a pattern back from Recently Deleted, optionally under a new title.",
+        "operationId": "restore_pattern_api_v1_patterns__pattern_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PatternRestore"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Restore"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her Recently Deleted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The pattern is still in her library (`pattern_not_deleted`), or its title is taken (`duplicate_title`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Restore Pattern",
         "tags": [
           "patterns"
         ]

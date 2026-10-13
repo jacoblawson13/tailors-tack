@@ -59,7 +59,11 @@ export interface paths {
     get: operations["read_pattern_api_v1_patterns__pattern_id__get"];
     put?: never;
     post?: never;
-    delete?: never;
+    /**
+     * Delete Pattern
+     * @description Move a pattern, with its clips and whiteboard, to Recently Deleted for 30 days.
+     */
+    delete: operations["delete_pattern_api_v1_patterns__pattern_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -111,6 +115,26 @@ export interface paths {
     patch: operations["rename_clip_api_v1_patterns__pattern_id__clips__clip_id__patch"];
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/delete-forever": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Delete Pattern Forever
+     * @description Remove a pattern in Recently Deleted for good, with its file, clips and whiteboard.
+     */
+    post: operations["delete_pattern_forever_api_v1_patterns__pattern_id__delete_forever_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/file": {
     parameters: {
       query?: never;
@@ -122,6 +146,26 @@ export interface paths {
     get: operations["read_pattern_file_api_v1_patterns__pattern_id__file_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Pattern
+     * @description Bring a pattern back from Recently Deleted, optionally under a new title.
+     */
+    post: operations["restore_pattern_api_v1_patterns__pattern_id__restore_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -432,6 +476,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Deleted At */
+      deleted_at: string | null;
       /** Designer */
       designer: string | null;
       /** File Size Bytes */
@@ -440,15 +486,33 @@ export interface components {
       id: number;
       /** Original Filename */
       original_filename: string;
+      /** Purge At */
+      purge_at: string | null;
       /** Title */
       title: string;
+    };
+    /**
+     * PatternRestore
+     * @description Optional body for restore. A title restores it under a new name.
+     */
+    PatternRestore: {
+      /** Title */
+      title?: string | null;
     };
     /**
      * PatternSort
      * @description Whitelisted sort keys. A leading '-' means descending.
      * @enum {string}
      */
-    PatternSort: "title" | "-title" | "designer" | "-designer" | "created_at" | "-created_at";
+    PatternSort:
+      | "title"
+      | "-title"
+      | "designer"
+      | "-designer"
+      | "created_at"
+      | "-created_at"
+      | "deleted_at"
+      | "-deleted_at";
     /** SessionRead */
     SessionRead: {
       /**
@@ -617,6 +681,8 @@ export interface operations {
         sort?: components["schemas"]["PatternSort"];
         page?: number;
         page_size?: number;
+        /** @description List her Recently Deleted instead of her library. */
+        deleted?: boolean;
       };
       header?: never;
       path?: never;
@@ -732,6 +798,53 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["PatternRead"];
         };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_pattern_api_v1_patterns__pattern_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Not signed in */
       401: {
@@ -1022,6 +1135,62 @@ export interface operations {
       };
     };
   };
+  delete_pattern_forever_api_v1_patterns__pattern_id__delete_forever_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her Recently Deleted */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The pattern is still in her library */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   read_pattern_file_api_v1_patterns__pattern_id__file_get: {
     parameters: {
       query?: never;
@@ -1053,6 +1222,68 @@ export interface operations {
       };
       /** @description No such pattern in her library */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  restore_pattern_api_v1_patterns__pattern_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["PatternRestore"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her Recently Deleted */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The pattern is still in her library (`pattern_not_deleted`), or its title is taken (`duplicate_title`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

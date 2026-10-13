@@ -1,17 +1,15 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
-import { errorMessage } from "../api/client";
-import { PAGE_SIZE, usePatterns } from "../api/queries";
+import { errorMessage, type Pattern } from "../api/client";
+import { useDeletePattern, usePatterns } from "../api/queries";
 import { Button } from "../components/Button";
+import { ConfirmPanel } from "../components/ConfirmPanel";
+import { Pagination, readPage } from "../components/Pagination";
 import { formatDate, formatFileSize } from "../lib/format";
 
 export interface AddedState {
   added?: string;
-}
-
-function readPage(params: URLSearchParams): number {
-  const page = Number(params.get("page") ?? "1");
-  return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
 export function LibraryPage() {
@@ -20,6 +18,13 @@ export function LibraryPage() {
   const location = useLocation();
   const added = (location.state as AddedState | null)?.added;
   const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page);
+  const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
+  const deletedRef = useRef<HTMLParagraphElement>(null);
+
+  // The deleted pattern's row is gone, so focus moves to the message about it.
+  useEffect(() => {
+    if (deletedTitle) deletedRef.current?.focus();
+  }, [deletedTitle]);
 
   return (
     <section aria-labelledby="library-heading">
@@ -27,17 +32,37 @@ export function LibraryPage() {
         <h1 id="library-heading" className="text-2xl font-semibold">
           My patterns
         </h1>
-        <Link
-          to="/patterns/new"
-          className="inline-flex min-h-11 items-center rounded-md bg-thread px-5 font-medium text-white"
-        >
-          Add pattern
-        </Link>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
+            Recently Deleted
+          </Link>
+          <Link
+            to="/patterns/new"
+            className="inline-flex min-h-11 items-center rounded-md bg-thread px-5 font-medium text-white"
+          >
+            Add pattern
+          </Link>
+        </div>
       </div>
 
-      {added && (
+      {added && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
           <span aria-hidden="true">✓ </span>Added “{added}” to your library.
+        </p>
+      )}
+
+      {deletedTitle && (
+        <p
+          ref={deletedRef}
+          tabIndex={-1}
+          role="status"
+          className="mt-4 rounded-md border border-ink/20 bg-white p-3"
+        >
+          <span aria-hidden="true">✓ </span>Moved “{deletedTitle}” to{" "}
+          <Link to="/patterns/deleted" className="text-thread underline">
+            Recently Deleted
+          </Link>
+          . You can restore it for 30 days.
         </p>
       )}
 
@@ -75,26 +100,10 @@ export function LibraryPage() {
             </p>
             <ul className="mt-3 divide-y divide-ink/10 rounded-lg border border-ink/10 bg-white">
               {data.items.map((pattern) => (
-                <li key={pattern.id} className="p-4">
-                  <h2 className="text-lg font-semibold">
-                    <Link
-                      to={`/patterns/${String(pattern.id)}`}
-                      className="text-thread underline underline-offset-4"
-                    >
-                      {pattern.title}
-                    </Link>
-                  </h2>
-                  <p className="text-muted">
-                    {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    {formatFileSize(pattern.file_size_bytes)} · Added{" "}
-                    {formatDate(pattern.created_at)}
-                  </p>
-                </li>
+                <PatternRow key={pattern.id} pattern={pattern} onDeleted={setDeletedTitle} />
               ))}
             </ul>
-            <Pagination page={page} total={data.total} />
+            <Pagination path="/patterns" page={page} total={data.total} />
           </>
         )}
       </div>
@@ -102,30 +111,81 @@ export function LibraryPage() {
   );
 }
 
-function Pagination({ page, total }: { page: number; total: number }) {
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  if (pageCount === 1) return null;
-  const linkClass =
-    "inline-flex min-h-11 items-center rounded-md border border-ink/30 bg-white px-4";
+function PatternRow({
+  pattern,
+  onDeleted,
+}: {
+  pattern: Pattern;
+  onDeleted: (title: string) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const remove = useDeletePattern();
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+
+  // After Cancel, focus goes back to the Delete button that opened the question.
+  useEffect(() => {
+    if (!confirming && returnFocus.current) {
+      returnFocus.current = false;
+      deleteButton.current?.focus();
+    }
+  }, [confirming]);
+
+  const cancel = () => {
+    returnFocus.current = true;
+    setConfirming(false);
+    remove.reset();
+  };
+
   return (
-    <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-4">
-      {page > 1 ? (
-        <Link to={`/patterns?page=${String(page - 1)}`} className={linkClass}>
-          Previous page
-        </Link>
-      ) : (
-        <span />
+    <li className="p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">
+            <Link
+              to={`/patterns/${String(pattern.id)}`}
+              className="text-thread underline underline-offset-4"
+            >
+              {pattern.title}
+            </Link>
+          </h2>
+          <p className="text-muted">
+            {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {formatFileSize(pattern.file_size_bytes)} · Added {formatDate(pattern.created_at)}
+          </p>
+        </div>
+        {!confirming && (
+          <Button
+            ref={deleteButton}
+            variant="secondary"
+            aria-label={`Delete ${pattern.title}`}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            Delete
+          </Button>
+        )}
+      </div>
+      {confirming && (
+        <ConfirmPanel
+          message={`Move “${pattern.title}” to Recently Deleted? Its clips go with it. You can restore it for 30 days.`}
+          confirmLabel="Delete pattern"
+          pendingLabel="Deleting…"
+          isPending={remove.isPending}
+          error={remove.isError ? errorMessage(remove.error) : undefined}
+          onConfirm={() => {
+            remove.mutate(pattern.id, {
+              onSuccess: () => {
+                onDeleted(pattern.title);
+              },
+            });
+          }}
+          onCancel={cancel}
+        />
       )}
-      <p>
-        Page {page} of {pageCount}
-      </p>
-      {page < pageCount ? (
-        <Link to={`/patterns?page=${String(page + 1)}`} className={linkClass}>
-          Next page
-        </Link>
-      ) : (
-        <span />
-      )}
-    </nav>
+    </li>
   );
 }
