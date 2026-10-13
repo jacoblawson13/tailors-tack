@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Whiteboard: a clip no longer flashes back to its old size or spot for a moment after it is resized or moved.
 - Whiteboard: a clip no longer keeps moving or resizing when the pointer passes over it after a release the browser missed.
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 

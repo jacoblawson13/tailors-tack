@@ -275,6 +275,58 @@ describe("Clips whiteboard", () => {
     expect(savedSpots()).toEqual([]);
   });
 
+  it("never flashes back to the old size or spot when she lets go", async () => {
+    seedOwnPattern();
+    seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    await user.click(await clipButton("Yardage, page 1"));
+    const spot = await spotOf("Yardage, page 1");
+    const picture = await pictureOf("Yardage, page 1");
+    if (!picture) throw new Error("No picture.");
+    // Every size and spot the clip shows, in order, as the page draws it.
+    const shown: string[] = [];
+    const record = () => {
+      const now = `${(picture as HTMLElement).style.width} at ${spot.style.left},${spot.style.top}`;
+      if (shown.at(-1) !== now) shown.push(now);
+    };
+    record();
+    const observer = new MutationObserver(record);
+    observer.observe(picture, { attributes: true });
+    observer.observe(spot, { attributes: true });
+
+    await dragCorner(user, "Yardage, page 1", 204, 0);
+    await drag(user, "Yardage, page 1", 100, 50);
+    await screen.findByText(/stay where and how you leave them/);
+    observer.disconnect();
+
+    // Growing, then moving, with no step back to an earlier size or spot.
+    expect(shown.indexOf("408px at 0px,0px")).toBe(0);
+    expect(shown.lastIndexOf("408px at 0px,0px")).toBe(0);
+    expect(shown.filter((step) => step === "612px at 0px,0px")).toHaveLength(1);
+    expect(shown.at(-1)).toBe("612px at 100px,50px");
+  });
+
+  it("puts the old size back and says so when a resize isn't saved", async () => {
+    seedOwnPattern();
+    seedClip(PATTERN, { title: "Yardage" });
+    server.use(
+      http.put("*/api/v1/patterns/:id/whiteboards/:boardId/items/:clipId", () =>
+        error(500, "server_error", "The server failed."),
+      ),
+    );
+    const user = userEvent.setup();
+    await openBoard(user);
+    await user.click(await clipButton("Yardage, page 1"));
+
+    await dragCorner(user, "Yardage, page 1", 204, 0);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That change wasn’t saved. The server failed.",
+    );
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "408px", height: "264px" });
+  });
+
   it("keeps a resized clip between 96 and 1,600 pixels on its longer side", async () => {
     seedOwnPattern();
     seedClip(PATTERN, { title: "Yardage" });

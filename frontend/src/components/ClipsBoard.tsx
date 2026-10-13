@@ -44,6 +44,9 @@ const TOOLBAR_ROOM = 180;
 /** True while the main button is held (or a finger or pen is down). */
 const isPressed = (event: PointerEvent) => (event.buttons & 1) === 1;
 
+const sameSpot = (a: Spot, b: Spot) => a.x === b.x && a.y === b.y;
+const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+
 const clampSpot = (value: number) => Math.min(Math.max(Math.round(value), 0), MAX_SPOT);
 
 /** What a clip is called: its title, or "Untitled clip", plus its page. */
@@ -228,8 +231,8 @@ function Board({
               onSelect={(on) => {
                 setSelected(on ? clip.id : null);
               }}
-              onPlace={(spot, width) => {
-                move.mutate({ clipId: clip.id, ...spot, width });
+              onPlace={(spot, width, failed) => {
+                move.mutate({ clipId: clip.id, ...spot, width }, { onError: failed });
               }}
             />
           ))}
@@ -257,8 +260,11 @@ interface BoardClipProps {
   hintId: string;
   selected: boolean;
   onSelect: (selected: boolean) => void;
-  /** Save where it sits and how wide it is (null: its printed size). */
-  onPlace: (spot: Spot, width: number | null) => void;
+  /**
+   * Save where it sits and how wide it is (null: its printed size). `failed` runs if
+   * the save is refused, once the old spot and size are back.
+   */
+  onPlace: (spot: Spot, width: number | null, failed?: () => void) => void;
 }
 
 function BoardClip({
@@ -285,7 +291,15 @@ function BoardClip({
   // Where the pointer went down on the corner handle, and the size then, while resizing.
   const resizeGrab = useRef<{ x: number; y: number; size: Size } | null>(null);
   const [resizing, setResizing] = useState<Size | null>(null);
-  const size = resizing ?? savedSize;
+  // After she lets go, the clip holds where and how big she left it until the board's
+  // own data catches up, so it never flashes back for a frame. A hold only counts while
+  // the saved spot or size is still the one it started from.
+  const [heldSpot, setHeldSpot] = useState<{ from: Spot; to: Spot } | null>(null);
+  const [heldSize, setHeldSize] = useState<{ from: Size; to: Size } | null>(null);
+  if (heldSpot && !sameSpot(heldSpot.from, spot)) setHeldSpot(null);
+  if (heldSize && !sameSize(heldSize.from, savedSize)) setHeldSize(null);
+  const shownSpot = heldSpot?.to ?? spot;
+  const size = resizing ?? heldSize?.to ?? savedSize;
   // A move keeps the size she chose; a clip she never resized stays at printed size.
   const keptWidth = resized ? savedSize.width : null;
   const onMove = (to: Spot) => {
@@ -293,15 +307,24 @@ function BoardClip({
   };
   const onResize = (width: number) => {
     const next = resizeTo(natural, width);
-    if (next.width !== savedSize.width) onPlace(spot, next.width);
+    if (next.width === savedSize.width) return;
+    setHeldSize({ from: savedSize, to: next });
+    // A refused save puts the old size back, so the hold must end too.
+    onPlace(spot, next.width, () => {
+      setHeldSize(null);
+    });
   };
 
+  // Each runs only mid-gesture: the browser also reports a lost capture after a
+  // normal release, which must not undo the hold.
   function cancelDrag() {
+    if (!grab.current) return;
     grab.current = null;
     setDragOffset(null);
   }
 
   function cancelResize() {
+    if (!resizeGrab.current) return;
     resizeGrab.current = null;
     setResizing(null);
   }
@@ -314,7 +337,13 @@ function BoardClip({
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     dragged.current = Math.hypot(dx, dy) >= DRAG_THRESHOLD;
-    if (dragged.current) onMove({ x: clampSpot(spot.x + dx), y: clampSpot(spot.y + dy) });
+    if (!dragged.current) return;
+    const to = { x: clampSpot(spot.x + dx), y: clampSpot(spot.y + dy) };
+    if (sameSpot(to, spot)) return;
+    setHeldSpot({ from: spot, to });
+    onPlace(to, keptWidth, () => {
+      setHeldSpot(null);
+    });
   }
 
   function onKey(event: KeyboardEvent<HTMLButtonElement>) {
@@ -353,8 +382,8 @@ function BoardClip({
     <li
       className="group absolute"
       style={{
-        left: spot.x + (dragOffset?.x ?? 0),
-        top: spot.y + (dragOffset?.y ?? 0),
+        left: shownSpot.x + (dragOffset?.x ?? 0),
+        top: shownSpot.y + (dragOffset?.y ?? 0),
         // A clip being dragged, resized or opened floats above the rest.
         zIndex: dragOffset || resizing || selected ? 10_000 : stacking,
       }}
