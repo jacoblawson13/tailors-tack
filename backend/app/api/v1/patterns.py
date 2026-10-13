@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from starlette.responses import FileResponse
@@ -6,7 +6,7 @@ from starlette.responses import FileResponse
 from app.api.v1.dependencies import CurrentUser, PatternServiceDep
 from app.models.pattern import PatternSort
 from app.schemas.common import ErrorResponse, Page
-from app.schemas.pattern import Designer, PatternRead, Title
+from app.schemas.pattern import Designer, PatternRead, PatternRestore, Title
 
 router = APIRouter(
     prefix="/patterns",
@@ -54,9 +54,12 @@ def list_patterns(
     sort: PatternSort = PatternSort.CREATED_AT_DESC,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    deleted: Annotated[
+        bool, Query(description="List her Recently Deleted instead of her library.")
+    ] = False,
 ) -> Page[PatternRead]:
     """The signed-in user's patterns. Never anyone else's. Newest first by default."""
-    result = service.list(user, q=q, sort=sort, page=page, page_size=page_size)
+    result = service.list(user, q=q, sort=sort, page=page, page_size=page_size, deleted=deleted)
     return Page[PatternRead](
         items=[PatternRead.model_validate(p) for p in result.items],
         total=result.total,
@@ -71,6 +74,54 @@ def list_patterns(
 )
 def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> PatternRead:
     return PatternRead.model_validate(service.get(user, pattern_id))
+
+
+@router.delete(
+    "/{pattern_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"model": ErrorResponse, "description": "No such pattern in her library"}},
+)
+def delete_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> None:
+    """Move a pattern, with its clips and whiteboard, to Recently Deleted for 30 days."""
+    service.delete(user, pattern_id)
+
+
+_TRASH_RESPONSES: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "No such pattern in her Recently Deleted"},
+    409: {"model": ErrorResponse, "description": "The pattern is still in her library"},
+}
+
+
+@router.post(
+    "/{pattern_id}/restore",
+    responses={
+        404: _TRASH_RESPONSES[404],
+        409: {
+            "model": ErrorResponse,
+            "description": "The pattern is still in her library (`pattern_not_deleted`), "
+            "or its title is taken (`duplicate_title`)",
+        },
+    },
+)
+def restore_pattern(
+    pattern_id: int,
+    user: CurrentUser,
+    service: PatternServiceDep,
+    restore: PatternRestore | None = None,
+) -> PatternRead:
+    """Bring a pattern back from Recently Deleted, optionally under a new title."""
+    title = restore.title if restore else None
+    return PatternRead.model_validate(service.restore(user, pattern_id, title=title))
+
+
+@router.post(
+    "/{pattern_id}/delete-forever",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_TRASH_RESPONSES,
+)
+def delete_pattern_forever(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> None:
+    """Remove a pattern in Recently Deleted for good, with its file, clips and whiteboard."""
+    service.delete_forever(user, pattern_id)
 
 
 @router.get(

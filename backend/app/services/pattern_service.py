@@ -1,9 +1,11 @@
-"""Pattern rules: uploading to your own library and reading only your own patterns.
+"""Pattern rules: uploading to your own library, reading only your own patterns,
+and deleting them through Recently Deleted.
 
 No HTTP here. The service receives a plain binary stream and plain values.
 """
 
 import unicodedata
+from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import BinaryIO
 
@@ -13,9 +15,11 @@ from app.core.errors import (
     DuplicatePatternTitleError,
     FileTooLargeError,
     NotAPdfError,
+    PatternNotDeletedError,
     PatternNotFoundError,
 )
-from app.models.pattern import Pattern, PatternSort
+from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternSort
+from app.models.types import utc_now
 from app.models.user import User
 from app.models.whiteboard import DEFAULT_WHITEBOARD_NAME, Whiteboard
 from app.repositories.file_store import FileStore, StoreLimitExceededError
@@ -99,10 +103,23 @@ class PatternService:
         return pattern
 
     def list(
-        self, owner: User, *, q: str | None, sort: PatternSort, page: int, page_size: int
+        self,
+        owner: User,
+        *,
+        q: str | None,
+        sort: PatternSort,
+        page: int,
+        page_size: int,
+        deleted: bool = False,
     ) -> PatternPage:
+        """Her library, or with `deleted`, her Recently Deleted."""
         return self._patterns.list_for_owner(
-            owner.id, q=q, sort=sort, page=page, page_size=page_size
+            owner.id,
+            q=q,
+            sort=sort,
+            page=page,
+            page_size=page_size,
+            deleted_after=_cutoff(utc_now()) if deleted else None,
         )
 
     def get(self, owner: User, pattern_id: int) -> Pattern:
@@ -115,3 +132,64 @@ class PatternService:
     def file_path(self, owner: User, pattern_id: int) -> tuple[Pattern, Path]:
         pattern = self.get(owner, pattern_id)
         return pattern, self._store.path(pattern.file_key)
+
+    def delete(self, owner: User, pattern_id: int) -> None:
+        """Move a pattern to Recently Deleted. Nothing is removed yet."""
+        pattern = self.get(owner, pattern_id)
+        pattern.deleted_at = utc_now()
+        self._db.commit()
+
+    def restore(self, owner: User, pattern_id: int, *, title: str | None = None) -> Pattern:
+        """Bring a pattern back from Recently Deleted, with its clips and whiteboard.
+
+        `title` restores it under a new name, for when its old one is taken.
+        """
+        pattern = self._get_deleted(owner, pattern_id)
+        new_title = title or pattern.title
+        if self._patterns.title_exists_for_owner(owner.id, new_title):
+            raise DuplicatePatternTitleError(
+                f"You already have a pattern called '{new_title}'. "
+                "Choose a different title to restore this one."
+            )
+        pattern.title = new_title
+        pattern.deleted_at = None
+        self._db.commit()
+        return pattern
+
+    def delete_forever(self, owner: User, pattern_id: int) -> None:
+        """Remove a pattern in Recently Deleted for good, without waiting."""
+        self._remove(self._get_deleted(owner, pattern_id))
+
+    def remove_expired(self, *, now: datetime | None = None) -> int:
+        """The daily clean-up: remove every user's patterns whose time is up.
+
+        Returns how many were removed.
+        """
+        expired = self._patterns.list_expired(cutoff=_cutoff(now or utc_now()))
+        for pattern in expired:
+            self._remove(pattern)
+        return len(expired)
+
+    def _get_deleted(self, owner: User, pattern_id: int) -> Pattern:
+        if self._patterns.get_for_owner(owner.id, pattern_id) is not None:
+            raise PatternNotDeletedError(
+                f"Pattern {pattern_id} is in your library, not in Recently Deleted."
+            )
+        pattern = self._patterns.get_deleted_for_owner(
+            owner.id, pattern_id, cutoff=_cutoff(utc_now())
+        )
+        if pattern is None:
+            raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
+        return pattern
+
+    def _remove(self, pattern: Pattern) -> None:
+        # The row goes first: if the commit fails, the file is still there to match it.
+        file_key = pattern.file_key
+        self._patterns.delete(pattern)
+        self._db.commit()
+        self._store.delete(file_key)
+
+
+def _cutoff(now: datetime) -> datetime:
+    """Patterns deleted at or before this moment have used up their time."""
+    return now - RECENTLY_DELETED_FOR

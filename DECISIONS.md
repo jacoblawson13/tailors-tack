@@ -433,6 +433,26 @@ Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard pe
 
 **Rename and Delete live in an options panel opened by clicking a clip.** Clicking (or Enter) selects the clip: a thick outline in the accent color plus a panel above it (below it near the top of the board) with the name, page, Rename, Delete and Close. Only one clip is open at a time. Close, Escape, clicking the clip again, or pressing empty board space closes it. A drag never opens it. Alternative: buttons always visible on every clip. Not taken: they cover the picture and crowd the board.
 
+## Patch: delete a pattern, with Recently Deleted
+
+Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting a pattern puts it in a Recently Deleted folder for 30 days, where it can be restored; after 30 days it is deleted forever. He also chose that a deleted pattern's title can be used again, and that Recently Deleted has a "Delete forever now" button. These are team decisions awaiting the product owner (follow-up 21).
+
+**A deleted pattern keeps its row, with `deleted_at` set** (migration `0006`). Its clips and whiteboard are untouched and come back with it. Alternative: an `is_deleted` flag, like clips. Not taken: the 30 days are counted from the moment of deletion, so the time is needed anyway, and a flag would be a second copy of "is it deleted" that could disagree with it. Whether it is in her library, in Recently Deleted, or expired, and when it will be removed (`purge_at` in the API), are all worked out from `deleted_at` and the current time, never stored (constitution: derived values are computed).
+
+**A pattern leaves Recently Deleted the moment its 30 days are up, and a daily clean-up then removes it for good.** Every read compares `deleted_at` with now, so an expired pattern cannot be seen or restored even if the clean-up has not run yet. The clean-up removes the row (its clips, whiteboard and board items go with it by `ON DELETE CASCADE`) and then the PDF file. It runs when the backend starts and every 24 hours after that, as a task inside the backend's own lifespan. Alternatives: a separate scheduled job (cron or a container), or removing expired patterns lazily when she next opens Recently Deleted. Not taken: a separate job adds a moving part to Docker Compose and the deploy, and the lazy approach would never remove the patterns of someone who stops visiting, keeping files the requirement says must be gone. The constitution's "no job to keep a derived value fresh" rule is not broken: the job deletes data, it does not keep a stored value up to date. One limit: with several backend processes, each runs its own clean-up. That is harmless (the second finds nothing) but wasteful; revisit if hosting ever runs more than one.
+
+**The row goes before the file.** If the commit fails, the file is still there to match the row. If deleting the file fails after the commit, a file nobody can reach is left behind; the clean-up logs the error and carries on rather than stopping for good.
+
+**A deleted pattern's title can be used again** (Jacob, 2026-10-13). The "no two patterns with the same title" rule now covers only patterns in her library. The `(owner_id, title)` unique constraint became a unique index over rows where `deleted_at IS NULL`, which both SQLite and PostgreSQL support. If she restores a pattern whose title has been taken in the meantime, the API refuses with 409 `duplicate_title`, and the page asks for a new title and restores it under that name. Alternative: keep titles taken until the 30 days are up. Not taken by Jacob.
+
+**Restore can take a new title, because patterns cannot be renamed yet.** `POST .../restore` accepts an optional `{"title": ...}`. Without it, there would be no way out of a title clash except deleting the newer pattern.
+
+**Endpoints.** `DELETE /api/v1/patterns/{id}` moves a pattern to Recently Deleted (204), matching how clips are deleted. `GET /api/v1/patterns?deleted=true` lists Recently Deleted with the usual envelope, `q`, `sort` (now also `deleted_at` and `-deleted_at`) and paging. `POST .../restore` (200) and `POST .../delete-forever` (204) are named transitions. Restore and delete forever only work on a pattern in Recently Deleted: one still in her library gets 409 `pattern_not_deleted`, so a pattern can never be deleted forever in one step by mistake. Someone else's pattern, and an expired one, are 404 like any missing pattern. Every other pattern endpoint (the file, clips, whiteboards) treats a deleted pattern as not found.
+
+**Migration `0006` rebuilds the patterns table, with SQLite's foreign keys off.** SQLite cannot drop a table constraint, so batch mode copies the table and drops the old one. With foreign keys on, SQLite treats that drop as deleting every pattern and cascades into clips and whiteboards, which would empty them. `alembic/env.py` now turns foreign keys off for the migration run and checks them (`PRAGMA foreign_key_check`) before turning them back on. A test fills a 0005 database with a clip and a whiteboard and checks they survive. The table is described in the migration (`copy_from`) instead of reflected, to avoid the users-table reflection warning seen in 0005.
+
+**Deleting asks first, in place.** Delete (in the library) and Delete forever (in Recently Deleted) open a short question under the pattern, with focus on Cancel so a stray Enter never confirms; Escape cancels. Alternative: the browser's `confirm()` box. Not taken: it cannot be styled or tested with Testing Library, and on the iPad it looks unlike the rest of the app. After a delete or restore, the row disappears and focus moves to the message saying what happened.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -455,6 +475,7 @@ Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard pe
 18. **Clips across pages:** does she ever need one clip that spans two pages, such as a pattern piece split across a page break?
 19. **Many clips:** the whiteboard shows the first 100 clips of a pattern. Is that enough?
 20. **Resizing clips:** does she want to make clips bigger or smaller on the whiteboard, or only move them? *Built on 2026-10-12 as a team call (see Step 2); confirm she wants it.*
+21. **Deleting patterns:** is a Recently Deleted folder that keeps patterns for 30 days what she wants? Should a deleted pattern's title be free to use again, and should she be able to delete forever without waiting? *Built on 2026-10-13 as a team call (see the Recently Deleted patch); confirm all three.*
 
 ## Open decisions for the team
 

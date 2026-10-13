@@ -1,10 +1,11 @@
 import type { ComponentProps } from "react";
 
-type Variant = "primary" | "secondary";
+type Variant = "primary" | "secondary" | "danger";
 
 const styles: Record<Variant, string> = {
   primary: "bg-thread text-white hover:bg-thread/90",
   secondary: "border border-ink/30 bg-white text-ink hover:bg-ink/5",
+  danger: "bg-danger text-white hover:bg-danger/90",
 };
 
 /** Minimum 44px tall: Apple's touch-target guideline for the iPad. */

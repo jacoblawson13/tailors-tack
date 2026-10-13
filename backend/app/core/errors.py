@@ -79,6 +79,12 @@ class PatternNotFoundError(NotFoundError):
     code = "pattern_not_found"
 
 
+class PatternNotDeletedError(BusinessRuleError):
+    """Restore or delete forever was asked for a pattern that is still in her library."""
+
+    code = "pattern_not_deleted"
+
+
 # --- Clips ------------------------------------------------------------------
 
 

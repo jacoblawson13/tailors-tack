@@ -8,6 +8,12 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Delete a pattern, with Recently Deleted.
+  - Each pattern in the library has a Delete button, which asks first. A deleted pattern moves to Recently Deleted with its clips and whiteboard.
+  - The Recently Deleted page (linked from the library) shows when each pattern was deleted and how many days it has left, with Restore and Delete forever. If its title has been used again since, Restore asks for a new title.
+  - After 30 days a pattern leaves Recently Deleted, and a daily clean-up in the backend removes its row and PDF for good.
+  - Backend: `DELETE /api/v1/patterns/{id}`, `GET /api/v1/patterns?deleted=true`, `POST .../restore` (optionally with a new title) and `POST .../delete-forever`. Migration `0006` adds `patterns.deleted_at` and limits the unique title rule to patterns in the library; Alembic now turns SQLite's foreign keys off while migrating so table rebuilds cannot cascade.
+  - Tests for every endpoint, rule and transition, the 30-day cutoff, the clean-up, the migration keeping clips and whiteboards, and every state of the new page.
 - Clips whiteboard (backlog item 3, Step 2).
   - The Clips view is now a board: each clip shows as its picture at real printed size (up to 720 pixels on a side), with its name on hover. Drag a clip to move it, or Tab to it and use the arrow keys. Clips stay where they are left, and the one moved last is on top.
   - Clicking a clip (or pressing Enter on it) outlines it and opens a panel with its name, page, Rename, Delete and Close.

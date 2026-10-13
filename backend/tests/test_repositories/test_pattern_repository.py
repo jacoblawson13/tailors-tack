@@ -1,11 +1,14 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.clip import Clip
 from app.models.pattern import Pattern, PatternSort
 from app.models.user import User
+from app.models.whiteboard import Whiteboard
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.user_repository import UserRepository
 
@@ -32,16 +35,20 @@ def _add(
     title: str,
     designer: str | None = None,
     created_at: datetime = T0,
+    deleted_at: datetime | None = None,
 ) -> Pattern:
+    # The key must be unique; a deleted and a live pattern may share a title.
+    deleted_tag = "" if deleted_at is None else f"d{int(deleted_at.timestamp())}"
     return PatternRepository(db).add(
         Pattern(
             owner_id=owner.id,
             title=title,
             designer=designer,
-            file_key=f"k{title.encode().hex()}{owner.id}",
+            file_key=f"k{title.encode().hex()}{owner.id}{deleted_tag}",
             file_size_bytes=1,
             original_filename="p.pdf",
             created_at=created_at,
+            deleted_at=deleted_at,
         )
     )
 
@@ -241,3 +248,96 @@ def test_total_counts_only_search_matches(db_session: Session, owner: User) -> N
 
     assert [p.title for p in result.items] == ["Hat 1", "Hat 2"]
     assert result.total == 3
+
+
+# --- Recently Deleted ----------------------------------------------------------
+
+# A moment 30 days after T0, so T0 itself is exactly at the cutoff.
+CUTOFF = T0
+
+
+def test_deleted_patterns_leave_her_library(db_session: Session, owner: User) -> None:
+    kept = _add(db_session, owner, "Kept")
+    gone = _add(db_session, owner, "Gone", deleted_at=T0 + timedelta(days=1))
+    repo = PatternRepository(db_session)
+
+    assert _titles(db_session, owner) == ["Kept"]
+    assert repo.get_for_owner(owner.id, gone.id) is None
+    assert repo.get_for_owner(owner.id, kept.id) is kept
+    assert repo.title_exists_for_owner(owner.id, "Gone") is False
+
+
+def test_recently_deleted_lists_only_her_patterns_deleted_after_the_cutoff(
+    db_session: Session, owner: User, other: User
+) -> None:
+    _add(db_session, owner, "Live")
+    _add(db_session, owner, "Expired", deleted_at=CUTOFF)
+    _add(db_session, owner, "Older", deleted_at=CUTOFF + timedelta(seconds=1))
+    _add(db_session, owner, "Newer", deleted_at=CUTOFF + timedelta(days=2))
+    _add(db_session, other, "Theirs", deleted_at=CUTOFF + timedelta(days=1))
+
+    titles = _titles(db_session, owner, deleted_after=CUTOFF, sort=PatternSort.DELETED_AT_DESC)
+
+    assert titles == ["Newer", "Older"]
+    assert _titles(db_session, owner, deleted_after=CUTOFF, sort=PatternSort.DELETED_AT) == [
+        "Older",
+        "Newer",
+    ]
+
+
+def test_recently_deleted_search_and_total(db_session: Session, owner: User) -> None:
+    for title in ("Chloe Dress", "Chloe Top", "Sarah Sweater"):
+        _add(db_session, owner, title, deleted_at=CUTOFF + timedelta(days=1))
+
+    page = PatternRepository(db_session).list_for_owner(
+        owner.id, q="chloe", sort=PatternSort.TITLE, page=2, page_size=1, deleted_after=CUTOFF
+    )
+
+    assert page.total == 2
+    assert [p.title for p in page.items] == ["Chloe Top"]
+
+
+def test_get_deleted_for_owner_respects_cutoff_and_owner(
+    db_session: Session, owner: User, other: User
+) -> None:
+    recent = _add(db_session, owner, "Recent", deleted_at=CUTOFF + timedelta(minutes=1))
+    expired = _add(db_session, owner, "Expired", deleted_at=CUTOFF)
+    live = _add(db_session, owner, "Live")
+    repo = PatternRepository(db_session)
+
+    assert repo.get_deleted_for_owner(owner.id, recent.id, cutoff=CUTOFF) is recent
+    assert repo.get_deleted_for_owner(owner.id, expired.id, cutoff=CUTOFF) is None
+    assert repo.get_deleted_for_owner(owner.id, live.id, cutoff=CUTOFF) is None
+    assert repo.get_deleted_for_owner(other.id, recent.id, cutoff=CUTOFF) is None
+
+
+def test_list_expired_covers_every_user_and_nothing_newer(
+    db_session: Session, owner: User, other: User
+) -> None:
+    _add(db_session, owner, "Live")
+    _add(db_session, owner, "Recent", deleted_at=CUTOFF + timedelta(seconds=1))
+    mine = _add(db_session, owner, "Mine", deleted_at=CUTOFF)
+    theirs = _add(db_session, other, "Theirs", deleted_at=CUTOFF - timedelta(days=3))
+
+    assert PatternRepository(db_session).list_expired(cutoff=CUTOFF) == [mine, theirs]
+
+
+def test_delete_removes_the_row_with_its_clips_and_whiteboard(
+    db_session: Session, owner: User
+) -> None:
+    pattern = _add(db_session, owner, "Chloe")
+    db_session.add(Whiteboard(pattern_id=pattern.id, name="Clips"))
+    db_session.add(Clip(pattern_id=pattern.id, page_number=1, x=0, y=0, width=0.5, height=0.5))
+    db_session.flush()
+
+    PatternRepository(db_session).delete(pattern)
+
+    for model in (Pattern, Clip, Whiteboard):
+        assert db_session.scalar(select(func.count()).select_from(model)) == 0
+
+
+def test_deleted_pattern_does_not_hold_its_title(db_session: Session, owner: User) -> None:
+    _add(db_session, owner, "Chloe", deleted_at=T0)
+    _add(db_session, owner, "Chloe")
+
+    assert _titles(db_session, owner) == ["Chloe"]
