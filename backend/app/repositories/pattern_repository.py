@@ -2,10 +2,16 @@
 
 Every query takes `owner_id`. There is deliberately no method that can read
 a pattern without knowing whose it is, so "see someone else's pattern" cannot
-happen by forgetting a filter.
+happen by forgetting a filter. The one exception is `list_expired`, used only by
+the daily clean-up, which removes expired patterns for every user.
+
+"In her library" means `deleted_at` is null. "In Recently Deleted" means it was
+deleted after `cutoff` (now minus the waiting period), so a pattern leaves
+Recently Deleted the moment its time is up, whether or not the clean-up has run.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import ColumnElement, func, or_, select
@@ -37,6 +43,10 @@ def _order_by(sort: PatternSort) -> list[ColumnElement[Any]]:
             return [Pattern.created_at.asc(), Pattern.id.asc()]
         case PatternSort.CREATED_AT_DESC:
             return [Pattern.created_at.desc(), Pattern.id.desc()]
+        case PatternSort.DELETED_AT:
+            return [Pattern.deleted_at.asc(), Pattern.id.asc()]
+        case PatternSort.DELETED_AT_DESC:
+            return [Pattern.deleted_at.desc(), Pattern.id.desc()]
 
 
 class PatternRepository:
@@ -48,19 +58,55 @@ class PatternRepository:
         self._db.flush()
         return pattern
 
+    def delete(self, pattern: Pattern) -> None:
+        """Removes the row for good. Its clips and whiteboard go with it (ON DELETE CASCADE)."""
+        self._db.delete(pattern)
+        self._db.flush()
+
     def get_for_owner(self, owner_id: int, pattern_id: int) -> Pattern | None:
-        statement = select(Pattern).where(Pattern.id == pattern_id, Pattern.owner_id == owner_id)
+        """A pattern in her library. Deleted patterns are not returned."""
+        statement = select(Pattern).where(
+            Pattern.id == pattern_id, Pattern.owner_id == owner_id, Pattern.deleted_at.is_(None)
+        )
+        return self._db.scalars(statement).one_or_none()
+
+    def get_deleted_for_owner(
+        self, owner_id: int, pattern_id: int, *, cutoff: datetime
+    ) -> Pattern | None:
+        """A pattern in her Recently Deleted, deleted after `cutoff`."""
+        statement = select(Pattern).where(
+            Pattern.id == pattern_id, Pattern.owner_id == owner_id, Pattern.deleted_at > cutoff
+        )
         return self._db.scalars(statement).one_or_none()
 
     def title_exists_for_owner(self, owner_id: int, title: str) -> bool:
-        """Exact, case-sensitive match (product owner rule)."""
-        statement = select(Pattern.id).where(Pattern.owner_id == owner_id, Pattern.title == title)
+        """Exact, case-sensitive match (product owner rule), among patterns in her library."""
+        statement = select(Pattern.id).where(
+            Pattern.owner_id == owner_id, Pattern.title == title, Pattern.deleted_at.is_(None)
+        )
         return self._db.scalars(statement).first() is not None
 
+    def list_expired(self, *, cutoff: datetime) -> list[Pattern]:
+        """Every user's patterns deleted at or before `cutoff`. For the clean-up only."""
+        statement = select(Pattern).where(Pattern.deleted_at <= cutoff).order_by(Pattern.id)
+        return list(self._db.scalars(statement))
+
     def list_for_owner(
-        self, owner_id: int, *, q: str | None, sort: PatternSort, page: int, page_size: int
+        self,
+        owner_id: int,
+        *,
+        q: str | None,
+        sort: PatternSort,
+        page: int,
+        page_size: int,
+        deleted_after: datetime | None = None,
     ) -> PatternPage:
+        """Her library, or with `deleted_after` set, her Recently Deleted."""
         filters: list[ColumnElement[bool]] = [Pattern.owner_id == owner_id]
+        if deleted_after is None:
+            filters.append(Pattern.deleted_at.is_(None))
+        else:
+            filters.append(Pattern.deleted_at > deleted_after)
         if q:
             # Case-insensitive "contains". autoescape stops % and _ in her search
             # from acting as SQL wildcards ("50% wool" means 50% wool).

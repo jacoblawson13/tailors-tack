@@ -1,11 +1,16 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.models.types import UTCDateTime, utc_now
+
+# Team rule (2026-10-13): a deleted pattern waits in Recently Deleted this long,
+# then it is gone for good.
+RECENTLY_DELETED_DAYS = 30
+RECENTLY_DELETED_FOR = timedelta(days=RECENTLY_DELETED_DAYS)
 
 
 class Pattern(Base):
@@ -15,7 +20,7 @@ class Pattern(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # No separate index: the (owner_id, title) unique index below starts with owner_id,
-    # so it already serves every "patterns for this owner" query.
+    # so it already serves every "patterns for this owner" query in her library.
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(200))
     designer: Mapped[str | None] = mapped_column(String(200), default=None)
@@ -25,9 +30,27 @@ class Pattern(Base):
     # The name of the file on her device, kept only for display.
     original_filename: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    # Set when she deletes it. Null means it is in her library. Whether it is still
+    # in Recently Deleted, and when it goes for good, are worked out from this.
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
 
     # Product owner rule: no two patterns with the same title (exact match), per user.
-    __table_args__ = (UniqueConstraint("owner_id", "title"),)
+    # Only patterns in her library count, so a deleted title can be used again.
+    __table_args__ = (
+        Index(
+            "uq_patterns_owner_id_title_active",
+            "owner_id",
+            "title",
+            unique=True,
+            sqlite_where=text("deleted_at IS NULL"),
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
+
+    @property
+    def purge_at(self) -> datetime | None:
+        """When a deleted pattern is removed for good. Derived, never stored."""
+        return None if self.deleted_at is None else self.deleted_at + RECENTLY_DELETED_FOR
 
 
 class PatternSort(StrEnum):
@@ -39,3 +62,5 @@ class PatternSort(StrEnum):
     DESIGNER_DESC = "-designer"
     CREATED_AT = "created_at"
     CREATED_AT_DESC = "-created_at"
+    DELETED_AT = "deleted_at"
+    DELETED_AT_DESC = "-deleted_at"

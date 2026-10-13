@@ -1,8 +1,9 @@
 import io
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,10 +11,14 @@ from app.core.errors import (
     DuplicatePatternTitleError,
     FileTooLargeError,
     NotAPdfError,
+    PatternNotDeletedError,
     PatternNotFoundError,
 )
-from app.models.pattern import Pattern, PatternSort
+from app.models.clip import Clip
+from app.models.pattern import RECENTLY_DELETED_DAYS, Pattern, PatternSort
+from app.models.types import utc_now
 from app.models.user import User
+from app.models.whiteboard import Whiteboard
 from app.repositories.file_store import LocalFileStore
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.user_repository import UserRepository
@@ -220,3 +225,228 @@ def test_list_returns_only_own_patterns(service: PatternService, owner: User, ot
     page = service.list(owner, q=None, sort=PatternSort.TITLE, page=1, page_size=25)
 
     assert [p.title for p in page.items] == ["Mine"]
+
+
+# --- Recently Deleted ----------------------------------------------------------
+
+
+def _deleted_days_ago(db: Session, pattern: Pattern, days: float) -> None:
+    """Pretend she deleted it `days` ago."""
+    pattern.deleted_at = utc_now() - timedelta(days=days)
+    db.commit()
+
+
+def _recently_deleted(service: PatternService, owner: User) -> list[str]:
+    page = service.list(owner, q=None, sort=PatternSort.TITLE, page=1, page_size=25, deleted=True)
+    return [p.title for p in page.items]
+
+
+def _count(db: Session, model: type[object]) -> int:
+    return db.scalar(select(func.count()).select_from(model)) or 0
+
+
+def test_waiting_period_matches_the_team_rule() -> None:
+    assert RECENTLY_DELETED_DAYS == 30
+
+
+def test_delete_moves_pattern_to_recently_deleted_and_keeps_everything(
+    service: PatternService, owner: User, storage_dir: Path, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+
+    service.delete(owner, pattern.id)
+
+    with pytest.raises(PatternNotFoundError):
+        service.get(owner, pattern.id)
+    assert service.list(owner, q=None, sort=PatternSort.TITLE, page=1, page_size=25).total == 0
+    assert _recently_deleted(service, owner) == ["Sarah Sweater"]
+    assert pattern.deleted_at is not None
+    assert len(stored_files(storage_dir)) == 1
+    assert _count(db_session, Whiteboard) == 1
+
+
+def test_delete_of_another_users_or_a_deleted_pattern_is_not_found(
+    service: PatternService, owner: User, other: User
+) -> None:
+    theirs = _upload(service, other)
+    mine = _upload(service, owner)
+    service.delete(owner, mine.id)
+
+    for pattern_id in (theirs.id, mine.id):
+        with pytest.raises(PatternNotFoundError) as refused:
+            service.delete(owner, pattern_id)
+        assert refused.value.code == "pattern_not_found"
+    assert theirs.deleted_at is None
+
+
+def test_purge_at_is_derived_from_deleted_at_and_not_stored(
+    service: PatternService, owner: User, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+    assert pattern.purge_at is None
+
+    service.delete(owner, pattern.id)
+    assert pattern.deleted_at is not None
+
+    assert pattern.purge_at == pattern.deleted_at + timedelta(days=30)
+    assert "purge_at" not in Pattern.__table__.columns
+    assert not db_session.dirty
+
+
+def test_restore_brings_back_the_pattern_with_its_clips(
+    service: PatternService, owner: User, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+    db_session.add(Clip(pattern_id=pattern.id, page_number=1, x=0, y=0, width=0.5, height=0.5))
+    db_session.commit()
+    service.delete(owner, pattern.id)
+
+    restored = service.restore(owner, pattern.id)
+
+    assert restored.deleted_at is None
+    assert service.get(owner, pattern.id) is restored
+    assert _recently_deleted(service, owner) == []
+    assert _count(db_session, Clip) == 1
+
+
+def test_restore_of_a_pattern_in_her_library_is_refused(
+    service: PatternService, owner: User
+) -> None:
+    pattern = _upload(service, owner)
+
+    with pytest.raises(PatternNotDeletedError) as refused:
+        service.restore(owner, pattern.id)
+
+    assert refused.value.code == "pattern_not_deleted"
+
+
+def test_restore_works_until_the_thirty_days_are_up(
+    service: PatternService, owner: User, db_session: Session
+) -> None:
+    almost = _upload(service, owner, title="Almost")
+    expired = _upload(service, owner, title="Expired")
+    _deleted_days_ago(db_session, almost, 29.99)
+    _deleted_days_ago(db_session, expired, 30)
+
+    assert _recently_deleted(service, owner) == ["Almost"]
+    assert service.restore(owner, almost.id).deleted_at is None
+    with pytest.raises(PatternNotFoundError):
+        service.restore(owner, expired.id)
+
+
+def test_restore_of_another_users_deleted_pattern_is_not_found(
+    service: PatternService, owner: User, other: User
+) -> None:
+    theirs = _upload(service, other)
+    service.delete(other, theirs.id)
+
+    with pytest.raises(PatternNotFoundError):
+        service.restore(owner, theirs.id)
+    assert _recently_deleted(service, owner) == []
+
+
+def test_upload_may_reuse_a_deleted_patterns_title(service: PatternService, owner: User) -> None:
+    old = _upload(service, owner, title="Chloe")
+    service.delete(owner, old.id)
+
+    new = _upload(service, owner, title="Chloe")
+
+    assert new.id != old.id
+
+
+def test_restore_is_refused_when_its_title_is_taken(service: PatternService, owner: User) -> None:
+    old = _upload(service, owner, title="Chloe")
+    service.delete(owner, old.id)
+    _upload(service, owner, title="Chloe")
+
+    with pytest.raises(DuplicatePatternTitleError) as refused:
+        service.restore(owner, old.id)
+
+    assert refused.value.code == "duplicate_title"
+    assert old.deleted_at is not None
+
+
+def test_restore_under_a_new_title(service: PatternService, owner: User) -> None:
+    old = _upload(service, owner, title="Chloe")
+    service.delete(owner, old.id)
+    _upload(service, owner, title="Chloe")
+
+    restored = service.restore(owner, old.id, title="Chloe (old)")
+
+    assert restored.title == "Chloe (old)"
+    assert restored.deleted_at is None
+
+
+def test_delete_forever_removes_row_file_and_clips(
+    service: PatternService, owner: User, storage_dir: Path, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+    db_session.add(Clip(pattern_id=pattern.id, page_number=1, x=0, y=0, width=0.5, height=0.5))
+    db_session.commit()
+    service.delete(owner, pattern.id)
+
+    service.delete_forever(owner, pattern.id)
+
+    assert stored_files(storage_dir) == []
+    for model in (Pattern, Clip, Whiteboard):
+        assert _count(db_session, model) == 0
+    with pytest.raises(PatternNotFoundError):
+        service.restore(owner, pattern.id)
+
+
+def test_delete_forever_of_a_pattern_in_her_library_is_refused(
+    service: PatternService, owner: User, storage_dir: Path
+) -> None:
+    pattern = _upload(service, owner)
+
+    with pytest.raises(PatternNotDeletedError):
+        service.delete_forever(owner, pattern.id)
+
+    assert len(stored_files(storage_dir)) == 1
+
+
+def test_delete_forever_of_another_users_pattern_is_not_found(
+    service: PatternService, owner: User, other: User, storage_dir: Path
+) -> None:
+    theirs = _upload(service, other)
+    service.delete(other, theirs.id)
+
+    with pytest.raises(PatternNotFoundError):
+        service.delete_forever(owner, theirs.id)
+
+    assert len(stored_files(storage_dir)) == 1
+
+
+def test_remove_expired_clears_every_users_expired_patterns_only(
+    service: PatternService,
+    owner: User,
+    other: User,
+    storage_dir: Path,
+    db_session: Session,
+) -> None:
+    live = _upload(service, owner, title="Live")
+    recent = _upload(service, owner, title="Recent")
+    mine = _upload(service, owner, title="Mine")
+    theirs = _upload(service, other, title="Theirs")
+    _deleted_days_ago(db_session, recent, 29)
+    _deleted_days_ago(db_session, mine, 30)
+    _deleted_days_ago(db_session, theirs, 45)
+
+    removed = service.remove_expired()
+
+    assert removed == 2
+    remaining = db_session.scalars(select(Pattern.title).order_by(Pattern.title)).all()
+    assert remaining == ["Live", "Recent"]
+    assert len(stored_files(storage_dir)) == 2
+    assert live.deleted_at is None
+
+
+def test_remove_expired_with_nothing_expired_removes_nothing(
+    service: PatternService, owner: User, storage_dir: Path
+) -> None:
+    pattern = _upload(service, owner)
+    service.delete(owner, pattern.id)
+
+    assert service.remove_expired() == 0
+    assert service.remove_expired(now=utc_now() + timedelta(days=30)) == 1
+    assert stored_files(storage_dir) == []
