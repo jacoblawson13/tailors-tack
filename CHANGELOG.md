@@ -3,9 +3,29 @@
 ## [Unreleased]
 
 ### Fixed
+- Whiteboard: a clip no longer flashes back to its old size or spot for a moment after it is resized or moved.
+- Whiteboard: a clip no longer keeps moving or resizing when the pointer passes over it after a release the browser missed.
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Delete a pattern, with Recently Deleted.
+  - Each pattern in the library has a Delete button, which asks first. A deleted pattern moves to Recently Deleted with its clips and whiteboard.
+  - The Recently Deleted page (linked from the library) shows when each pattern was deleted and how many days it has left, with Restore and Delete forever. If its title has been used again since, Restore asks for a new title.
+  - After 30 days a pattern leaves Recently Deleted, and a daily clean-up in the backend removes its row and PDF for good.
+  - Backend: `DELETE /api/v1/patterns/{id}`, `GET /api/v1/patterns?deleted=true`, `POST .../restore` (optionally with a new title) and `POST .../delete-forever`. Migration `0006` adds `patterns.deleted_at` and limits the unique title rule to patterns in the library; Alembic now turns SQLite's foreign keys off while migrating so table rebuilds cannot cascade.
+  - Tests for every endpoint, rule and transition, the 30-day cutoff, the clean-up, the migration keeping clips and whiteboards, and every state of the new page.
+- Clips whiteboard (backlog item 3, Step 2).
+  - The Clips view is now a board: each clip shows as its picture at real printed size (up to 720 pixels on a side), with its name on hover. Drag a clip to move it, or Tab to it and use the arrow keys. Clips stay where they are left, and the one moved last is on top.
+  - Clicking a clip (or pressing Enter on it) outlines it and opens a panel with its name, page, Rename, Delete and Close.
+  - Clips can be resized by dragging the round handle on their corner, or with + and − on the keyboard. They keep their shape, stay between 96 and 1,600 pixels on the longer side, and "Reset size" puts them back to printed size. The size is saved (migration `0005` adds `whiteboard_items.width`).
+  - Clips never moved are packed into rows around arranged ones, so a new clip never covers an arranged one.
+  - Backend: each pattern gets a "Clips" whiteboard (migration `0004` adds one for existing patterns); `GET /api/v1/patterns/{id}/whiteboards`, `GET .../whiteboards/{id}` with saved spots, and `PUT .../whiteboards/{id}/items/{clip_id}` to move a clip.
+  - Tests for every endpoint and rule, sizing, resizing and its limits, row packing, dragging, opening and closing a clip's options, keyboard moves, a failed save, and the layout surviving a switch away and back; the smoke test drags a clip and finds it in place after a reload.
+- Clips (backlog item 3, Step 1).
+  - "Clip an area" tool in the viewer: drag a box over a page, give it an optional title, and save. Works with the keyboard too.
+  - PDF / Clips switch. The Clips view shows each clip as a thumbnail drawn from the PDF, with its title and page, and Rename and Delete buttons.
+  - Backend: `/api/v1/patterns/{id}/clips` with list (`q`, `sort`, `page`, `page_size`), create, read, rename (`PATCH`) and delete (soft); migration `0003` adds the `clips` table.
+  - Tests for every endpoint and rule, each Clips view state, rename, delete, and making a clip by mouse and keyboard; the smoke test clips a page and checks its thumbnail is drawn.
 - Zoom and page jump in the pattern viewer (backlog item 2, Step 2).
   - Zoom out, zoom in and "Fit width" buttons, from 50% to 300%. Pages redraw sharp at each level, and the page being read stays in view.
   - "Go to page" box. 0, a number past the last page, decimals, text and a blank box are refused with a message under the box, and the viewer stays where it was.

@@ -7,7 +7,7 @@
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
 
-import type { Pattern, PatternPage, User } from "../api/client";
+import type { Clip, ClipCreate, Pattern, PatternPage, User, WhiteboardItem } from "../api/client";
 
 interface StoredUser extends User {
   password: string;
@@ -16,15 +16,27 @@ interface StoredUser extends User {
 interface FakeState {
   users: StoredUser[];
   patterns: (Pattern & { ownerId: number })[];
+  clips: (Clip & { isDeleted: boolean })[];
+  /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
+  boardItems: Map<number, WhiteboardItem[]>;
   signedInUserId: number | null;
   nextId: number;
 }
 
-export const fake: FakeState = { users: [], patterns: [], signedInUserId: null, nextId: 1 };
+export const fake: FakeState = {
+  users: [],
+  patterns: [],
+  clips: [],
+  boardItems: new Map(),
+  signedInUserId: null,
+  nextId: 1,
+};
 
 export function resetFake(): void {
   fake.users = [];
   fake.patterns = [];
+  fake.clips = [];
+  fake.boardItems = new Map();
   fake.signedInUserId = null;
   fake.nextId = 1;
 }
@@ -55,8 +67,94 @@ export function seedPatterns(count: number, ownerId: number): void {
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
       created_at: new Date(Date.UTC(2026, 0, i)).toISOString(),
+      deleted_at: null,
+      purge_at: null,
     });
   }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The team rule, as on the real API: 30 days in Recently Deleted. */
+const RECENTLY_DELETED_MS = 30 * DAY_MS;
+
+/** Put a pattern in Recently Deleted, as if she deleted it `daysAgo` days ago. Returns it. */
+export function seedDeletedPattern(
+  ownerId: number,
+  title: string,
+  daysAgo = 0,
+): Pattern & { ownerId: number } {
+  const deletedAt = Date.now() - daysAgo * DAY_MS;
+  const pattern = {
+    id: fake.nextId++,
+    ownerId,
+    title,
+    designer: "Elliott Makes",
+    file_size_bytes: 2_124_237,
+    original_filename: "deleted.pdf",
+    created_at: "2026-09-01T12:00:00.000Z",
+    deleted_at: new Date(deletedAt).toISOString(),
+    purge_at: new Date(deletedAt + RECENTLY_DELETED_MS).toISOString(),
+  };
+  fake.patterns.push(pattern);
+  return pattern;
+}
+
+/** Add a clip to a pattern. Returns it. */
+export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
+  const clip = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    page_number: 1,
+    x: 0.1,
+    y: 0.2,
+    width: 0.5,
+    height: 0.25,
+    title: null,
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+    isDeleted: false,
+  };
+  fake.clips.push(clip);
+  return publicClip(clip);
+}
+
+/**
+ * Every pattern has one whiteboard, as on the real API. Its id is derived from the
+ * pattern's so seeding boards never shifts the ids tests rely on.
+ */
+export const boardIdFor = (patternId: number) => 1000 + patternId;
+
+/** Save a spot for a clip on its pattern's whiteboard, as if she had moved it there. */
+export function seedBoardItem(
+  patternId: number,
+  clipId: number,
+  x: number,
+  y: number,
+  width: number | null = null,
+): void {
+  const items = fake.boardItems.get(patternId) ?? [];
+  items.push({
+    clip_id: clipId,
+    x,
+    y,
+    width,
+    moved_at: new Date(Date.UTC(2026, 9, 2, 0, items.length)).toISOString(),
+  });
+  fake.boardItems.set(patternId, items);
+}
+
+function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
+  return {
+    id: clip.id,
+    pattern_id: clip.pattern_id,
+    page_number: clip.page_number,
+    x: clip.x,
+    y: clip.y,
+    width: clip.width,
+    height: clip.height,
+    title: clip.title,
+    created_at: clip.created_at,
+  };
 }
 
 /** The fake PDF module never parses these bytes; they only need to arrive. */
@@ -84,12 +182,56 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     file_size_bytes: pattern.file_size_bytes,
     original_filename: pattern.original_filename,
     created_at: pattern.created_at,
+    deleted_at: pattern.deleted_at,
+    purge_at: pattern.purge_at,
   };
 }
 
 function currentUser(): StoredUser | undefined {
   return fake.users.find((u) => u.id === fake.signedInUserId);
 }
+
+const patternNotFound = (id: unknown) =>
+  error(404, "pattern_not_found", `Pattern ${String(id)} does not exist.`);
+const clipNotFound = (id: unknown) =>
+  error(404, "clip_not_found", `Clip ${String(id)} does not exist.`);
+
+/** One of her patterns in her library (not deleted). */
+function ownPattern(user: StoredUser, id: unknown) {
+  return fake.patterns.find(
+    (p) => p.id === Number(id) && p.ownerId === user.id && p.deleted_at === null,
+  );
+}
+
+/** Still in Recently Deleted: deleted, and its 30 days are not up. */
+const inRecentlyDeleted = (p: Pattern) =>
+  p.purge_at !== null && Date.parse(p.purge_at) > Date.now();
+
+function ownDeletedPattern(user: StoredUser, id: unknown) {
+  return fake.patterns.find(
+    (p) => p.id === Number(id) && p.ownerId === user.id && inRecentlyDeleted(p),
+  );
+}
+
+const notDeleted = (id: unknown) =>
+  error(
+    409,
+    "pattern_not_deleted",
+    `Pattern ${String(id)} is in your library, not in Recently Deleted.`,
+  );
+
+const duplicateTitle = (title: string, detail = "Choose a different title.") =>
+  error(409, "duplicate_title", `You already have a pattern called '${title}'. ${detail}`);
+
+const titleTaken = (user: StoredUser, title: string) =>
+  fake.patterns.some((p) => p.ownerId === user.id && p.title === title && p.deleted_at === null);
+
+function liveClip(patternId: number, id: unknown) {
+  return fake.clips.find((c) => c.id === Number(id) && c.pattern_id === patternId && !c.isDeleted);
+}
+
+/** Blank or missing means untitled, as on the real API. */
+const cleanTitle = (title: string | null | undefined) => title?.trim() || null;
 
 const API = "*/api/v1";
 
@@ -158,9 +300,15 @@ export const handlers: RequestHandler[] = [
     const url = new URL(request.url);
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const deleted = url.searchParams.get("deleted") === "true";
+    // Library: newest added first. Recently Deleted: newest deletion first.
     const mine = fake.patterns
-      .filter((p) => p.ownerId === user.id)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+      .filter((p) => p.ownerId === user.id && (deleted ? inRecentlyDeleted(p) : !p.deleted_at))
+      .sort((a, b) =>
+        deleted
+          ? (b.deleted_at ?? "").localeCompare(a.deleted_at ?? "") || b.id - a.id
+          : b.created_at.localeCompare(a.created_at) || b.id - a.id,
+      );
     const body: PatternPage = {
       items: mine.slice((page - 1) * pageSize, page * pageSize).map(publicPattern),
       total: mine.length,
@@ -176,13 +324,7 @@ export const handlers: RequestHandler[] = [
     const form = await request.formData();
     const title = form.get("title") as string;
     const file = form.get("file") as File;
-    if (fake.patterns.some((p) => p.ownerId === user.id && p.title === title)) {
-      return error(
-        409,
-        "duplicate_title",
-        `You already have a pattern called '${title}'. Choose a different title.`,
-      );
-    }
+    if (titleTaken(user, title)) return duplicateTitle(title);
     const designer = form.get("designer");
     const pattern = {
       id: fake.nextId++,
@@ -192,6 +334,8 @@ export const handlers: RequestHandler[] = [
       file_size_bytes: file.size,
       original_filename: file.name,
       created_at: new Date().toISOString(),
+      deleted_at: null,
+      purge_at: null,
     };
     fake.patterns.push(pattern);
     return HttpResponse.json(publicPattern(pattern), {
@@ -200,23 +344,196 @@ export const handlers: RequestHandler[] = [
     });
   }),
 
+  http.delete(`${API}/patterns/:id`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const now = Date.now();
+    pattern.deleted_at = new Date(now).toISOString();
+    pattern.purge_at = new Date(now + RECENTLY_DELETED_MS).toISOString();
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${API}/patterns/:id/restore`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    if (ownPattern(user, params.id)) return notDeleted(params.id);
+    const pattern = ownDeletedPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const text = await request.text();
+    const body = text ? (JSON.parse(text) as { title?: string | null } | null) : null;
+    const title = body?.title?.trim() || pattern.title;
+    if (titleTaken(user, title)) {
+      return duplicateTitle(title, "Choose a different title to restore this one.");
+    }
+    pattern.title = title;
+    pattern.deleted_at = null;
+    pattern.purge_at = null;
+    return HttpResponse.json(publicPattern(pattern));
+  }),
+
+  http.post(`${API}/patterns/:id/delete-forever`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    if (ownPattern(user, params.id)) return notDeleted(params.id);
+    const pattern = ownDeletedPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    fake.patterns = fake.patterns.filter((p) => p !== pattern);
+    fake.clips = fake.clips.filter((c) => c.pattern_id !== pattern.id);
+    fake.boardItems.delete(pattern.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/clips`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const clips = fake.clips
+      .filter((c) => c.pattern_id === pattern.id && !c.isDeleted)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: clips.slice((page - 1) * pageSize, page * pageSize).map(publicClip),
+      total: clips.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/clips`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as ClipCreate;
+    const clip = {
+      ...body,
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      title: cleanTitle(body.title),
+      created_at: new Date().toISOString(),
+      isDeleted: false,
+    };
+    fake.clips.push(clip);
+    return HttpResponse.json(publicClip(clip), {
+      status: 201,
+      headers: { Location: `/api/v1/patterns/${String(pattern.id)}/clips/${String(clip.id)}` },
+    });
+  }),
+
+  http.patch(`${API}/patterns/:id/clips/:clipId`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    const body = (await request.json()) as { title?: string | null };
+    clip.title = cleanTitle(body.title);
+    return HttpResponse.json(publicClip(clip));
+  }),
+
+  http.delete(`${API}/patterns/:id/clips/:clipId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    clip.isDeleted = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/whiteboards`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    return HttpResponse.json({
+      items: [
+        {
+          id: boardIdFor(pattern.id),
+          pattern_id: pattern.id,
+          name: "Clips",
+          created_at: pattern.created_at,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+    });
+  }),
+
+  http.get(`${API}/patterns/:id/whiteboards/:boardId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    if (Number(params.boardId) !== boardIdFor(pattern.id)) {
+      return error(
+        404,
+        "whiteboard_not_found",
+        `Whiteboard ${String(params.boardId)} does not exist.`,
+      );
+    }
+    const items = (fake.boardItems.get(pattern.id) ?? [])
+      .filter((item) => liveClip(pattern.id, item.clip_id))
+      .sort((a, b) => a.moved_at.localeCompare(b.moved_at));
+    return HttpResponse.json({
+      id: boardIdFor(pattern.id),
+      pattern_id: pattern.id,
+      name: "Clips",
+      created_at: pattern.created_at,
+      items,
+    });
+  }),
+
+  http.put(
+    `${API}/patterns/:id/whiteboards/:boardId/items/:clipId`,
+    async ({ params, request }) => {
+      const user = currentUser();
+      if (!user) return notSignedIn();
+      const pattern = ownPattern(user, params.id);
+      if (!pattern) return patternNotFound(params.id);
+      if (!liveClip(pattern.id, params.clipId)) return clipNotFound(params.clipId);
+      const { x, y, width } = (await request.json()) as {
+        x: number;
+        y: number;
+        width?: number | null;
+      };
+      const items = (fake.boardItems.get(pattern.id) ?? []).filter(
+        (item) => item.clip_id !== Number(params.clipId),
+      );
+      const created = items.length === (fake.boardItems.get(pattern.id) ?? []).length;
+      const item: WhiteboardItem = {
+        clip_id: Number(params.clipId),
+        x,
+        y,
+        width: width ?? null,
+        moved_at: new Date().toISOString(),
+      };
+      fake.boardItems.set(pattern.id, [...items, item]);
+      return HttpResponse.json(item, { status: created ? 201 : 200 });
+    },
+  ),
+
   http.get(`${API}/patterns/:id/file`, ({ params }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
-    const pattern = fake.patterns.find((p) => p.id === Number(params.id) && p.ownerId === user.id);
-    if (!pattern) {
-      return error(404, "pattern_not_found", `Pattern ${String(params.id)} does not exist.`);
-    }
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
     return new HttpResponse(FAKE_PDF_BYTES, { headers: { "Content-Type": "application/pdf" } });
   }),
 
   http.get(`${API}/patterns/:id`, ({ params }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
-    const pattern = fake.patterns.find((p) => p.id === Number(params.id) && p.ownerId === user.id);
-    if (!pattern) {
-      return error(404, "pattern_not_found", `Pattern ${String(params.id)} does not exist.`);
-    }
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
     return HttpResponse.json(publicPattern(pattern));
   }),
 ];

@@ -4,15 +4,31 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, ApiError, unwrap, type Pattern, type User } from "./client";
+import {
+  api,
+  ApiError,
+  unwrap,
+  type Clip,
+  type ClipCreate,
+  type Pattern,
+  type User,
+  type Whiteboard,
+  type WhiteboardItem,
+} from "./client";
 
 export const queryKeys = {
   currentUser: ["current-user"] as const,
   patterns: ["patterns"] as const,
   patternPage: (page: number) => ["patterns", { page }] as const,
+  deletedPage: (page: number) => ["patterns", "deleted", { page }] as const,
   pattern: (id: number) => ["patterns", id] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
+  clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
+  whiteboard: (patternId: number) => ["patterns", patternId, "whiteboard"] as const,
 };
+
+/** The most clips one request returns (the API's maximum page size). */
+export const CLIPS_PAGE_SIZE = 100;
 
 export const PAGE_SIZE = 25;
 
@@ -91,6 +107,74 @@ export function usePatterns(page: number) {
   });
 }
 
+/** Her Recently Deleted: patterns she deleted in the last 30 days, newest deletion first. */
+export function useDeletedPatterns(page: number) {
+  return useQuery({
+    queryKey: queryKeys.deletedPage(page),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns", {
+          params: { query: { page, page_size: PAGE_SIZE, sort: "-deleted_at", deleted: true } },
+        }),
+      ),
+  });
+}
+
+/**
+ * Library and Recently Deleted both change when a pattern moves between them.
+ * Not awaited: the row that started the change disappears on refetch, and its own
+ * mutate callbacks only run while it is still on screen.
+ */
+function useRefreshPatterns() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+  };
+}
+
+/** Move a pattern to Recently Deleted. */
+export function useDeletePattern() {
+  const refresh = useRefreshPatterns();
+  return useMutation({
+    mutationFn: async (patternId: number) => {
+      const { response, error } = await api.DELETE("/api/v1/patterns/{pattern_id}", {
+        params: { path: { pattern_id: patternId } },
+      });
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
+  });
+}
+
+/** Bring a pattern back from Recently Deleted, under a new title if one is given. */
+export function useRestorePattern() {
+  const refresh = useRefreshPatterns();
+  return useMutation({
+    mutationFn: async ({ patternId, title }: { patternId: number; title?: string }) =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/restore", {
+          params: { path: { pattern_id: patternId } },
+          ...(title === undefined ? {} : { body: { title } }),
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Remove a pattern in Recently Deleted for good. */
+export function useDeletePatternForever() {
+  const refresh = useRefreshPatterns();
+  return useMutation({
+    mutationFn: async (patternId: number) => {
+      const { response, error } = await api.POST("/api/v1/patterns/{pattern_id}/delete-forever", {
+        params: { path: { pattern_id: patternId } },
+      });
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
+  });
+}
+
 export function usePattern(id: number) {
   return useQuery({
     queryKey: queryKeys.pattern(id),
@@ -149,6 +233,150 @@ export function useUploadPattern() {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+    },
+  });
+}
+
+/** A pattern's clips, oldest first. */
+export function useClips(patternId: number) {
+  return useQuery({
+    queryKey: queryKeys.clips(patternId),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/clips", {
+          params: {
+            path: { pattern_id: patternId },
+            query: { page_size: CLIPS_PAGE_SIZE, sort: "created_at" },
+          },
+        }),
+      ),
+  });
+}
+
+export function useCreateClip(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (clip: ClipCreate): Promise<Clip> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/clips", {
+          params: { path: { pattern_id: patternId } },
+          body: clip,
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+    },
+  });
+}
+
+export function useRenameClip(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ clipId, title }: { clipId: number; title: string }): Promise<Clip> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/clips/{clip_id}", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+          body: { title },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+    },
+  });
+}
+
+export function useDeleteClip(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (clipId: number) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/clips/{clip_id}",
+        { params: { path: { pattern_id: patternId, clip_id: clipId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+    },
+  });
+}
+
+/**
+ * The pattern's whiteboard, with where each moved clip sits. Every pattern has
+ * one for now (its Clips view), so this reads the first and only board.
+ */
+export function useWhiteboard(patternId: number) {
+  return useQuery({
+    queryKey: queryKeys.whiteboard(patternId),
+    queryFn: async (): Promise<Whiteboard> => {
+      const boards = unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/whiteboards", {
+          params: { path: { pattern_id: patternId }, query: { page_size: 1 } },
+        }),
+      );
+      const [board] = boards.items;
+      if (!board) throw new Error("This pattern has no whiteboard.");
+      return unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}", {
+          params: { path: { pattern_id: patternId, whiteboard_id: board.id } },
+        }),
+      );
+    },
+  });
+}
+
+/**
+ * Save a clip's new spot on the board. The board shows the move straight away
+ * and puts the clip back if the save fails.
+ */
+export function useMoveClip(patternId: number, whiteboardId: number) {
+  const queryClient = useQueryClient();
+  const key = queryKeys.whiteboard(patternId);
+  return useMutation({
+    // A PUT replaces the whole spot, so a move sends the clip's width (null: printed size) too.
+    mutationFn: async ({
+      clipId,
+      x,
+      y,
+      width,
+    }: {
+      clipId: number;
+      x: number;
+      y: number;
+      width: number | null;
+    }) =>
+      unwrap(
+        await api.PUT("/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}/items/{clip_id}", {
+          params: {
+            path: { pattern_id: patternId, whiteboard_id: whiteboardId, clip_id: clipId },
+          },
+          body: { x, y, width },
+        }),
+      ),
+    onMutate: async ({ clipId, x, y, width }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<Whiteboard>(key);
+      if (before) {
+        // Moved last means drawn on top, so the clip goes to the end of the list.
+        const moved: WhiteboardItem = {
+          clip_id: clipId,
+          x,
+          y,
+          width,
+          moved_at: new Date().toISOString(),
+        };
+        queryClient.setQueryData<Whiteboard>(key, {
+          ...before,
+          items: [...before.items.filter((item) => item.clip_id !== clipId), moved],
+        });
+      }
+      return { before };
+    },
+    onError: (_error, _move, context) => {
+      if (context?.before) queryClient.setQueryData(key, context.before);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
     },
   });
 }

@@ -7,6 +7,7 @@ import { cleanup } from "@testing-library/react";
 import { resetFakePdf } from "./src/test/fakePdf";
 import { resetFake } from "./src/test/handlers";
 import { installIntersectionObserver, resetScroll } from "./src/test/intersectionObserver";
+import { installPointerCapture } from "./src/test/pointer";
 import { installScrollIntoView, scrollIntoView } from "./src/test/scroll";
 import { server } from "./src/test/server";
 
@@ -28,6 +29,7 @@ Object.assign(globalThis, {
 
 installIntersectionObserver();
 installScrollIntoView();
+installPointerCapture();
 
 // Any request without a handler fails the test, so no test silently hits a real network.
 beforeAll(() => {

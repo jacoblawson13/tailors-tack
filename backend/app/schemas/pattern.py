@@ -35,3 +35,13 @@ class PatternRead(BaseModel):
     original_filename: str
     last_viewed_page: int | None
     created_at: datetime
+    # Both null for a pattern in her library. For one in Recently Deleted, when she
+    # deleted it and when it will be removed for good (derived, never stored).
+    deleted_at: datetime | None
+    purge_at: datetime | None
+
+
+class PatternRestore(BaseModel):
+    """Optional body for restore. A title restores it under a new name."""
+
+    title: Title | None = None

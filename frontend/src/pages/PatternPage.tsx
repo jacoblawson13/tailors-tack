@@ -66,7 +66,7 @@ function Pattern({ id }: { id: number }) {
             onRetry={() => void file.refetch()}
           />
         ) : (
-          <PdfViewer file={file.data} />
+          <PdfViewer file={file.data} patternId={id} />
         )}
       </div>
     </article>

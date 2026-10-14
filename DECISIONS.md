@@ -375,6 +375,84 @@ The message is tied to the box with `aria-describedby` and `aria-invalid`, start
 
 **Known limits:** resizing the window still stretches drawn pages instead of redrawing them; the next zoom change redraws them sharp. Zoom resets to 100% each time a pattern is opened (remembering it is not asked for).
 
+## Backlog item 3, Step 1: make and manage clips
+
+Covers AT-3.1 to 3.4 and 3.7 to 3.10. The whiteboard (AT-3.5, 3.6) is Step 2 and waits on follow-up 13.
+
+**A clip stores its box, not a picture.** Each clip is a page number plus a rectangle; the thumbnail is drawn from the PDF each time it is shown. Alternative: save a PNG snapshot when the clip is made. Not taken: the constitution says derived values are computed, a snapshot would need image storage, and a drawn clip stays sharp at any size. If the product owner wants clips to survive the PDF being replaced, that is a stored snapshot and must be asked for by name.
+
+**The box is stored in fractions of the page (0 to 1, from the top-left corner), not PDF points or screen pixels.** Fractions do not change with zoom, screen size, or the PDF's own page units. The backend refuses a box that runs past the right or bottom edge (422), allowing for rounding.
+
+**A clip stays on one page.** A box cannot cross from one page to the next. Asking the product owner if she ever needs a clip that spans two pages is a reasonable follow-up, but nothing in the acceptance tests asks for it.
+
+**The backend does not check the page number against the PDF's page count.** That would need a PDF parser on the backend, which the stack does not have. The viewer only offers real pages; a clip for a missing page shows "This clip couldn’t be shown."
+
+**Untitled clips are allowed** (AT-3.3). A blank title is saved as no title and shows as "Untitled clip". Titles are at most 200 characters, matching pattern titles; that limit is our guess.
+
+**Delete is soft, through `DELETE /api/v1/patterns/{id}/clips/{clip_id}`.** The row stays with `is_deleted` set, and the API answers 204 and then 404 for it. Alternative: a named transition, `POST .../clips/{clip_id}/delete`. Not taken: from her point of view the clip is gone, there is no restore yet, and `DELETE` is what the constitution names for deletes (204). If a restore is ever wanted, it becomes `POST .../restore`. Renaming is `PATCH`, since it changes a field, not a state.
+
+**Another user's clips answer 404**, the same as a clip that does not exist, as patterns already do.
+
+**The Clips view shows up to 100 clips** (the API's largest page) and says "Showing the first 100 of N clips" past that. Paging the Clips view is not worth building before the whiteboard replaces this grid.
+
+**The PDF and Clips views take turns** (AT-3.9), with a PDF / Clips switch above the viewer. The reading position is not kept when she switches back to the PDF; resume is backlog item 6.
+
+**The clip tool is a button, "Clip an area".** It was first called "Clip", which sat right next to the "Clips" view button and was easy to mix up. While it is on, dragging over a page draws a box instead of selecting text, and a small form below the box asks for an optional title. The tool stays on after a save so she can clip several pieces in a row.
+
+**Keyboard alternative** (accessibility floor): with the tool on, Tab to a page and press Enter to place a box, move it with the arrow keys, resize it with Shift and the arrow keys, press Enter again to go to the title, and Escape to throw the box away.
+
+**Known limit on the iPad:** while the clip tool is on, a finger drag on a page draws a box instead of scrolling. Turning the tool off scrolls again. Touch clipping was not asked for beyond the laptop (AT-3.1 says "on a laptop or desktop").
+
+**Tests.** jsdom has no layout or pointer capture, so `src/test/pointer.ts` gives a page a size on screen and stubs pointer capture. The Playwright smoke test drags out a clip on the real PDF and checks its thumbnail is drawn.
+
+## Backlog item 3, Step 2: the clips whiteboard
+
+Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard per pattern now, matching AT-3.10, while follow-up 13 waits on the product owner.
+
+**Whiteboards are their own table, and so are clip positions.** `whiteboards` holds a board for a pattern; `whiteboard_items` holds where a clip sits on a board. Alternative: `board_x` and `board_y` columns on `clips`. Not taken: if she wants several boards per pattern, or boards that mix patterns, a clip needs a spot per board. With separate tables that is an addition (more rows), not a reshaping of `clips`.
+
+**Every pattern gets one board, called "Clips", when it is uploaded.** Migration `0004` gives patterns uploaded earlier theirs. Alternative: make the board the first time the Clips view is opened. Not taken: a `GET` that writes rows is surprising and harder to test.
+
+**Only clips she has moved are saved on the board.** A clip she has never moved has no row; the board packs these into rows 760 pixels wide (an iPad held upright), in the order clips were made, sliding each one past any moved clip it would overlap. So a new clip never lands on top of one she arranged. Alternative: save a spot for every clip when it is made. Not taken: the backend would need to know each clip's drawn size and the row width, which belong to the screen. One side effect: dropping a clip on top of one she has never moved makes that one jump to the next open spot.
+
+**The clip moved last is drawn on top.** The order comes from `moved_at`, which is a fact about the move; no separate stacking number is stored (constitution: derived values are computed).
+
+**Moving is `PUT .../whiteboards/{id}/items/{clip_id}` with `{x, y}`.** It answers 201 with a `Location` the first time a clip is put on the board, and 200 after that. A move is not a state change, so it is not a named `POST` transition. Positions are whole board pixels from the top-left corner, at least 0 and at most 100,000.
+
+**Only clips from the board's own pattern can go on it, never a deleted one (404 `clip_not_found`).** Deleting a clip takes it off the board.
+
+**Dragging is built with pointer events, with no library.** The clip itself is the handle: dragging it moves it; on the iPad, dragging empty board space scrolls. A press that moves less than 4 pixels is a click, not a move. A drag or resize only follows the pointer while the button is held: if the browser never delivers the release (seen on a Mac on 2026-10-12, where hovering the corner afterwards kept resizing), the next movement with no button down ends it without saving. After she lets go, the clip holds its new spot and size until the board's data catches up (or the save is refused), because the cache update lands a moment after the release and the old spot or size used to flash for a frame. The move shows at once and is put back, with a message, if the save fails.
+
+**Keyboard alternative** (accessibility floor): each clip is a button. With it focused, the arrow keys move the clip 16 pixels, and 64 with Shift; each press is saved. Enter opens its options.
+
+**Clips show at their real printed size, as the picture alone** (team decision from Jacob, 2026-10-12, after trying the first version: the 232-pixel cards with the name underneath were too small to read). A clip is drawn at 96 CSS pixels per printed inch, so a 2-inch chart is 2 inches on screen and clips keep their sizes relative to each other. A clip larger than 720 pixels on its longer side is scaled down to fit; one smaller than 96 is scaled up so it can be grabbed. The name shows as a hover tooltip and in the options panel, not under the picture. Alternative: fixed-size cards with the name printed below (the first version). Not taken: small print was unreadable, which is the point of a clip. The board grows as clips move out, and scrolls inside its box.
+
+**She can resize clips** (team decision from Jacob, 2026-10-12; follow-up 20 had asked the product owner). A round handle on the clip's bottom-right corner resizes it by mouse or finger; it shows on hover, and always while the clip is open, since an iPad has no hover. With the keyboard, + and − on a focused clip make it 10% bigger or smaller. A clip keeps its shape: it follows whichever edge she pulls further, so the picture is never stretched. Its longer side stays between 96 and 1,600 pixels. "Reset size" in the options panel puts it back to printed size. Resizing a clip she has never moved saves it where it sits, and clips not yet moved are packed around it.
+
+**Only the chosen width is stored, on the board item** (`whiteboard_items.width`, migration `0005`; null means printed size). The height follows from the clip's shape, so storing it would be a second copy that could disagree (constitution: derived values are computed). The width lives on the board item rather than on `clips` because it is about how the clip looks on that board; with more boards later, each can show it at its own size. Alternative: store a scale factor. Not taken: a width in board pixels stays meaningful if the printed-size rules change. `PUT` replaces the whole item, so a move sends the width again; leaving it out resets to printed size. The API refuses a width of 0 or less or over 1,600 with 422; the 96-pixel floor is the screen's rule, since a tall, thin clip can be narrower than 96 and still be grabbable.
+
+**Rename and Delete live in an options panel opened by clicking a clip.** Clicking (or Enter) selects the clip: a thick outline in the accent color plus a panel above it (below it near the top of the board) with the name, page, Rename, Delete and Close. Only one clip is open at a time. Close, Escape, clicking the clip again, or pressing empty board space closes it. A drag never opens it. Alternative: buttons always visible on every clip. Not taken: they cover the picture and crowd the board.
+
+## Patch: delete a pattern, with Recently Deleted
+
+Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting a pattern puts it in a Recently Deleted folder for 30 days, where it can be restored; after 30 days it is deleted forever. He also chose that a deleted pattern's title can be used again, and that Recently Deleted has a "Delete forever now" button. These are team decisions awaiting the product owner (follow-up 21).
+
+**A deleted pattern keeps its row, with `deleted_at` set** (migration `0006`). Its clips and whiteboard are untouched and come back with it. Alternative: an `is_deleted` flag, like clips. Not taken: the 30 days are counted from the moment of deletion, so the time is needed anyway, and a flag would be a second copy of "is it deleted" that could disagree with it. Whether it is in her library, in Recently Deleted, or expired, and when it will be removed (`purge_at` in the API), are all worked out from `deleted_at` and the current time, never stored (constitution: derived values are computed).
+
+**A pattern leaves Recently Deleted the moment its 30 days are up, and a daily clean-up then removes it for good.** Every read compares `deleted_at` with now, so an expired pattern cannot be seen or restored even if the clean-up has not run yet. The clean-up removes the row (its clips, whiteboard and board items go with it by `ON DELETE CASCADE`) and then the PDF file. It runs when the backend starts and every 24 hours after that, as a task inside the backend's own lifespan. Alternatives: a separate scheduled job (cron or a container), or removing expired patterns lazily when she next opens Recently Deleted. Not taken: a separate job adds a moving part to Docker Compose and the deploy, and the lazy approach would never remove the patterns of someone who stops visiting, keeping files the requirement says must be gone. The constitution's "no job to keep a derived value fresh" rule is not broken: the job deletes data, it does not keep a stored value up to date. One limit: with several backend processes, each runs its own clean-up. That is harmless (the second finds nothing) but wasteful; revisit if hosting ever runs more than one.
+
+**The row goes before the file.** If the commit fails, the file is still there to match the row. If deleting the file fails after the commit, a file nobody can reach is left behind; the clean-up logs the error and carries on rather than stopping for good.
+
+**A deleted pattern's title can be used again** (Jacob, 2026-10-13). The "no two patterns with the same title" rule now covers only patterns in her library. The `(owner_id, title)` unique constraint became a unique index over rows where `deleted_at IS NULL`, which both SQLite and PostgreSQL support. If she restores a pattern whose title has been taken in the meantime, the API refuses with 409 `duplicate_title`, and the page asks for a new title and restores it under that name. Alternative: keep titles taken until the 30 days are up. Not taken by Jacob.
+
+**Restore can take a new title, because patterns cannot be renamed yet.** `POST .../restore` accepts an optional `{"title": ...}`. Without it, there would be no way out of a title clash except deleting the newer pattern.
+
+**Endpoints.** `DELETE /api/v1/patterns/{id}` moves a pattern to Recently Deleted (204), matching how clips are deleted. `GET /api/v1/patterns?deleted=true` lists Recently Deleted with the usual envelope, `q`, `sort` (now also `deleted_at` and `-deleted_at`) and paging. `POST .../restore` (200) and `POST .../delete-forever` (204) are named transitions. Restore and delete forever only work on a pattern in Recently Deleted: one still in her library gets 409 `pattern_not_deleted`, so a pattern can never be deleted forever in one step by mistake. Someone else's pattern, and an expired one, are 404 like any missing pattern. Every other pattern endpoint (the file, clips, whiteboards) treats a deleted pattern as not found.
+
+**Migration `0006` rebuilds the patterns table, with SQLite's foreign keys off.** SQLite cannot drop a table constraint, so batch mode copies the table and drops the old one. With foreign keys on, SQLite treats that drop as deleting every pattern and cascades into clips and whiteboards, which would empty them. `alembic/env.py` now turns foreign keys off for the migration run and checks them (`PRAGMA foreign_key_check`) before turning them back on. A test fills a 0005 database with a clip and a whiteboard and checks they survive. The table is described in the migration (`copy_from`) instead of reflected, to avoid the users-table reflection warning seen in 0005.
+
+**Deleting asks first, in place.** Delete (in the library) and Delete forever (in Recently Deleted) open a short question under the pattern, with focus on Cancel so a stray Enter never confirms; Escape cancels. Alternative: the browser's `confirm()` box. Not taken: it cannot be styled or tested with Testing Library, and on the iPad it looks unlike the rest of the app. After a delete or restore, the row disappears and focus moves to the message saying what happened.
+
 ## Backlog item 6: pick up where I left off
 
 **Reading position is stored as one nullable page number on the pattern.** Each pattern will have a `last_viewed_page` value. `NULL` means the pattern has never had a reading position saved; in that case the viewer opens on page 1. The acceptance tests require resuming at a page, not at an exact vertical position within that page.
@@ -401,11 +479,15 @@ Alternative: keep a separate position per device or session. Not taken because A
 10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
 12. *(Answered 2026-10-09: free arrangement on a whiteboard, no groups or folders.)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
-13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns?)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
+13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns, can one clip sit on several boards, and which board does a new clip go on? One board per pattern is built for now.)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
 14. **Printing:** the whole PDF, chosen pages, or clips? Is the browser's own print enough?
 15. *(Answered 2026-10-09: yes, a pattern can be open on both at once. AT-6.2 and the resume design must handle that.)* **Using both devices at once:** with the laptop printing and the iPad reading, will she have the same pattern open on both at the same time? This affects reading-position resume (AT-6.2 assumes one device at a time).
 16. **Pinch-to-zoom on the iPad:** Safari's own pinch works but makes text soft. Does she want a pinch that redraws pages sharp, or are the zoom buttons enough?
 17. **Maximum zoom:** is 300% of the reading column's width enough for the smallest print in her patterns?
+18. **Clips across pages:** does she ever need one clip that spans two pages, such as a pattern piece split across a page break?
+19. **Many clips:** the whiteboard shows the first 100 clips of a pattern. Is that enough?
+20. **Resizing clips:** does she want to make clips bigger or smaller on the whiteboard, or only move them? *Built on 2026-10-12 as a team call (see Step 2); confirm she wants it.*
+21. **Deleting patterns:** is a Recently Deleted folder that keeps patterns for 30 days what she wants? Should a deleted pattern's title be free to use again, and should she be able to delete forever without waiting? *Built on 2026-10-13 as a team call (see the Recently Deleted patch); confirm all three.*
 
 ## Open decisions for the team
 

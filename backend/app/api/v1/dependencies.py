@@ -13,7 +13,9 @@ from app.models.user import User
 from app.models.user_session import UserSession
 from app.repositories.file_store import FileStore, LocalFileStore
 from app.services.auth_service import AuthService
+from app.services.clip_service import ClipService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
+from app.services.whiteboard_service import WhiteboardService
 
 SESSION_COOKIE = "pc_session"
 # Chrome caps cookie lifetime at 400 days. Sessions never expire on the server;
@@ -73,6 +75,20 @@ def get_pattern_service(
 
 
 PatternServiceDep = Annotated[PatternService, Depends(get_pattern_service)]
+
+
+def get_clip_service(db: Annotated[Session, Depends(get_db)]) -> ClipService:
+    return ClipService(db)
+
+
+ClipServiceDep = Annotated[ClipService, Depends(get_clip_service)]
+
+
+def get_whiteboard_service(db: Annotated[Session, Depends(get_db)]) -> WhiteboardService:
+    return WhiteboardService(db)
+
+
+WhiteboardServiceDep = Annotated[WhiteboardService, Depends(get_whiteboard_service)]
 
 
 def set_session_cookie(response: Response, token: str, settings: Settings) -> None:

@@ -5,6 +5,10 @@ import type { components, paths } from "./schema";
 export type User = components["schemas"]["UserRead"];
 export type Pattern = components["schemas"]["PatternRead"];
 export type PatternPage = components["schemas"]["Page_PatternRead_"];
+export type Clip = components["schemas"]["ClipRead"];
+export type ClipCreate = components["schemas"]["ClipCreate"];
+export type Whiteboard = components["schemas"]["WhiteboardDetail"];
+export type WhiteboardItem = components["schemas"]["WhiteboardItemRead"];
 
 /**
  * Typed API client. Request and response types come from schema.d.ts, which is

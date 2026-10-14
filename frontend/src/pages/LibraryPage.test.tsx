@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
-import { error, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
@@ -137,5 +137,87 @@ describe("Library page", () => {
     renderRoute("/patterns");
 
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+});
+
+describe("Deleting a pattern from the library", () => {
+  it("links to Recently Deleted", async () => {
+    seedUser();
+    renderRoute("/patterns");
+
+    expect(await screen.findByRole("link", { name: "Recently Deleted" })).toHaveAttribute(
+      "href",
+      "/patterns/deleted",
+    );
+  });
+
+  it("asks first, and Cancel keeps the pattern and returns focus to Delete", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+
+    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    const question = screen.getByRole("group", {
+      name: "Move “Pattern 1” to Recently Deleted? Its clips go with it. You can restore it for 30 days.",
+    });
+    expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
+
+    await user.click(within(question).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Pattern 1" })).toHaveFocus();
+    expect(fake.patterns[0]?.deleted_at).toBeNull();
+  });
+
+  it("closes the question with Escape", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+
+    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Pattern 1" })).toHaveFocus();
+  });
+
+  it("moves the pattern to Recently Deleted and says so", async () => {
+    const owner = seedUser();
+    seedPatterns(2, owner.id);
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+
+    await user.click(await screen.findByRole("button", { name: "Delete Pattern 2" }));
+    await user.click(screen.getByRole("button", { name: "Delete pattern" }));
+
+    const message = await screen.findByRole("status");
+    expect(message).toHaveTextContent(
+      "Moved “Pattern 2” to Recently Deleted. You can restore it for 30 days.",
+    );
+    expect(message).toHaveFocus();
+    expect(within(message).getByRole("link", { name: "Recently Deleted" })).toBeVisible();
+    expect(await screen.findByText("1 pattern")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Pattern 2" })).not.toBeInTheDocument();
+  });
+
+  it("shows why a delete failed and keeps the pattern", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    server.use(
+      http.delete("*/api/v1/patterns/:id", () =>
+        error(500, "internal_error", "Something went wrong on our side."),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute("/patterns");
+
+    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    await user.click(screen.getByRole("button", { name: "Delete pattern" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
+    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Delete pattern" })).toBeEnabled();
   });
 });

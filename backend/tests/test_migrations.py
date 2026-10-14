@@ -56,3 +56,102 @@ def test_migrations_match_models_and_downgrade_cleanly(tmp_path: Path) -> None:
     with engine.connect() as connection:
         assert set(inspect(connection).get_table_names()) == {"alembic_version"}
     engine.dispose()
+
+
+def test_migration_gives_existing_patterns_a_clips_whiteboard(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'backfill.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0003")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        boards = connection.execute(text("SELECT pattern_id, name FROM whiteboards")).all()
+    assert [tuple(b) for b in boards] == [(7, "Clips")]
+    engine.dispose()
+
+
+def test_deleted_at_migration_keeps_clips_and_whiteboards(tmp_path: Path) -> None:
+    """0006 rebuilds the patterns table. That must not cascade into its children."""
+    url = f"sqlite:///{tmp_path / 'rebuild.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0005")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO clips (id, pattern_id, page_number, x, y, width, height, "
+                "is_deleted, created_at) "
+                "VALUES (3, 7, 1, 0.1, 0.1, 0.5, 0.5, 0, '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO whiteboards (id, pattern_id, name, created_at) "
+                "VALUES (5, 7, 'Clips', '2026-01-01 00:00:00')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        clips = connection.execute(text("SELECT id, pattern_id FROM clips")).all()
+        boards = connection.execute(text("SELECT pattern_id FROM whiteboards")).all()
+        deleted_at = connection.execute(text("SELECT deleted_at FROM patterns")).scalar_one()
+    assert [tuple(c) for c in clips] == [(3, 7)]
+    assert [tuple(b) for b in boards] == [(7,)]
+    assert deleted_at is None
+    engine.dispose()
+
+
+def test_deleted_pattern_title_can_be_reused_after_migration(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'titles.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "head")
+    insert = text(
+        "INSERT INTO patterns (owner_id, title, file_key, file_size_bytes, "
+        "original_filename, created_at, deleted_at) "
+        "VALUES (1, 'Chloe', :key, 1, 'p.pdf', '2026-01-01 00:00:00', :deleted_at)"
+    )
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(insert, {"key": "a", "deleted_at": "2026-02-01 00:00:00"})
+        connection.execute(insert, {"key": "b", "deleted_at": None})
+    # A second one in her library with the same title is still refused.
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(insert, {"key": "c", "deleted_at": None})
+    engine.dispose()

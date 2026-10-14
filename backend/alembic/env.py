@@ -8,6 +8,7 @@ The test suite overrides it programmatically to migrate a throwaway database.
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import Connection
 
 import app.models  # noqa: F401 -- importing registers every model on Base.metadata
 from app.core.config import get_settings
@@ -37,9 +38,23 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _sqlite_foreign_keys(connection: Connection, *, on: bool) -> None:
+    """Batch mode rebuilds a table by dropping and renaming it. With foreign keys on,
+    SQLite would treat that drop as deleting every row and cascade into child tables.
+
+    The pragma only takes effect outside a transaction, so this runs before and
+    after the migrations' own transaction.
+    """
+    connection.exec_driver_sql(f"PRAGMA foreign_keys={'ON' if on else 'OFF'}")
+    connection.commit()
+
+
 def run_migrations_online() -> None:
     engine = build_engine(database_url)
     with engine.connect() as connection:
+        is_sqlite = connection.dialect.name == "sqlite"
+        if is_sqlite:
+            _sqlite_foreign_keys(connection, on=False)
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
@@ -49,6 +64,12 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+        if is_sqlite:
+            # Nothing may point at a row that no longer exists after the rebuild.
+            broken = connection.exec_driver_sql("PRAGMA foreign_key_check").all()
+            if broken:
+                raise RuntimeError(f"Migration left broken foreign keys: {broken}")
+            _sqlite_foreign_keys(connection, on=True)
     engine.dispose()
 
 

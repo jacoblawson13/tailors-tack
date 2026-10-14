@@ -1,10 +1,15 @@
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import update
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.v1.dependencies import get_max_upload_bytes
+from app.models.pattern import Pattern
+from app.models.types import utc_now
 from tests.conftest import MINIMAL_PDF, sign_up, stored_files, upload
 
 pytestmark = pytest.mark.anyio
@@ -37,6 +42,8 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "file_size_bytes",
         "original_filename",
         "created_at",
+        "deleted_at",
+        "purge_at",
     }
     assert data["title"] == "Chloe Dress"
     assert data["designer"] == "Made for Mermaids"
@@ -284,3 +291,214 @@ async def test_read_pattern_file_after_sign_out_returns_401(
 
     assert response.status_code == 401
     assert response.json()["code"] == "not_authenticated"
+
+
+# --- Recently Deleted ----------------------------------------------------------
+
+
+async def _recently_deleted(client: httpx.AsyncClient) -> dict[str, object]:
+    response = await client.get("/api/v1/patterns", params={"deleted": "true"})
+    assert response.status_code == 200
+    data: dict[str, object] = response.json()
+    return data
+
+
+def _deleted_days_ago(factory: sessionmaker[Session], pattern_id: int, days: float) -> None:
+    with factory() as db:
+        db.execute(
+            update(Pattern)
+            .where(Pattern.id == pattern_id)
+            .values(deleted_at=utc_now() - timedelta(days=days))
+        )
+        db.commit()
+
+
+async def test_delete_returns_204_and_moves_pattern_to_recently_deleted(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in, title="Chloe")).json()
+
+    response = await signed_in.delete(f"/api/v1/patterns/{created['id']}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert (await signed_in.get(f"/api/v1/patterns/{created['id']}")).status_code == 404
+    assert (await signed_in.get("/api/v1/patterns")).json()["total"] == 0
+    trash = await _recently_deleted(signed_in)
+    assert trash["total"] == 1
+    [item] = trash["items"]  # type: ignore[misc]
+    assert item["title"] == "Chloe"
+    deleted_at = datetime.fromisoformat(item["deleted_at"])
+    assert datetime.fromisoformat(item["purge_at"]) == deleted_at + timedelta(days=30)
+
+
+async def test_deleted_patterns_clips_and_file_are_hidden_too(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in)).json()
+    await signed_in.delete(f"/api/v1/patterns/{created['id']}")
+
+    for path in ("file", "clips", "whiteboards"):
+        response = await signed_in.get(f"/api/v1/patterns/{created['id']}/{path}")
+        assert response.status_code == 404
+        assert response.json()["code"] == "pattern_not_found"
+
+
+async def test_delete_missing_deleted_or_another_users_pattern_returns_404(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await _switch_to_new_user(client)
+    mine = (await upload(client)).json()
+    await client.delete(f"/api/v1/patterns/{mine['id']}")
+
+    for pattern_id in (theirs["id"], mine["id"], 999999):
+        response = await client.delete(f"/api/v1/patterns/{pattern_id}")
+        assert response.status_code == 404
+        assert response.json() == {
+            "code": "pattern_not_found",
+            "detail": f"Pattern {pattern_id} does not exist.",
+        }
+
+
+async def test_delete_when_signed_out_returns_401(client: httpx.AsyncClient) -> None:
+    response = await client.delete("/api/v1/patterns/1")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"
+
+
+async def test_recently_deleted_never_shows_another_users_patterns(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await client.delete(f"/api/v1/patterns/{theirs['id']}")
+    await _switch_to_new_user(client)
+
+    assert (await _recently_deleted(client))["total"] == 0
+
+
+async def test_recently_deleted_drops_patterns_after_thirty_days(
+    signed_in: httpx.AsyncClient, session_factory: sessionmaker[Session]
+) -> None:
+    created = (await upload(signed_in)).json()
+    await signed_in.delete(f"/api/v1/patterns/{created['id']}")
+    _deleted_days_ago(session_factory, created["id"], 30)
+
+    assert (await _recently_deleted(signed_in))["total"] == 0
+    response = await signed_in.post(f"/api/v1/patterns/{created['id']}/restore")
+    assert response.status_code == 404
+
+
+async def test_restore_returns_200_and_the_pattern_is_back(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in, title="Chloe")).json()
+    await signed_in.delete(f"/api/v1/patterns/{created['id']}")
+
+    response = await signed_in.post(f"/api/v1/patterns/{created['id']}/restore")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == created["id"]
+    assert data["title"] == "Chloe"
+    assert data["deleted_at"] is None
+    assert data["purge_at"] is None
+    assert (await signed_in.get(f"/api/v1/patterns/{created['id']}/file")).status_code == 200
+    assert (await _recently_deleted(signed_in))["total"] == 0
+
+
+async def test_restore_of_a_pattern_in_her_library_returns_409(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in)).json()
+
+    response = await signed_in.post(f"/api/v1/patterns/{created['id']}/restore")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "pattern_not_deleted"
+
+
+async def test_restore_of_another_users_pattern_returns_404(client: httpx.AsyncClient) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await client.delete(f"/api/v1/patterns/{theirs['id']}")
+    await _switch_to_new_user(client)
+
+    response = await client.post(f"/api/v1/patterns/{theirs['id']}/restore")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
+
+
+async def test_upload_may_reuse_a_deleted_title_and_restore_then_needs_a_new_one(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    old = (await upload(signed_in, title="Chloe")).json()
+    await signed_in.delete(f"/api/v1/patterns/{old['id']}")
+    assert (await upload(signed_in, title="Chloe")).status_code == 201
+
+    clash = await signed_in.post(f"/api/v1/patterns/{old['id']}/restore")
+    renamed = await signed_in.post(
+        f"/api/v1/patterns/{old['id']}/restore", json={"title": "  Chloe (old)  "}
+    )
+
+    assert clash.status_code == 409
+    assert clash.json()["code"] == "duplicate_title"
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "Chloe (old)"
+
+
+async def test_restore_with_a_blank_title_returns_422(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in)).json()
+    await signed_in.delete(f"/api/v1/patterns/{created['id']}")
+
+    response = await signed_in.post(
+        f"/api/v1/patterns/{created['id']}/restore", json={"title": "   "}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+async def test_delete_forever_returns_204_and_removes_the_file(
+    signed_in: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    created = (await upload(signed_in)).json()
+    await signed_in.delete(f"/api/v1/patterns/{created['id']}")
+
+    response = await signed_in.post(f"/api/v1/patterns/{created['id']}/delete-forever")
+
+    assert response.status_code == 204
+    assert stored_files(storage_dir) == []
+    assert (await _recently_deleted(signed_in))["total"] == 0
+    assert (await signed_in.post(f"/api/v1/patterns/{created['id']}/restore")).status_code == 404
+
+
+async def test_delete_forever_of_a_pattern_in_her_library_returns_409(
+    signed_in: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    created = (await upload(signed_in)).json()
+
+    response = await signed_in.post(f"/api/v1/patterns/{created['id']}/delete-forever")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "pattern_not_deleted"
+    assert len(stored_files(storage_dir)) == 1
+
+
+async def test_delete_forever_of_another_users_pattern_returns_404(
+    client: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await client.delete(f"/api/v1/patterns/{theirs['id']}")
+    await _switch_to_new_user(client)
+
+    response = await client.post(f"/api/v1/patterns/{theirs['id']}/delete-forever")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
+    assert len(stored_files(storage_dir)) == 1

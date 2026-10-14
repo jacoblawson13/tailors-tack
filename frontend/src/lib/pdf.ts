@@ -32,12 +32,25 @@ export interface RenderTask {
   cancel(): void;
 }
 
+/** Part of a page, in fractions of its width and height, from the top-left corner. */
+export interface PdfRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const WHOLE_PAGE: PdfRegion = { x: 0, y: 0, width: 1, height: 1 };
+
 export interface PdfPage {
   /** Size in PDF points (1/72 inch) at zoom 1, after the PDF's own page rotation. */
   readonly width: number;
   readonly height: number;
-  /** Draw the page into the canvas so it is `cssWidth` CSS pixels wide. */
-  render(canvas: HTMLCanvasElement, cssWidth: number): RenderTask;
+  /**
+   * Draw the page, or just `region` of it, into the canvas so the drawing is
+   * `cssWidth` CSS pixels wide.
+   */
+  render(canvas: HTMLCanvasElement, cssWidth: number, region?: PdfRegion): RenderTask;
 }
 
 export interface PdfDocument {
@@ -90,17 +103,26 @@ function wrapPage(page: PDFPageProxy): PdfPage {
   return {
     width: natural.width,
     height: natural.height,
-    render(canvas, cssWidth) {
-      const scale = cssWidth / natural.width;
+    render(canvas, cssWidth, region = WHOLE_PAGE) {
+      const regionWidth = natural.width * region.width;
+      const regionHeight = natural.height * region.height;
+      const scale = cssWidth / regionWidth;
       // Draw at the screen's real pixel density (2x on an iPad) so text stays sharp,
       // but never past Safari's canvas size limit.
       const density = Math.min(
         window.devicePixelRatio || 1,
-        Math.sqrt(MAX_CANVAS_PIXELS / (natural.width * scale * natural.height * scale)),
+        Math.sqrt(MAX_CANVAS_PIXELS / (regionWidth * scale * regionHeight * scale)),
       );
-      const viewport = page.getViewport({ scale: scale * density });
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
+      const total = scale * density;
+      // Shift the page so the region's top-left corner lands at the canvas's;
+      // whatever falls outside the canvas is simply not drawn.
+      const viewport = page.getViewport({
+        scale: total,
+        offsetX: -natural.width * region.x * total,
+        offsetY: -natural.height * region.y * total,
+      });
+      canvas.width = Math.floor(regionWidth * total);
+      canvas.height = Math.floor(regionHeight * total);
       let task: ReturnType<PDFPageProxy["render"]>;
       try {
         task = page.render({ canvas, viewport });
