@@ -15,7 +15,7 @@ cd frontend && pnpm install && pnpm exec playwright install chromium && pnpm e2e
 
 Data lives in two Docker volumes, `pattern-clipper_sqlite-data` and `pattern-clipper_pattern-pdfs`. `docker compose down` keeps them; `docker compose down --volumes` deletes everything.
 
-To try it on an iPad on the same Wi-Fi over plain HTTP, set `SESSION_COOKIE_SECURE=false` in `.env` and open `http://<your-computer's-IP>:8080`. Never do that in production.
+When using Safari or an iPad over plain HTTP, set `SESSION_COOKIE_SECURE=false` in `.env`. For local Safari testing, open `http://localhost:8080`; on an iPad on the same Wi-Fi, open `http://<your-computer's-IP>:8080`. Never use this setting in production.
 
 ## Develop without Docker
 
