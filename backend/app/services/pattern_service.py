@@ -128,7 +128,7 @@ class PatternService:
         if pattern is None:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
         return pattern
-    
+
     def update_reading_position(self, owner: User, pattern_id: int, page: int) -> Pattern:
         """Save the last page viewed for one of the owner's patterns."""
         pattern = self._patterns.set_last_viewed_page_for_owner(owner.id, pattern_id, page)

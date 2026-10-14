@@ -78,7 +78,7 @@ class PatternRepository:
             Pattern.id == pattern_id, Pattern.owner_id == owner_id, Pattern.deleted_at > cutoff
         )
         return self._db.scalars(statement).one_or_none()
-    
+
     def set_last_viewed_page_for_owner(
         self, owner_id: int, pattern_id: int, page: int
     ) -> Pattern | None:
