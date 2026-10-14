@@ -22,8 +22,10 @@ Designer = Annotated[
     AfterValidator(_blank_to_none),
 ]
 
+
 class ReadingPositionUpdate(BaseModel):
     page: int = Field(ge=1)
+
 
 class PatternRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)

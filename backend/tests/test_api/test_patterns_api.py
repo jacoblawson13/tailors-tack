@@ -294,6 +294,7 @@ async def test_read_pattern_file_after_sign_out_returns_401(
     assert response.status_code == 401
     assert response.json()["code"] == "not_authenticated"
 
+
 # --- PUT /api/v1/patterns/{id}/reading-position -------------------------------
 
 
@@ -371,6 +372,7 @@ async def test_update_reading_position_when_signed_out_returns_401(
 
     assert response.status_code == 401
     assert response.json()["code"] == "not_authenticated"
+
 
 # --- Recently Deleted ----------------------------------------------------------
 

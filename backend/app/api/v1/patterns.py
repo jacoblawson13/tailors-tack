@@ -81,6 +81,7 @@ def list_patterns(
 def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> PatternRead:
     return PatternRead.model_validate(service.get(user, pattern_id))
 
+
 @router.put(
     "/{pattern_id}/reading-position",
     responses={
@@ -97,6 +98,7 @@ def update_reading_position(
     """Save the last page viewed for this pattern."""
     pattern = service.update_reading_position(user, pattern_id, position.page)
     return PatternRead.model_validate(pattern)
+
 
 @router.delete(
     "/{pattern_id}",

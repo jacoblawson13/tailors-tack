@@ -91,12 +91,11 @@ def test_get_for_owner_cannot_see_another_owners_pattern(
     assert repo.get_for_owner(owner.id, theirs.id) is None
     assert repo.get_for_owner(other.id, theirs.id) is theirs
 
+
 # --- Reading position ----------------------------------------------------------
 
 
-def test_set_last_viewed_page_updates_the_owners_pattern(
-    db_session: Session, owner: User
-) -> None:
+def test_set_last_viewed_page_updates_the_owners_pattern(db_session: Session, owner: User) -> None:
     pattern = _add(db_session, owner, "Mine")
     repo = PatternRepository(db_session)
 
@@ -116,6 +115,7 @@ def test_set_last_viewed_page_cannot_update_another_owners_pattern(
 
     assert updated is None
     assert theirs.last_viewed_page is None
+
 
 # --- Duplicate titles ----------------------------------------------------------
 

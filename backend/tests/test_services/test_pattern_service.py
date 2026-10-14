@@ -217,6 +217,7 @@ def test_get_reports_another_users_pattern_as_not_found(
 
     assert refused.value.code == "pattern_not_found"
 
+
 def test_update_reading_position_saves_page(
     service: PatternService,
     owner: User,
@@ -271,6 +272,7 @@ def test_update_reading_position_is_independent_per_pattern(
 
     assert first.last_viewed_page == 6
     assert second.last_viewed_page == 21
+
 
 def test_list_returns_only_own_patterns(service: PatternService, owner: User, other: User) -> None:
     _upload(service, owner, title="Mine")
