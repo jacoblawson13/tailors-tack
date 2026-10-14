@@ -107,6 +107,22 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 
+  await test.step("add a note to the page and find it in the sidebar after a reload", async () => {
+    await page.getByRole("link", { name: title }).click();
+    await page.getByRole("button", { name: "Notes" }).click();
+    const notes = page.getByRole("complementary", { name: "Notes for page 1" });
+    await expect(notes.getByText("No notes on this page yet.")).toBeVisible();
+    await notes.getByRole("button", { name: "Add a note" }).click();
+    await notes.getByLabel("New note for page 1").fill("Used a 1 cm seam allowance");
+    await notes.getByRole("button", { name: "Save note" }).click();
+    await expect(notes.getByText("Note saved.")).toBeVisible();
+
+    await page.reload();
+    await page.getByRole("button", { name: "Notes" }).click();
+    await expect(notes.getByText("Used a 1 cm seam allowance")).toBeVisible();
+    await page.getByRole("link", { name: "My patterns" }).first().click();
+  });
+
   await test.step("sign out", async () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

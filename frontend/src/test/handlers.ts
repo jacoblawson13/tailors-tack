@@ -7,7 +7,15 @@
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
 
-import type { Clip, ClipCreate, Pattern, PatternPage, User, WhiteboardItem } from "../api/client";
+import type {
+  Clip,
+  ClipCreate,
+  Note,
+  Pattern,
+  PatternPage,
+  User,
+  WhiteboardItem,
+} from "../api/client";
 
 interface StoredUser extends User {
   password: string;
@@ -17,6 +25,7 @@ interface FakeState {
   users: StoredUser[];
   patterns: (Pattern & { ownerId: number })[];
   clips: (Clip & { isDeleted: boolean })[];
+  notes: (Note & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
   signedInUserId: number | null;
@@ -27,6 +36,7 @@ export const fake: FakeState = {
   users: [],
   patterns: [],
   clips: [],
+  notes: [],
   boardItems: new Map(),
   signedInUserId: null,
   nextId: 1,
@@ -36,6 +46,7 @@ export function resetFake(): void {
   fake.users = [];
   fake.patterns = [];
   fake.clips = [];
+  fake.notes = [];
   fake.boardItems = new Map();
   fake.signedInUserId = null;
   fake.nextId = 1;
@@ -118,6 +129,31 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
   return publicClip(clip);
 }
 
+/** Add a note to a page of a pattern. Returns it. */
+export function seedNote(patternId: number, changes: Partial<Note> = {}): Note {
+  const note = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    page_number: 1,
+    body: "Ease the sleeve cap",
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+    isDeleted: false,
+  };
+  fake.notes.push(note);
+  return publicNote(note);
+}
+
+function publicNote(note: Note & { isDeleted: boolean }): Note {
+  return {
+    id: note.id,
+    pattern_id: note.pattern_id,
+    page_number: note.page_number,
+    body: note.body,
+    created_at: note.created_at,
+  };
+}
+
 /**
  * Every pattern has one whiteboard, as on the real API. Its id is derived from the
  * pattern's so seeding boards never shifts the ids tests rely on.
@@ -195,6 +231,8 @@ const patternNotFound = (id: unknown) =>
   error(404, "pattern_not_found", `Pattern ${String(id)} does not exist.`);
 const clipNotFound = (id: unknown) =>
   error(404, "clip_not_found", `Clip ${String(id)} does not exist.`);
+const noteNotFound = (id: unknown) =>
+  error(404, "note_not_found", `Note ${String(id)} does not exist.`);
 
 /** One of her patterns in her library (not deleted). */
 function ownPattern(user: StoredUser, id: unknown) {
@@ -228,6 +266,23 @@ const titleTaken = (user: StoredUser, title: string) =>
 
 function liveClip(patternId: number, id: unknown) {
   return fake.clips.find((c) => c.id === Number(id) && c.pattern_id === patternId && !c.isDeleted);
+}
+
+function liveNote(patternId: number, id: unknown) {
+  return fake.notes.find((n) => n.id === Number(id) && n.pattern_id === patternId && !n.isDeleted);
+}
+
+/** The real API's 422 for note text that is blank once trimmed, or over 2,000 characters. */
+function badNoteBody(body: string | undefined) {
+  const text = body?.trim() ?? "";
+  if (text.length >= 1 && text.length <= 2000) return null;
+  return error(
+    422,
+    "validation_error",
+    text
+      ? "body.body: String should have at most 2000 characters"
+      : "body.body: String should have at least 1 character",
+  );
 }
 
 /** Blank or missing means untitled, as on the real API. */
@@ -381,6 +436,7 @@ export const handlers: RequestHandler[] = [
     if (!pattern) return patternNotFound(params.id);
     fake.patterns = fake.patterns.filter((p) => p !== pattern);
     fake.clips = fake.clips.filter((c) => c.pattern_id !== pattern.id);
+    fake.notes = fake.notes.filter((n) => n.pattern_id !== pattern.id);
     fake.boardItems.delete(pattern.id);
     return new HttpResponse(null, { status: 204 });
   }),
@@ -445,6 +501,88 @@ export const handlers: RequestHandler[] = [
     const clip = liveClip(pattern.id, params.clipId);
     if (!clip) return clipNotFound(params.clipId);
     clip.isDeleted = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/notes`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const pageNumber = url.searchParams.get("page_number");
+    const notes = fake.notes
+      .filter(
+        (n) =>
+          n.pattern_id === pattern.id &&
+          !n.isDeleted &&
+          (pageNumber === null || n.page_number === Number(pageNumber)),
+      )
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: notes.slice((page - 1) * pageSize, page * pageSize).map(publicNote),
+      total: notes.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/notes`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as { page_number: number; body: string };
+    const invalid = badNoteBody(body.body);
+    if (invalid) return invalid;
+    const note = {
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      page_number: body.page_number,
+      body: body.body.trim(),
+      created_at: new Date().toISOString(),
+      isDeleted: false,
+    };
+    fake.notes.push(note);
+    return HttpResponse.json(publicNote(note), {
+      status: 201,
+      headers: { Location: `/api/v1/patterns/${String(pattern.id)}/notes/${String(note.id)}` },
+    });
+  }),
+
+  http.get(`${API}/patterns/:id/notes/:noteId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const note = liveNote(pattern.id, params.noteId);
+    return note ? HttpResponse.json(publicNote(note)) : noteNotFound(params.noteId);
+  }),
+
+  http.patch(`${API}/patterns/:id/notes/:noteId`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const note = liveNote(pattern.id, params.noteId);
+    if (!note) return noteNotFound(params.noteId);
+    const body = (await request.json()) as { body: string };
+    const invalid = badNoteBody(body.body);
+    if (invalid) return invalid;
+    note.body = body.body.trim();
+    return HttpResponse.json(publicNote(note));
+  }),
+
+  http.delete(`${API}/patterns/:id/notes/:noteId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const note = liveNote(pattern.id, params.noteId);
+    if (!note) return noteNotFound(params.noteId);
+    note.isDeleted = true;
     return new HttpResponse(null, { status: 204 });
   }),
 

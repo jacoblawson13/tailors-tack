@@ -10,6 +10,7 @@ import {
   unwrap,
   type Clip,
   type ClipCreate,
+  type Note,
   type Pattern,
   type User,
   type Whiteboard,
@@ -25,12 +26,18 @@ export const queryKeys = {
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
   whiteboard: (patternId: number) => ["patterns", patternId, "whiteboard"] as const,
+  notes: (patternId: number) => ["patterns", patternId, "notes"] as const,
+  notesOnPage: (patternId: number, pageNumber: number) =>
+    ["patterns", patternId, "notes", { pageNumber }] as const,
 };
 
 /** The most clips one request returns (the API's maximum page size). */
 export const CLIPS_PAGE_SIZE = 100;
 
 export const PAGE_SIZE = 25;
+
+/** The most notes the sidebar reads for one page (the API's maximum page size). */
+export const NOTES_PAGE_SIZE = 100;
 
 /** The signed-in user, or null if nobody is signed in. Not signed in is not an error. */
 export function useCurrentUser() {
@@ -298,6 +305,70 @@ export function useDeleteClip(patternId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
     },
+  });
+}
+
+/** The notes for one page of a pattern, oldest first: what the notes sidebar shows. */
+export function useNotes(patternId: number, pageNumber: number) {
+  return useQuery({
+    queryKey: queryKeys.notesOnPage(patternId, pageNumber),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/notes", {
+          params: {
+            path: { pattern_id: patternId },
+            query: { page_number: pageNumber, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
+          },
+        }),
+      ),
+  });
+}
+
+/** Any change to a note refreshes the notes of every page of that pattern. */
+function useRefreshNotes(patternId: number) {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: queryKeys.notes(patternId) });
+}
+
+export function useCreateNote(patternId: number) {
+  const refresh = useRefreshNotes(patternId);
+  return useMutation({
+    mutationFn: async ({ pageNumber, body }: { pageNumber: number; body: string }): Promise<Note> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/notes", {
+          params: { path: { pattern_id: patternId } },
+          body: { page_number: pageNumber, body },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+export function useEditNote(patternId: number) {
+  const refresh = useRefreshNotes(patternId);
+  return useMutation({
+    mutationFn: async ({ noteId, body }: { noteId: number; body: string }): Promise<Note> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/notes/{note_id}", {
+          params: { path: { pattern_id: patternId, note_id: noteId } },
+          body: { body },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeleteNote(patternId: number) {
+  const refresh = useRefreshNotes(patternId);
+  return useMutation({
+    mutationFn: async (noteId: number) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/notes/{note_id}",
+        { params: { path: { pattern_id: patternId, note_id: noteId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
   });
 }
 

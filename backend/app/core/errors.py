@@ -92,6 +92,13 @@ class ClipNotFoundError(NotFoundError):
     code = "clip_not_found"
 
 
+# --- Notes ------------------------------------------------------------------
+
+
+class NoteNotFoundError(NotFoundError):
+    code = "note_not_found"
+
+
 # --- Whiteboards --------------------------------------------------------------
 
 

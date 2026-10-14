@@ -17,6 +17,7 @@ import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
 import { ClipsBoard } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
+import { NotesSidebar } from "./NotesSidebar";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -187,6 +188,9 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
 
+  // The notes sidebar starts closed, so the pages keep the column's full width.
+  const [showNotes, setShowNotes] = useState(false);
+
   function select(pageNumber: number, region: PdfRegion, focusTitle: boolean) {
     setSelection({ pageNumber, region });
     setSaved(false);
@@ -317,6 +321,17 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
           </Button>
         </div>
         <Button
+          variant={showNotes ? "primary" : "secondary"}
+          aria-pressed={showNotes}
+          className={showNotes ? "underline decoration-2 underline-offset-4" : ""}
+          onClick={() => {
+            setShowNotes(!showNotes);
+          }}
+        >
+          Notes
+        </Button>
+        {/* Last in the toolbar: with the tool on, the next Tab reaches page 1. */}
+        <Button
           variant={clipping ? "primary" : "secondary"}
           aria-pressed={clipping}
           className={clipping ? "underline decoration-2 underline-offset-4" : ""}
@@ -339,53 +354,70 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
           {saved ? "Clip saved. Switch to Clips to see it." : ""}
         </p>
       </div>
-      {/* Pages zoomed wider than the column scroll sideways inside this box. */}
-      <div className="mt-4 space-y-4 overflow-x-auto pb-2">
-        {pageNumbers.map((pageNumber) => (
-          <PdfPageView
-            key={pageNumber}
-            doc={doc}
-            pageNumber={pageNumber}
-            pageCount={doc.pageCount}
-            placeholderAspect={aspect}
-            zoom={zoom}
-            onCenterChange={onCenterChange}
-            registerFigure={registerFigure}
-          >
-            {clipping && (
-              <ClipSelector
-                pageNumber={pageNumber}
-                region={selection?.pageNumber === pageNumber ? selection.region : null}
-                hintId={clipHintId}
-                onSelect={(region) => {
-                  // The arrow keys move the box; only a drag sends her on to the title.
-                  select(pageNumber, region, false);
-                }}
-                onDrawn={(region) => {
-                  select(pageNumber, region, true);
-                }}
-                onConfirm={() => {
-                  setFocusForm((n) => n + 1);
-                }}
-                onCancel={cancelSelection}
-              />
-            )}
-            {clipping && selection?.pageNumber === pageNumber && (
-              <ClipForm
-                region={selection.region}
-                focusRequest={focusForm}
-                saving={createClip.isPending}
-                serverError={
-                  createClip.isError
-                    ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
-                    : undefined
-                }
-                onSave={saveClip}
-                onCancel={cancelSelection}
-              />
-            )}
-          </PdfPageView>
-        ))}
+      {/* Wide screens: the notes sit beside the pages. Narrow ones: a sheet along the bottom. */}
+      <div
+        className={
+          showNotes ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6" : ""
+        }
+      >
+        {/* Pages zoomed wider than the column scroll sideways inside this box. While the
+          bottom sheet is open, extra space lets the last page scroll up past it. */}
+        <div
+          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
+        >
+          {pageNumbers.map((pageNumber) => (
+            <PdfPageView
+              key={pageNumber}
+              doc={doc}
+              pageNumber={pageNumber}
+              pageCount={doc.pageCount}
+              placeholderAspect={aspect}
+              zoom={zoom}
+              onCenterChange={onCenterChange}
+              registerFigure={registerFigure}
+            >
+              {clipping && (
+                <ClipSelector
+                  pageNumber={pageNumber}
+                  region={selection?.pageNumber === pageNumber ? selection.region : null}
+                  hintId={clipHintId}
+                  onSelect={(region) => {
+                    // The arrow keys move the box; only a drag sends her on to the title.
+                    select(pageNumber, region, false);
+                  }}
+                  onDrawn={(region) => {
+                    select(pageNumber, region, true);
+                  }}
+                  onConfirm={() => {
+                    setFocusForm((n) => n + 1);
+                  }}
+                  onCancel={cancelSelection}
+                />
+              )}
+              {clipping && selection?.pageNumber === pageNumber && (
+                <ClipForm
+                  region={selection.region}
+                  focusRequest={focusForm}
+                  saving={createClip.isPending}
+                  serverError={
+                    createClip.isError
+                      ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
+                      : undefined
+                  }
+                  onSave={saveClip}
+                  onCancel={cancelSelection}
+                />
+              )}
+            </PdfPageView>
+          ))}
+        </div>
+        {showNotes && (
+          <NotesSidebar
+            patternId={patternId}
+            currentPage={current}
+            className="fixed inset-x-0 bottom-0 z-20 max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-36 lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-10rem)] lg:rounded-md lg:border lg:shadow-none"
+          />
+        )}
       </div>
     </div>
   );

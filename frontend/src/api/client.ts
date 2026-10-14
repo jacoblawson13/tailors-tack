@@ -7,6 +7,7 @@ export type Pattern = components["schemas"]["PatternRead"];
 export type PatternPage = components["schemas"]["Page_PatternRead_"];
 export type Clip = components["schemas"]["ClipRead"];
 export type ClipCreate = components["schemas"]["ClipCreate"];
+export type Note = components["schemas"]["NoteRead"];
 export type Whiteboard = components["schemas"]["WhiteboardDetail"];
 export type WhiteboardItem = components["schemas"]["WhiteboardItemRead"];
 

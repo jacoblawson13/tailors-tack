@@ -14,6 +14,7 @@ from app.models.user_session import UserSession
 from app.repositories.file_store import FileStore, LocalFileStore
 from app.services.auth_service import AuthService
 from app.services.clip_service import ClipService
+from app.services.note_service import NoteService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
 from app.services.whiteboard_service import WhiteboardService
 
@@ -82,6 +83,13 @@ def get_clip_service(db: Annotated[Session, Depends(get_db)]) -> ClipService:
 
 
 ClipServiceDep = Annotated[ClipService, Depends(get_clip_service)]
+
+
+def get_note_service(db: Annotated[Session, Depends(get_db)]) -> NoteService:
+    return NoteService(db)
+
+
+NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
 
 
 def get_whiteboard_service(db: Annotated[Session, Depends(get_db)]) -> WhiteboardService:

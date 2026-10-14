@@ -93,3 +93,16 @@ export function validateClipTitle(value: string): string | undefined {
     ? `Clip titles must be ${String(MAX_TITLE_LENGTH)} characters or fewer.`
     : undefined;
 }
+
+/** The backend's limit on one note's text. */
+export const MAX_NOTE_LENGTH = 2000;
+
+/** A note must say something, and fit the backend's limit once trimmed. */
+export function validateNoteBody(value: string): string | undefined {
+  const body = value.trim();
+  if (!body) return "Write something before saving the note.";
+  if (body.length > MAX_NOTE_LENGTH) {
+    return `Notes can be at most ${MAX_NOTE_LENGTH.toLocaleString("en-US")} characters. This one has ${body.length.toLocaleString("en-US")}.`;
+  }
+  return undefined;
+}
