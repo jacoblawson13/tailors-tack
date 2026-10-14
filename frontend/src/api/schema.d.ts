@@ -152,6 +152,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/reading-position": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Update Reading Position
+     * @description Save the last page viewed for this pattern.
+     */
+    put: operations["update_reading_position_api_v1_patterns__pattern_id__reading_position_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/restore": {
     parameters: {
       query?: never;
@@ -484,6 +504,8 @@ export interface components {
       file_size_bytes: number;
       /** Id */
       id: number;
+      /** Last Viewed Page */
+      last_viewed_page: number | null;
       /** Original Filename */
       original_filename: string;
       /** Purge At */
@@ -513,6 +535,11 @@ export interface components {
       | "-created_at"
       | "deleted_at"
       | "-deleted_at";
+    /** ReadingPositionUpdate */
+    ReadingPositionUpdate: {
+      /** Page */
+      page: number;
+    };
     /** SessionRead */
     SessionRead: {
       /**
@@ -1230,6 +1257,59 @@ export interface operations {
         };
       };
       /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_reading_position_api_v1_patterns__pattern_id__reading_position_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReadingPositionUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Page must be at least 1 */
       422: {
         headers: {
           [name: string]: unknown;

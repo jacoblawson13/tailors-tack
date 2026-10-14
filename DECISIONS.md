@@ -453,6 +453,18 @@ Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting
 
 **Deleting asks first, in place.** Delete (in the library) and Delete forever (in Recently Deleted) open a short question under the pattern, with focus on Cancel so a stray Enter never confirms; Escape cancels. Alternative: the browser's `confirm()` box. Not taken: it cannot be styled or tested with Testing Library, and on the iPad it looks unlike the rest of the app. After a delete or restore, the row disappears and focus moves to the message saying what happened.
 
+## Backlog item 6: pick up where I left off
+
+**Reading position is stored as one nullable page number on the pattern.** Each pattern will have a `last_viewed_page` value. `NULL` means the pattern has never had a reading position saved; in that case the viewer opens on page 1. The acceptance tests require resuming at a page, not at an exact vertical position within that page.
+
+Alternative: a separate reading-position table. Not taken because each pattern belongs to exactly one user and the requirement needs only one current saved position per pattern, not a history of positions.
+
+**The saved position is shared across devices, with the most recent page change winning.** The product owner confirmed that the same pattern may be open on the laptop and iPad at the same time. When either viewer actually changes pages, that page becomes the saved position.
+
+The frontend will not save again merely because a viewer closes or unloads. This avoids an inactive device overwriting a newer position from the other device when it is closed later.
+
+Alternative: keep a separate position per device or session. Not taken because AT-6.2 requires the reading position to carry across devices.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?

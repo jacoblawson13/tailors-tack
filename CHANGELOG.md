@@ -8,6 +8,12 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Pick up where I left off (backlog item 6).
+  - Each pattern remembers the last PDF page viewed and reopens on that page, including when the same account opens it on another device.
+  - Reading positions are stored per pattern, so different patterns and different users keep separate positions.
+  - Backend: `PUT /api/v1/patterns/{id}/reading-position`; migration `0007` adds `patterns.last_viewed_page`.
+  - The PDF viewer saves a page only when the current page changes and does not overwrite the saved position merely because the viewer closes.
+  - Tests cover saving and replacing a position, ownership/privacy, reopening on the saved page, and keeping positions separate by pattern and user.
 - Delete a pattern, with Recently Deleted.
   - Each pattern in the library has a Delete button, which asks first. A deleted pattern moves to Recently Deleted with its clips and whiteboard.
   - The Recently Deleted page (linked from the library) shows when each pattern was deleted and how many days it has left, with Restore and Delete forever. If its title has been used again since, Restore asks for a new title.

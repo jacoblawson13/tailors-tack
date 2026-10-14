@@ -218,6 +218,62 @@ def test_get_reports_another_users_pattern_as_not_found(
     assert refused.value.code == "pattern_not_found"
 
 
+def test_update_reading_position_saves_page(
+    service: PatternService,
+    owner: User,
+    db_session: Session,
+) -> None:
+    pattern = _upload(service, owner)
+
+    updated = service.update_reading_position(owner, pattern.id, 12)
+
+    assert updated.last_viewed_page == 12
+
+    db_session.expire_all()
+    saved = PatternRepository(db_session).get_for_owner(owner.id, pattern.id)
+    assert saved is not None
+    assert saved.last_viewed_page == 12
+
+
+def test_update_reading_position_replaces_previous_page(
+    service: PatternService,
+    owner: User,
+) -> None:
+    pattern = _upload(service, owner)
+
+    service.update_reading_position(owner, pattern.id, 4)
+    updated = service.update_reading_position(owner, pattern.id, 19)
+
+    assert updated.last_viewed_page == 19
+
+
+def test_update_reading_position_cannot_update_another_owners_pattern(
+    service: PatternService,
+    owner: User,
+    other: User,
+) -> None:
+    theirs = _upload(service, other)
+
+    with pytest.raises(PatternNotFoundError) as refused:
+        service.update_reading_position(owner, theirs.id, 8)
+
+    assert refused.value.code == "pattern_not_found"
+
+
+def test_update_reading_position_is_independent_per_pattern(
+    service: PatternService,
+    owner: User,
+) -> None:
+    first = _upload(service, owner, title="First")
+    second = _upload(service, owner, title="Second")
+
+    service.update_reading_position(owner, first.id, 6)
+    service.update_reading_position(owner, second.id, 21)
+
+    assert first.last_viewed_page == 6
+    assert second.last_viewed_page == 21
+
+
 def test_list_returns_only_own_patterns(service: PatternService, owner: User, other: User) -> None:
     _upload(service, owner, title="Mine")
     _upload(service, other, title="Theirs")
