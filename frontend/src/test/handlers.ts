@@ -66,6 +66,7 @@ export function seedPatterns(count: number, ownerId: number): void {
       designer: i % 2 === 0 ? null : "Elliott Makes",
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
+      last_viewed_page: null,
       created_at: new Date(Date.UTC(2026, 0, i)).toISOString(),
       deleted_at: null,
       purge_at: null,
@@ -91,6 +92,7 @@ export function seedDeletedPattern(
     designer: "Elliott Makes",
     file_size_bytes: 2_124_237,
     original_filename: "deleted.pdf",
+    last_viewed_page: null,
     created_at: "2026-09-01T12:00:00.000Z",
     deleted_at: new Date(deletedAt).toISOString(),
     purge_at: new Date(deletedAt + RECENTLY_DELETED_MS).toISOString(),
@@ -181,6 +183,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     designer: pattern.designer,
     file_size_bytes: pattern.file_size_bytes,
     original_filename: pattern.original_filename,
+    last_viewed_page: pattern.last_viewed_page,
     created_at: pattern.created_at,
     deleted_at: pattern.deleted_at,
     purge_at: pattern.purge_at,
@@ -333,6 +336,7 @@ export const handlers: RequestHandler[] = [
       designer: typeof designer === "string" && designer ? designer : null,
       file_size_bytes: file.size,
       original_filename: file.name,
+      last_viewed_page: null,
       created_at: new Date().toISOString(),
       deleted_at: null,
       purge_at: null,
@@ -520,6 +524,26 @@ export const handlers: RequestHandler[] = [
       return HttpResponse.json(item, { status: created ? 201 : 200 });
     },
   ),
+
+  http.put(`${API}/patterns/:id/reading-position`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+
+    const body = (await request.json()) as { page: number };
+    if (!Number.isInteger(body.page) || body.page < 1) {
+      return error(
+        422,
+        "validation_error",
+        "body.page: Input should be greater than or equal to 1",
+      );
+    }
+
+    pattern.last_viewed_page = body.page;
+    return HttpResponse.json(publicPattern(pattern));
+  }),
 
   http.get(`${API}/patterns/:id/file`, ({ params }) => {
     const user = currentUser();

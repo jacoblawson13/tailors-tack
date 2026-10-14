@@ -6,7 +6,13 @@ from starlette.responses import FileResponse
 from app.api.v1.dependencies import CurrentUser, PatternServiceDep
 from app.models.pattern import PatternSort
 from app.schemas.common import ErrorResponse, Page
-from app.schemas.pattern import Designer, PatternRead, PatternRestore, Title
+from app.schemas.pattern import (
+    Designer,
+    PatternRead,
+    PatternRestore,
+    ReadingPositionUpdate,
+    Title,
+)
 
 router = APIRouter(
     prefix="/patterns",
@@ -75,6 +81,22 @@ def list_patterns(
 def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> PatternRead:
     return PatternRead.model_validate(service.get(user, pattern_id))
 
+@router.put(
+    "/{pattern_id}/reading-position",
+    responses={
+        404: {"model": ErrorResponse, "description": "No such pattern in her library"},
+        422: {"model": ErrorResponse, "description": "Page must be at least 1"},
+    },
+)
+def update_reading_position(
+    pattern_id: int,
+    position: ReadingPositionUpdate,
+    user: CurrentUser,
+    service: PatternServiceDep,
+) -> PatternRead:
+    """Save the last page viewed for this pattern."""
+    pattern = service.update_reading_position(user, pattern_id, position.page)
+    return PatternRead.model_validate(pattern)
 
 @router.delete(
     "/{pattern_id}",

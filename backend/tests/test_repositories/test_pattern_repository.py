@@ -91,6 +91,31 @@ def test_get_for_owner_cannot_see_another_owners_pattern(
     assert repo.get_for_owner(owner.id, theirs.id) is None
     assert repo.get_for_owner(other.id, theirs.id) is theirs
 
+# --- Reading position ----------------------------------------------------------
+
+
+def test_set_last_viewed_page_updates_the_owners_pattern(
+    db_session: Session, owner: User
+) -> None:
+    pattern = _add(db_session, owner, "Mine")
+    repo = PatternRepository(db_session)
+
+    updated = repo.set_last_viewed_page_for_owner(owner.id, pattern.id, 17)
+
+    assert updated is pattern
+    assert pattern.last_viewed_page == 17
+
+
+def test_set_last_viewed_page_cannot_update_another_owners_pattern(
+    db_session: Session, owner: User, other: User
+) -> None:
+    theirs = _add(db_session, other, "Theirs")
+    repo = PatternRepository(db_session)
+
+    updated = repo.set_last_viewed_page_for_owner(owner.id, theirs.id, 17)
+
+    assert updated is None
+    assert theirs.last_viewed_page is None
 
 # --- Duplicate titles ----------------------------------------------------------
 

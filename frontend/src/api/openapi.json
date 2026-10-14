@@ -383,6 +383,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "last_viewed_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Viewed Page"
+          },
           "original_filename": {
             "title": "Original Filename",
             "type": "string"
@@ -410,6 +421,7 @@
           "designer",
           "file_size_bytes",
           "original_filename",
+          "last_viewed_page",
           "created_at",
           "deleted_at",
           "purge_at"
@@ -451,6 +463,20 @@
         ],
         "title": "PatternSort",
         "type": "string"
+      },
+      "ReadingPositionUpdate": {
+        "properties": {
+          "page": {
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "ReadingPositionUpdate",
+        "type": "object"
       },
       "SessionRead": {
         "properties": {
@@ -1573,6 +1599,79 @@
           }
         },
         "summary": "Read Pattern File",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/reading-position": {
+      "put": {
+        "description": "Save the last page viewed for this pattern.",
+        "operationId": "update_reading_position_api_v1_patterns__pattern_id__reading_position_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingPositionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Page must be at least 1"
+          }
+        },
+        "summary": "Update Reading Position",
         "tags": [
           "patterns"
         ]
