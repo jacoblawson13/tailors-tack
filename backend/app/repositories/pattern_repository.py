@@ -86,6 +86,14 @@ class PatternRepository:
         )
         return self._db.scalars(statement).first() is not None
 
+    def designer_tags_for_owner(self, owner_id: int) -> list[list[str]]:
+        statement = (
+            select(Pattern.designer_tags)
+            .where(Pattern.owner_id == owner_id, Pattern.deleted_at.is_(None))
+            .order_by(Pattern.id)
+        )
+        return list(self._db.scalars(statement))
+
     def list_expired(self, *, cutoff: datetime) -> list[Pattern]:
         """Every user's patterns deleted at or before `cutoff`. For the clean-up only."""
         statement = select(Pattern).where(Pattern.deleted_at <= cutoff).order_by(Pattern.id)

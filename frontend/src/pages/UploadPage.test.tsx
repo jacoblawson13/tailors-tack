@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
-import { error, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
@@ -17,14 +17,28 @@ function withSize(file: File, size: number): File {
 interface Values {
   title?: string;
   designer?: string;
+  designerTags?: string[];
   file?: File | null;
 }
 
-async function fillAndSubmit({ title = "Chloe", designer = "", file = pdf() }: Values) {
+async function fillAndSubmit({
+  title = "Chloe",
+  designer = "",
+  designerTags = [],
+  file = pdf(),
+}: Values) {
   // applyAccept: false lets tests pick non-PDF files, as a user can on some devices.
   const user = userEvent.setup({ applyAccept: false });
   if (title) await user.type(screen.getByLabelText("Title"), title);
   if (designer) await user.type(screen.getByLabelText("Designer (optional)"), designer);
+  for (const tag of designerTags) {
+    if (screen.queryByRole("checkbox", { name: tag })) {
+      await user.click(screen.getByRole("checkbox", { name: tag }));
+    } else {
+      await user.type(screen.getByLabelText("Custom Designer Tag"), tag);
+      await user.click(screen.getByRole("button", { name: "Add tag" }));
+    }
+  }
   if (file) await user.upload(screen.getByLabelText("Pattern PDF"), file);
   await user.click(screen.getByRole("button", { name: "Upload pattern" }));
 }
@@ -36,10 +50,36 @@ async function openPage() {
 }
 
 describe("Upload page", () => {
+  it("offers saved custom Designer Tags for reuse", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (pattern) pattern.designer_tags = ["Handmade"];
+    renderRoute("/patterns/new");
+    await screen.findByRole("heading", { name: "Add a pattern" });
+
+    expect(await screen.findByRole("checkbox", { name: "Handmade" })).toBeVisible();
+  });
+
+  it("associates custom tag validation with its input", async () => {
+    await openPage();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+
+    const input = screen.getByLabelText("Custom Designer Tag");
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription("Enter a Designer Tag.");
+  });
+
   it("uploads a pattern and shows it in the library", async () => {
     await openPage();
 
-    await fillAndSubmit({ title: "Chloe", designer: "Made for Mermaids" });
+    await fillAndSubmit({
+      title: "Chloe",
+      designer: "Made for Mermaids",
+      designerTags: ["Bridal", "Made by Me"],
+    });
 
     expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
     // The library may still be loading, so there can be two status messages; find ours.
@@ -49,6 +89,8 @@ describe("Upload page", () => {
     );
     expect(await screen.findByRole("heading", { name: "Chloe" })).toBeVisible();
     expect(screen.getByText("by Made for Mermaids")).toBeVisible();
+    expect(screen.getByText("Bridal")).toBeVisible();
+    expect(screen.getByText("Made by Me")).toBeVisible();
   });
 
   it("works without a designer", async () => {

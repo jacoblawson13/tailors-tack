@@ -48,6 +48,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/designer-tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Designer Tags
+     * @description Reusable Designer Tags from the signed-in user's active patterns.
+     */
+    get: operations["list_designer_tags_api_v1_patterns_designer_tags_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}": {
     parameters: {
       query?: never;
@@ -129,6 +149,26 @@ export interface paths {
      * @description Remove a pattern in Recently Deleted for good, with its file, clips and whiteboard.
      */
     post: operations["delete_pattern_forever_api_v1_patterns__pattern_id__delete_forever_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/designer-tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Update Pattern Designer Tags
+     * @description Replace the Designer Tags on one of the signed-in user's patterns.
+     */
+    put: operations["update_pattern_designer_tags_api_v1_patterns__pattern_id__designer_tags_put"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -328,6 +368,8 @@ export interface components {
        * @example Elliott Makes
        */
       designer?: string | null;
+      /** Designer Tags */
+      designer_tags?: string[] | null;
       /**
        * File
        * @description The pattern PDF, up to 100 MB.
@@ -410,6 +452,11 @@ export interface components {
      * @enum {string}
      */
     ClipSort: "created_at" | "-created_at" | "title" | "-title" | "page_number" | "-page_number";
+    /** DesignerTagRead */
+    DesignerTagRead: {
+      /** Tag */
+      tag: string;
+    };
     /** ErrorResponse */
     ErrorResponse: {
       /**
@@ -447,6 +494,17 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** Page[DesignerTagRead] */
+    Page_DesignerTagRead_: {
+      /** Items */
+      items: components["schemas"]["DesignerTagRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /** Page[PatternRead] */
     Page_PatternRead_: {
       /** Items */
@@ -469,6 +527,11 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** PatternDesignerTags */
+    PatternDesignerTags: {
+      /** Designer Tags */
+      designer_tags: string[];
+    };
     /** PatternRead */
     PatternRead: {
       /**
@@ -480,6 +543,8 @@ export interface components {
       deleted_at: string | null;
       /** Designer */
       designer: string | null;
+      /** Designer Tags */
+      designer_tags: string[];
       /** File Size Bytes */
       file_size_bytes: number;
       /** Id */
@@ -769,6 +834,50 @@ export interface operations {
         };
       };
       /** @description Missing title, or the file is not a PDF */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_designer_tags_api_v1_patterns_designer_tags_get: {
+    parameters: {
+      query?: {
+        /** @description Search saved Designer Tags. */
+        q?: string | null;
+        sort?: "tag";
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_DesignerTagRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
       422: {
         headers: {
           [name: string]: unknown;
@@ -1173,6 +1282,59 @@ export interface operations {
       };
       /** @description The pattern is still in her library */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_pattern_designer_tags_api_v1_patterns__pattern_id__designer_tags_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatternDesignerTags"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her library */
+      404: {
         headers: {
           [name: string]: unknown;
         };

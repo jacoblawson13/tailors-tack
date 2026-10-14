@@ -479,6 +479,8 @@ Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting
 
 ## Open decisions for the team
 
+**Designer Tags are stored as an ordered JSON list on each pattern, not as a separate tag catalog.** Custom tags are suggested from the signed-in user's active patterns and become reusable when first applied; removing a tag from every pattern removes it from suggestions. Alternative: a normalized, permanent per-user tag catalog with pattern associations. Not taken because no independent tag lifecycle was requested; `GET /patterns/designer-tags` derives suggestions from the metadata already attached to patterns. Built-in presets are available on every PDF. Tags are displayed in selection order and compared case-insensitively for duplicates.
+
 1. **Where to host,** and how HTTPS is provided. *(On hold by the team, 2026-10-09.)* Required before she can use it on her iPad away from home.
 2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.
 3. **Six acceptance tests from the older draft are not in the revised one:** failed upload recovery, Large Pattern within time T, search with no matches, attaching a note to a clip, position kept after signing out and in, and direct-URL privacy for a clip. Restore them, or confirm they were cut on purpose.

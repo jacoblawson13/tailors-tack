@@ -82,7 +82,11 @@ def test_migration_gives_existing_patterns_a_clips_whiteboard(tmp_path: Path) ->
 
     with engine.connect() as connection:
         boards = connection.execute(text("SELECT pattern_id, name FROM whiteboards")).all()
+        designer_tags = connection.execute(
+            text("SELECT designer_tags FROM patterns WHERE id = 7")
+        ).scalar_one()
     assert [tuple(b) for b in boards] == [(7, "Clips")]
+    assert designer_tags == "[]"
     engine.dispose()
 
 

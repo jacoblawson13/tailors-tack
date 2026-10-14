@@ -2,9 +2,10 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
-import { useUploadPattern } from "../api/queries";
+import { useDesignerTags, useUploadPattern } from "../api/queries";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
+import { DesignerTagsField } from "../components/DesignerTagsField";
 import { FileField } from "../components/FileField";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
@@ -28,11 +29,13 @@ const FIELD_FOR_CODE: Record<string, Field> = {
 export function UploadPage() {
   const navigate = useNavigate();
   const upload = useUploadPattern();
+  const savedTags = useDesignerTags();
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
 
   const [title, setTitle] = useState("");
   const [designer, setDesigner] = useState("");
+  const [designerTags, setDesignerTags] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export function UploadPage() {
       return;
     }
     upload.mutate(
-      { title: title.trim(), designer: designer.trim(), file },
+      { title: title.trim(), designer: designer.trim(), designerTags, file },
       {
         onSuccess: (pattern) => {
           const state: AddedState = { added: pattern.title };
@@ -94,6 +97,25 @@ export function UploadPage() {
           onChange={(e) => {
             setDesigner(e.target.value);
           }}
+        />
+        {savedTags.isError && (
+          <Alert>
+            <span>We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}</span>{" "}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={savedTags.isRefetching}
+              onClick={() => void savedTags.refetch()}
+            >
+              {savedTags.isRefetching ? "Trying again…" : "Try again"}
+            </Button>
+          </Alert>
+        )}
+        <DesignerTagsField
+          value={designerTags}
+          onChange={setDesignerTags}
+          savedTags={savedTags.data?.items.map(({ tag }) => tag)}
+          disabled={upload.isPending}
         />
         <FileField
           label="Pattern PDF"

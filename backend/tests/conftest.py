@@ -129,14 +129,17 @@ async def upload(
     client: httpx.AsyncClient,
     title: str | None = "Sarah Wide Sleeve Sweater",
     designer: str | None = None,
+    designer_tags: list[str] | None = None,
     content: bytes = MINIMAL_PDF,
     filename: str = "sarah.pdf",
 ) -> httpx.Response:
-    data: dict[str, str] = {}
+    data: dict[str, str | list[str]] = {}
     if title is not None:
         data["title"] = title
     if designer is not None:
         data["designer"] = designer
+    if designer_tags:
+        data["designer_tags"] = designer_tags
     return await client.post(
         "/api/v1/patterns",
         data=data,

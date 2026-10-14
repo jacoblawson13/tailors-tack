@@ -8,6 +8,11 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Designer Tags for PDFs.
+  - Select preset tags or add custom tags while uploading, then edit them on a pattern's detail page.
+  - Tags are visible in the library and can be reused on other patterns in the same account.
+  - Backend: patterns persist their tags; `GET /api/v1/patterns/designer-tags` lists reusable tags and `PUT /api/v1/patterns/{id}/designer-tags` replaces a pattern's tags. Migration `0007` adds the JSON tag list.
+  - Tests cover upload, editing, reloading, reuse, and per-user privacy.
 - Delete a pattern, with Recently Deleted.
   - Each pattern in the library has a Delete button, which asks first. A deleted pattern moves to Recently Deleted with its clips and whiteboard.
   - The Recently Deleted page (linked from the library) shows when each pattern was deleted and how many days it has left, with Restore and Delete forever. If its title has been used again since, Restore asks for a new title.

@@ -5,6 +5,7 @@ import type { components, paths } from "./schema";
 export type User = components["schemas"]["UserRead"];
 export type Pattern = components["schemas"]["PatternRead"];
 export type PatternPage = components["schemas"]["Page_PatternRead_"];
+export type DesignerTagPage = components["schemas"]["Page_DesignerTagRead_"];
 export type Clip = components["schemas"]["ClipRead"];
 export type ClipCreate = components["schemas"]["ClipCreate"];
 export type Whiteboard = components["schemas"]["WhiteboardDetail"];

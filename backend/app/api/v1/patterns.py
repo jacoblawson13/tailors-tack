@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from starlette.responses import FileResponse
@@ -6,7 +6,15 @@ from starlette.responses import FileResponse
 from app.api.v1.dependencies import CurrentUser, PatternServiceDep
 from app.models.pattern import PatternSort
 from app.schemas.common import ErrorResponse, Page
-from app.schemas.pattern import Designer, PatternRead, PatternRestore, Title
+from app.schemas.pattern import (
+    Designer,
+    DesignerTagRead,
+    DesignerTags,
+    PatternDesignerTags,
+    PatternRead,
+    PatternRestore,
+    Title,
+)
 
 router = APIRouter(
     prefix="/patterns",
@@ -31,17 +39,40 @@ def upload_pattern(
     user: CurrentUser,
     service: PatternServiceDep,
     designer: Annotated[Designer, Form(examples=["Elliott Makes"])] = None,
+    designer_tags: Annotated[DesignerTags | None, Form()] = None,
 ) -> PatternRead:
     """Add a PDF to the signed-in user's library."""
     pattern = service.upload(
         user,
         title=title,
         designer=designer,
+        designer_tags=designer_tags or [],
         filename=file.filename,
         stream=file.file,
     )
     response.headers["Location"] = f"/api/v1/patterns/{pattern.id}"
     return PatternRead.model_validate(pattern)
+
+
+@router.get("/designer-tags")
+def list_designer_tags(
+    user: CurrentUser,
+    service: PatternServiceDep,
+    q: Annotated[
+        str | None, Query(max_length=200, description="Search saved Designer Tags.")
+    ] = None,
+    sort: Literal["tag"] = "tag",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> Page[DesignerTagRead]:
+    """Reusable Designer Tags from the signed-in user's active patterns."""
+    result = service.list_designer_tags(user, q=q, page=page, page_size=page_size)
+    return Page[DesignerTagRead](
+        items=[DesignerTagRead(tag=tag) for tag in result.items],
+        total=result.total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("")
@@ -74,6 +105,21 @@ def list_patterns(
 )
 def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> PatternRead:
     return PatternRead.model_validate(service.get(user, pattern_id))
+
+
+@router.put(
+    "/{pattern_id}/designer-tags",
+    responses={404: {"model": ErrorResponse, "description": "No such pattern in her library"}},
+)
+def update_pattern_designer_tags(
+    pattern_id: int,
+    update: PatternDesignerTags,
+    user: CurrentUser,
+    service: PatternServiceDep,
+) -> PatternRead:
+    """Replace the Designer Tags on one of the signed-in user's patterns."""
+    pattern = service.update_designer_tags(user, pattern_id, update.designer_tags)
+    return PatternRead.model_validate(pattern)
 
 
 @router.delete(

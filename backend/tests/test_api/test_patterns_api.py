@@ -39,6 +39,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "id",
         "title",
         "designer",
+        "designer_tags",
         "file_size_bytes",
         "original_filename",
         "created_at",
@@ -47,6 +48,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
     }
     assert data["title"] == "Chloe Dress"
     assert data["designer"] == "Made for Mermaids"
+    assert data["designer_tags"] == []
     assert data["file_size_bytes"] == len(MINIMAL_PDF)
     assert data["original_filename"] == "sarah.pdf"
 
@@ -65,6 +67,27 @@ async def test_upload_trims_title_whitespace(signed_in: httpx.AsyncClient) -> No
     response = await upload(signed_in, title="  Chloe  ")
 
     assert response.json()["title"] == "Chloe"
+
+
+async def test_upload_saves_designer_tags(signed_in: httpx.AsyncClient) -> None:
+    response = await upload(signed_in, designer_tags=["Bridal", "Made by Me", "Weekend"])
+
+    assert response.status_code == 201
+    assert response.json()["designer_tags"] == ["Bridal", "Made by Me", "Weekend"]
+
+
+async def test_upload_rejects_blank_designer_tag(signed_in: httpx.AsyncClient) -> None:
+    response = await upload(signed_in, designer_tags=["   "])
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+async def test_upload_rejects_duplicate_designer_tags(signed_in: httpx.AsyncClient) -> None:
+    response = await upload(signed_in, designer_tags=["Bridal", "bridal"])
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
 
 
 async def test_upload_when_signed_out_returns_401_and_stores_nothing(
@@ -150,6 +173,54 @@ async def test_list_returns_standard_envelope_newest_first(signed_in: httpx.Asyn
     assert (data["total"], data["page"], data["page_size"]) == (2, 1, 25)
 
 
+async def test_list_designer_tags_returns_reusable_tags_for_this_user(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    await upload(signed_in, designer_tags=["Bridal", "Made by Me"])
+    await upload(signed_in, title="Weekend pattern", designer_tags=["Bridal", "Weekend"])
+
+    response = await signed_in.get("/api/v1/patterns/designer-tags")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [{"tag": "Bridal"}, {"tag": "Made by Me"}, {"tag": "Weekend"}],
+        "total": 3,
+        "page": 1,
+        "page_size": 25,
+    }
+
+
+async def test_list_designer_tags_does_not_include_other_users_tags(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_up(client)
+    await upload(client, designer_tags=["Private"])
+    await _switch_to_new_user(client)
+
+    response = await client.get("/api/v1/patterns/designer-tags")
+
+    assert response.json()["items"] == []
+    assert response.json()["total"] == 0
+
+
+async def test_list_designer_tags_supports_search_and_paging(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    await upload(signed_in, designer_tags=["Bridal", "Made by Me", "Weekend"])
+
+    response = await signed_in.get(
+        "/api/v1/patterns/designer-tags",
+        params={"q": "e", "sort": "tag", "page": 2, "page_size": 1},
+    )
+
+    assert response.json() == {
+        "items": [{"tag": "Weekend"}],
+        "total": 2,
+        "page": 2,
+        "page_size": 1,
+    }
+
+
 async def test_list_never_includes_another_users_patterns(client: httpx.AsyncClient) -> None:
     await sign_up(client)
     await upload(client, title="Sarah's Sweater")
@@ -216,6 +287,64 @@ async def test_read_own_pattern_returns_200(signed_in: httpx.AsyncClient) -> Non
 
     assert response.status_code == 200
     assert response.json() == created
+
+
+async def test_update_designer_tags_replaces_saved_tags(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, designer_tags=["Bridal", "Weekend"])).json()
+
+    response = await signed_in.put(
+        f"/api/v1/patterns/{created['id']}/designer-tags",
+        json={"designer_tags": ["Couture", "Made by Me"]},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["designer_tags"] == ["Couture", "Made by Me"]
+    reread = await signed_in.get(f"/api/v1/patterns/{created['id']}")
+    assert reread.json()["designer_tags"] == ["Couture", "Made by Me"]
+
+
+async def test_update_designer_tags_can_remove_all_tags(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, designer_tags=["Bridal"])).json()
+
+    response = await signed_in.put(
+        f"/api/v1/patterns/{created['id']}/designer-tags",
+        json={"designer_tags": []},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["designer_tags"] == []
+    suggestions = await signed_in.get("/api/v1/patterns/designer-tags")
+    assert suggestions.json()["items"] == []
+
+
+async def test_update_designer_tags_rejects_duplicates_without_case_sensitivity(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in)).json()
+
+    response = await signed_in.put(
+        f"/api/v1/patterns/{created['id']}/designer-tags",
+        json={"designer_tags": ["Bridal", "bridal"]},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+async def test_update_designer_tags_does_not_expose_another_users_pattern(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await _switch_to_new_user(client)
+
+    response = await client.put(
+        f"/api/v1/patterns/{theirs['id']}/designer-tags",
+        json={"designer_tags": ["Bridal"]},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
 
 
 async def test_read_own_pattern_file_returns_pdf_inline(signed_in: httpx.AsyncClient) -> None:

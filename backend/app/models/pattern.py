@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, Index, String, text
+from sqlalchemy import JSON, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -24,6 +24,9 @@ class Pattern(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(200))
     designer: Mapped[str | None] = mapped_column(String(200), default=None)
+    designer_tags: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default=text("'[]'")
+    )
     # Random key into the file store. Never shown to clients, never derived from user input.
     file_key: Mapped[str] = mapped_column(String(64), unique=True)
     file_size_bytes: Mapped[int]

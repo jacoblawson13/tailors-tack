@@ -2,7 +2,9 @@
 
 A private library for sewing and knitting pattern PDFs.
 
-**Status:** Story 1 complete: sign up, sign in, upload PDFs, and see your own library. Runs with Docker Compose.
+**Status:** Story 1 complete: sign up, sign in, upload PDFs, and see your own library. Designer Tags are available on uploaded patterns. Runs with Docker Compose.
+
+Designer Tags can be selected from the built-in presets or entered as custom tags. They can be edited on a pattern's detail page and reused on other patterns in the same account.
 
 ## Run it with Docker (closest to production)
 

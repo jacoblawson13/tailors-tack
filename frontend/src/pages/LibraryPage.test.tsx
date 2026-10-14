@@ -51,6 +51,18 @@ describe("Library page", () => {
     expect(screen.getByText("2 patterns")).toBeVisible();
   });
 
+  it("shows saved Designer Tags on each pattern", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (pattern) pattern.designer_tags = ["Bridal", "Made by Me"];
+    renderRoute("/patterns");
+
+    const tags = await screen.findByRole("list", { name: "Designer Tags" });
+    expect(within(tags).getByText("Bridal")).toBeVisible();
+    expect(within(tags).getByText("Made by Me")).toBeVisible();
+  });
+
   it("opens a pattern when she selects its title", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);

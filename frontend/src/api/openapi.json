@@ -18,6 +18,21 @@
             ],
             "title": "Designer"
           },
+          "designer_tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designer Tags"
+          },
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The pattern PDF, up to 100 MB.",
@@ -208,6 +223,19 @@
         "title": "ClipSort",
         "type": "string"
       },
+      "DesignerTagRead": {
+        "properties": {
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag"
+        ],
+        "title": "DesignerTagRead",
+        "type": "object"
+      },
       "ErrorResponse": {
         "properties": {
           "code": {
@@ -283,6 +311,37 @@
         "title": "Page[ClipRead]",
         "type": "object"
       },
+      "Page_DesignerTagRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DesignerTagRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[DesignerTagRead]",
+        "type": "object"
+      },
       "Page_PatternRead_": {
         "properties": {
           "items": {
@@ -345,6 +404,23 @@
         "title": "Page[WhiteboardRead]",
         "type": "object"
       },
+      "PatternDesignerTags": {
+        "properties": {
+          "designer_tags": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Designer Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "designer_tags"
+        ],
+        "title": "PatternDesignerTags",
+        "type": "object"
+      },
       "PatternRead": {
         "properties": {
           "created_at": {
@@ -374,6 +450,13 @@
               }
             ],
             "title": "Designer"
+          },
+          "designer_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Designer Tags",
+            "type": "array"
           },
           "file_size_bytes": {
             "title": "File Size Bytes",
@@ -408,6 +491,7 @@
           "id",
           "title",
           "designer",
+          "designer_tags",
           "file_size_bytes",
           "original_filename",
           "created_at",
@@ -933,6 +1017,103 @@
           }
         },
         "summary": "Upload Pattern",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/designer-tags": {
+      "get": {
+        "description": "Reusable Designer Tags from the signed-in user's active patterns.",
+        "operationId": "list_designer_tags_api_v1_patterns_designer_tags_get",
+        "parameters": [
+          {
+            "description": "Search saved Designer Tags.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search saved Designer Tags.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "const": "tag",
+              "default": "tag",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DesignerTagRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Designer Tags",
         "tags": [
           "patterns"
         ]
@@ -1513,6 +1694,79 @@
           }
         },
         "summary": "Delete Pattern Forever",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/designer-tags": {
+      "put": {
+        "description": "Replace the Designer Tags on one of the signed-in user's patterns.",
+        "operationId": "update_pattern_designer_tags_api_v1_patterns__pattern_id__designer_tags_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternDesignerTags"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Update Pattern Designer Tags",
         "tags": [
           "patterns"
         ]

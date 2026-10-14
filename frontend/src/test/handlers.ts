@@ -64,6 +64,7 @@ export function seedPatterns(count: number, ownerId: number): void {
       ownerId,
       title: `Pattern ${String(i)}`,
       designer: i % 2 === 0 ? null : "Elliott Makes",
+      designer_tags: [],
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
       created_at: new Date(Date.UTC(2026, 0, i)).toISOString(),
@@ -89,6 +90,7 @@ export function seedDeletedPattern(
     ownerId,
     title,
     designer: "Elliott Makes",
+    designer_tags: [],
     file_size_bytes: 2_124_237,
     original_filename: "deleted.pdf",
     created_at: "2026-09-01T12:00:00.000Z",
@@ -179,6 +181,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     id: pattern.id,
     title: pattern.title,
     designer: pattern.designer,
+    designer_tags: pattern.designer_tags,
     file_size_bytes: pattern.file_size_bytes,
     original_filename: pattern.original_filename,
     created_at: pattern.created_at,
@@ -318,6 +321,30 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json(body);
   }),
 
+  http.get(`${API}/patterns/designer-tags`, ({ request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const tags = [
+      ...new Set(
+        fake.patterns
+          .filter((pattern) => pattern.ownerId === user.id && !pattern.deleted_at)
+          .flatMap((pattern) => pattern.designer_tags),
+      ),
+    ]
+      .filter((tag) => tag.toLowerCase().includes(q))
+      .sort((a, b) => a.localeCompare(b));
+    return HttpResponse.json({
+      items: tags.slice((page - 1) * pageSize, page * pageSize).map((tag) => ({ tag })),
+      total: tags.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
   http.post(`${API}/patterns`, async ({ request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
@@ -326,11 +353,15 @@ export const handlers: RequestHandler[] = [
     const file = form.get("file") as File;
     if (titleTaken(user, title)) return duplicateTitle(title);
     const designer = form.get("designer");
+    const designerTags = form
+      .getAll("designer_tags")
+      .filter((tag): tag is string => typeof tag === "string");
     const pattern = {
       id: fake.nextId++,
       ownerId: user.id,
       title,
       designer: typeof designer === "string" && designer ? designer : null,
+      designer_tags: designerTags,
       file_size_bytes: file.size,
       original_filename: file.name,
       created_at: new Date().toISOString(),
@@ -342,6 +373,16 @@ export const handlers: RequestHandler[] = [
       status: 201,
       headers: { Location: `/api/v1/patterns/${String(pattern.id)}` },
     });
+  }),
+
+  http.put(`${API}/patterns/:id/designer-tags`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as { designer_tags: string[] };
+    pattern.designer_tags = body.designer_tags;
+    return HttpResponse.json(publicPattern(pattern));
   }),
 
   http.delete(`${API}/patterns/:id`, ({ params }) => {

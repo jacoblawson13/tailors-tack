@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
 import { fakePdf } from "../test/fakePdf";
-import { error, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedPatterns, seedUser } from "../test/handlers";
 import { scrollMiddleTo } from "../test/intersectionObserver";
 import { renderRoute } from "../test/render";
 import { scrollIntoView } from "../test/scroll";
@@ -45,6 +45,24 @@ describe("Pattern page", () => {
       Array.from({ length: 24 }, (_, i) => `Page ${String(i + 1)} of 24`),
     );
     expect(screen.getByText("Page 1 of 24")).toBeVisible();
+  });
+
+  it("edits and saves Designer Tags, including a custom tag", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (pattern) pattern.designer_tags = ["Bridal"];
+    const user = userEvent.setup();
+    renderRoute("/patterns/2");
+
+    expect(await screen.findByRole("checkbox", { name: "Bridal" })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "Couture" }));
+    await user.type(screen.getByLabelText("Custom Designer Tag"), "Made by Me");
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+    await user.click(screen.getByRole("button", { name: "Save Designer Tags" }));
+
+    expect(await screen.findByText("Designer Tags saved.")).toHaveAttribute("role", "status");
+    expect(pattern?.designer_tags).toEqual(["Bridal", "Couture", "Made by Me"]);
   });
 
   it("updates the page counter as she scrolls", async () => {

@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { ApiError, errorMessage } from "../api/client";
-import { usePattern, usePatternFile } from "../api/queries";
+import { ApiError, errorMessage, type Pattern as PatternData } from "../api/client";
+import { useDesignerTags, usePattern, usePatternFile, useUpdateDesignerTags } from "../api/queries";
+import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
+import { DesignerTagsField } from "../components/DesignerTagsField";
 import { PdfViewer } from "../components/PdfViewer";
 
 function readId(raw: string | undefined): number | null {
@@ -20,10 +23,8 @@ export function PatternPage() {
 
 function Pattern({ id }: { id: number }) {
   const pattern = usePattern(id);
-  const file = usePatternFile(id);
 
-  // Another user's pattern answers 404 too, exactly like one that never existed.
-  if (isNotFound(pattern.error) || isNotFound(file.error)) return <PatternNotFound />;
+  if (isNotFound(pattern.error)) return <PatternNotFound />;
 
   if (pattern.isPending) {
     return (
@@ -42,17 +43,74 @@ function Pattern({ id }: { id: number }) {
     );
   }
 
+  return <PatternDetail key={id} pattern={pattern.data} />;
+}
+
+function PatternDetail({ pattern }: { pattern: PatternData }) {
+  const file = usePatternFile(pattern.id);
+  const updateTags = useUpdateDesignerTags(pattern.id);
+  const savedTags = useDesignerTags();
+  const [designerTags, setDesignerTags] = useState(() => [...pattern.designer_tags]);
+  const [saved, setSaved] = useState(false);
+
+  if (isNotFound(file.error)) return <PatternNotFound />;
+
   return (
     <article aria-labelledby="pattern-heading">
       <Link to="/patterns" className="inline-flex min-h-11 items-center text-thread underline">
         <span aria-hidden="true">←&nbsp;</span>My patterns
       </Link>
       <h1 id="pattern-heading" className="mt-2 text-2xl font-semibold">
-        {pattern.data.title}
+        {pattern.title}
       </h1>
       <p className="text-muted">
-        {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
+        {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
       </p>
+
+      <section aria-label="Edit Designer Tags" className="mt-5 max-w-2xl space-y-3">
+        <DesignerTagsField
+          value={designerTags}
+          savedTags={savedTags.data?.items.map(({ tag }) => tag)}
+          disabled={updateTags.isPending}
+          onChange={(tags) => {
+            setDesignerTags(tags);
+            setSaved(false);
+            updateTags.reset();
+          }}
+        />
+        {savedTags.isError && (
+          <Alert>
+            <span>We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}</span>{" "}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={savedTags.isRefetching}
+              onClick={() => void savedTags.refetch()}
+            >
+              {savedTags.isRefetching ? "Trying again…" : "Try again"}
+            </Button>
+          </Alert>
+        )}
+        {updateTags.isError && <Alert>{errorMessage(updateTags.error)}</Alert>}
+        {saved && (
+          <p role="status" className="text-sm">
+            Designer Tags saved.
+          </p>
+        )}
+        <Button
+          type="button"
+          disabled={updateTags.isPending}
+          onClick={() => {
+            updateTags.mutate(designerTags, {
+              onSuccess: () => {
+                setSaved(true);
+              },
+            });
+          }}
+        >
+          {updateTags.isPending ? "Saving…" : "Save Designer Tags"}
+        </Button>
+      </section>
 
       <div className="mt-6">
         {file.isPending ? (
@@ -66,7 +124,7 @@ function Pattern({ id }: { id: number }) {
             onRetry={() => void file.refetch()}
           />
         ) : (
-          <PdfViewer file={file.data} patternId={id} />
+          <PdfViewer file={file.data} patternId={pattern.id} />
         )}
       </div>
     </article>

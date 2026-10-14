@@ -5,6 +5,8 @@ No HTTP here. The service receives a plain binary stream and plain values.
 """
 
 import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import BinaryIO
@@ -36,6 +38,12 @@ PDF_MARKER = b"%PDF-"
 PDF_MARKER_WINDOW = 1024
 
 
+@dataclass(frozen=True)
+class DesignerTagPage:
+    items: list[str]
+    total: int
+
+
 def _clean_filename(raw: str | None) -> str:
     """Keep only the last path segment and strip any non-ASCII characters for headers."""
     # PureWindowsPath splits on both / and \\, whichever OS the browser ran on.
@@ -64,6 +72,7 @@ class PatternService:
         designer: str | None,
         filename: str | None,
         stream: BinaryIO,
+        designer_tags: list[str] | None = None,
     ) -> Pattern:
         # Cheapest checks first, so a refused upload never writes to disk.
         if self._patterns.title_exists_for_owner(owner.id, title):
@@ -86,6 +95,7 @@ class PatternService:
                     owner_id=owner.id,
                     title=title,
                     designer=designer,
+                    designer_tags=designer_tags or [],
                     file_key=stored.key,
                     file_size_bytes=stored.size_bytes,
                     original_filename=_clean_filename(filename),
@@ -128,6 +138,31 @@ class PatternService:
         if pattern is None:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
         return pattern
+
+    def update_designer_tags(
+        self, owner: User, pattern_id: int, designer_tags: Sequence[str]
+    ) -> Pattern:
+        pattern = self.get(owner, pattern_id)
+        pattern.designer_tags = list(designer_tags)
+        self._db.commit()
+        return pattern
+
+    def list_designer_tags(
+        self, owner: User, *, q: str | None, page: int, page_size: int
+    ) -> DesignerTagPage:
+        """Return distinct tags still used on the owner's active patterns."""
+        tags_by_key: dict[str, str] = {}
+        for pattern_tags in self._patterns.designer_tags_for_owner(owner.id):
+            for tag in pattern_tags:
+                tags_by_key.setdefault(tag.casefold(), tag)
+
+        tags = sorted(tags_by_key.values(), key=str.casefold)
+        if q:
+            needle = q.casefold()
+            tags = [tag for tag in tags if needle in tag.casefold()]
+        total = len(tags)
+        start = (page - 1) * page_size
+        return DesignerTagPage(items=tags[start : start + page_size], total=total)
 
     def file_path(self, owner: User, pattern_id: int) -> tuple[Pattern, Path]:
         pattern = self.get(owner, pattern_id)

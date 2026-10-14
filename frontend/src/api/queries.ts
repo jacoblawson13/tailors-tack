@@ -10,6 +10,7 @@ import {
   unwrap,
   type Clip,
   type ClipCreate,
+  type DesignerTagPage,
   type Pattern,
   type User,
   type Whiteboard,
@@ -22,6 +23,7 @@ export const queryKeys = {
   patternPage: (page: number) => ["patterns", { page }] as const,
   deletedPage: (page: number) => ["patterns", "deleted", { page }] as const,
   pattern: (id: number) => ["patterns", id] as const,
+  designerTags: ["designer-tags"] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
   whiteboard: (patternId: number) => ["patterns", patternId, "whiteboard"] as const,
@@ -102,6 +104,18 @@ export function usePatterns(page: number) {
       unwrap(
         await api.GET("/api/v1/patterns", {
           params: { query: { page, page_size: PAGE_SIZE, sort: "-created_at" } },
+        }),
+      ),
+  });
+}
+
+export function useDesignerTags() {
+  return useQuery({
+    queryKey: queryKeys.designerTags,
+    queryFn: async (): Promise<DesignerTagPage> =>
+      unwrap(
+        await api.GET("/api/v1/patterns/designer-tags", {
+          params: { query: { page: 1, page_size: 100, sort: "tag" } },
         }),
       ),
   });
@@ -206,6 +220,7 @@ export function usePatternFile(id: number) {
 export interface UploadInput {
   title: string;
   designer: string;
+  designerTags: string[];
   file: File;
 }
 
@@ -218,6 +233,7 @@ export function useUploadPattern() {
           body: {
             title: input.title,
             designer: input.designer,
+            designer_tags: input.designerTags,
             // The OpenAPI schema describes a file as a binary string; at runtime it is a File.
             file: input.file as unknown as string,
           },
@@ -226,6 +242,9 @@ export function useUploadPattern() {
             const form = new FormData();
             form.append("title", body.title);
             if (body.designer) form.append("designer", body.designer);
+            body.designer_tags?.forEach((tag) => {
+              form.append("designer_tags", tag);
+            });
             form.append("file", body.file as unknown as File);
             return form;
           },
@@ -233,6 +252,25 @@ export function useUploadPattern() {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.designerTags });
+    },
+  });
+}
+
+export function useUpdateDesignerTags(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (designerTags: string[]): Promise<Pattern> =>
+      unwrap(
+        await api.PUT("/api/v1/patterns/{pattern_id}/designer-tags", {
+          params: { path: { pattern_id: patternId } },
+          body: { designer_tags: designerTags },
+        }),
+      ),
+    onSuccess: (pattern) => {
+      queryClient.setQueryData(queryKeys.pattern(patternId), pattern);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.designerTags });
     },
   });
 }
