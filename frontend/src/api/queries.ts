@@ -192,6 +192,23 @@ export function usePattern(id: number) {
   });
 }
 
+export function useSaveReadingPosition(patternId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (page: number): Promise<Pattern> =>
+      unwrap(
+        await api.PUT("/api/v1/patterns/{pattern_id}/reading-position", {
+          params: { path: { pattern_id: patternId } },
+          body: { page },
+        }),
+      ),
+    onSuccess: (pattern) => {
+      queryClient.setQueryData(queryKeys.pattern(patternId), pattern);
+    },
+  });
+}
+
 /** The pattern's PDF file itself. */
 export function usePatternFile(id: number) {
   return useQuery({

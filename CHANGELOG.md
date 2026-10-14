@@ -12,8 +12,14 @@
   - A Notes button in the PDF viewer opens a sidebar with the notes for the page she is reading. It follows her as she scrolls or jumps to a page. On narrow screens, such as an iPad held upright, it is a sheet along the bottom.
   - Add a note to the current page, edit its text, or delete it (asks first). Each note holds up to 2,000 characters, and line breaks are kept. While she writes, the sidebar stays on that note's page.
   - Loading, empty, failed-with-Try-again, and "first 100 of N" states. Everything works by keyboard; Escape cancels.
-  - Backend: `/api/v1/patterns/{id}/notes` with list (`page_number`, `q`, `sort`, `page`, `page_size`), create, read, edit (`PATCH`, text only) and delete (soft); migration `0007` adds the `notes` table. Notes are hidden while their pattern is in Recently Deleted, come back with it, and are removed when it is deleted forever.
+  - Backend: `/api/v1/patterns/{id}/notes` with list (`page_number`, `q`, `sort`, `page`, `page_size`), create, read, edit (`PATCH`, text only) and delete (soft); migration `0008` adds the `notes` table. Notes are hidden while their pattern is in Recently Deleted, come back with it, and are removed when it is deleted forever.
   - Tests for every endpoint, its errors, ownership, the page filter, search, sorting and paging; every state of the sidebar, following the page, adding, editing and deleting, both validation rules, and failed saves. The smoke test adds a note and finds it after a reload.
+- Pick up where I left off (backlog item 6).
+  - Each pattern remembers the last PDF page viewed and reopens on that page, including when the same account opens it on another device.
+  - Reading positions are stored per pattern, so different patterns and different users keep separate positions.
+  - Backend: `PUT /api/v1/patterns/{id}/reading-position`; migration `0007` adds `patterns.last_viewed_page`.
+  - The PDF viewer saves a page only when the current page changes and does not overwrite the saved position merely because the viewer closes.
+  - Tests cover saving and replacing a position, ownership/privacy, reopening on the saved page, and keeping positions separate by pattern and user.
 - Delete a pattern, with Recently Deleted.
   - Each pattern in the library has a Delete button, which asks first. A deleted pattern moves to Recently Deleted with its clips and whiteboard.
   - The Recently Deleted page (linked from the library) shows when each pattern was deleted and how many days it has left, with Restore and Delete forever. If its title has been used again since, Restore asks for a new title.

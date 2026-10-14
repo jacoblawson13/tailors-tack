@@ -1,9 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
 import { fakePdf } from "../test/fakePdf";
-import { error, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedPatterns, seedUser } from "../test/handlers";
 import { scrollMiddleTo } from "../test/intersectionObserver";
 import { renderRoute } from "../test/render";
 import { scrollIntoView } from "../test/scroll";
@@ -16,6 +16,14 @@ function seedOwnPattern(): string {
   const owner = seedUser();
   seedPatterns(1, owner.id);
   return "/patterns/2"; // The user is id 1 and the pattern id 2 in the fresh fake.
+}
+
+function seededPattern(index: number) {
+  const pattern = fake.patterns[index];
+  if (!pattern) {
+    throw new Error(`Expected seeded pattern at index ${String(index)}.`);
+  }
+  return pattern;
 }
 
 describe("Pattern page", () => {
@@ -57,6 +65,114 @@ describe("Pattern page", () => {
     scrollMiddleTo(third);
 
     expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("opens a pattern on its saved reading page", async () => {
+    const url = seedOwnPattern();
+    seededPattern(0).last_viewed_page = 2;
+
+    renderRoute(url);
+
+    const second = await screen.findByRole("figure", { name: "Page 2 of 3" });
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(second);
+    });
+
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
+  });
+
+  it("saves the page she reaches and reopens there later", async () => {
+    const url = seedOwnPattern();
+    const firstView = renderRoute(url);
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    scrollMiddleTo(third);
+
+    await waitFor(() => {
+      expect(seededPattern(0).last_viewed_page).toBe(3);
+    });
+
+    firstView.unmount();
+    scrollIntoView.mockClear();
+
+    renderRoute(url);
+
+    const reopenedThird = await screen.findByRole("figure", { name: "Page 3 of 3" });
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(reopenedThird);
+    });
+
+    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("keeps reading positions separate for different patterns", async () => {
+    const owner = seedUser();
+    seedPatterns(2, owner.id);
+
+    seededPattern(0).last_viewed_page = 2;
+    seededPattern(1).last_viewed_page = 3;
+
+    const firstView = renderRoute("/patterns/2");
+
+    const firstSavedPage = await screen.findByRole("figure", { name: "Page 2 of 3" });
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(firstSavedPage);
+    });
+
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
+
+    firstView.unmount();
+    scrollIntoView.mockClear();
+
+    renderRoute("/patterns/3");
+
+    const secondSavedPage = await screen.findByRole("figure", { name: "Page 3 of 3" });
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(secondSavedPage);
+    });
+
+    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("keeps reading positions separate for different users", async () => {
+    const sewistA = seedUser({ signedIn: false, username: "sewist_a" });
+    seedPatterns(1, sewistA.id);
+    seededPattern(0).last_viewed_page = 2;
+
+    const sewistB = seedUser({ username: "sewist_b" });
+    seedPatterns(1, sewistB.id);
+    seededPattern(1).last_viewed_page = 3;
+
+    const sewistBPatternId = seededPattern(1).id;
+    const sewistApatternId = seededPattern(0).id;
+
+    const sewistBView = renderRoute(`/patterns/${String(sewistBPatternId)}`);
+
+    const sewistBPage = await screen.findByRole("figure", { name: "Page 3 of 3" });
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(sewistBPage);
+    });
+
+    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+
+    sewistBView.unmount();
+    scrollIntoView.mockClear();
+
+    fake.signedInUserId = sewistA.id;
+    renderRoute(`/patterns/${String(sewistApatternId)}`);
+
+    const sewistAPage = await screen.findByRole("figure", { name: "Page 2 of 3" });
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(sewistAPage);
+    });
+
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
   });
 
   it("links back to the library", async () => {

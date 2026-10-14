@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { errorMessage } from "../api/client";
-import { useCreateClip } from "../api/queries";
+import { useCreateClip, useSaveReadingPosition } from "../api/queries";
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
@@ -40,7 +40,15 @@ type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { 
  * A pattern's PDF and its clips. She switches between the full PDF, with every page
  * top to bottom (only the pages near the screen are drawn), and the Clips view.
  */
-export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }) {
+export function PdfViewer({
+  file,
+  patternId,
+  initialPage,
+}: {
+  file: Blob;
+  patternId: number;
+  initialPage: number;
+}) {
   // A new key starts a fresh attempt at opening the file.
   const [attempt, setAttempt] = useState(0);
   return (
@@ -48,6 +56,7 @@ export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }
       key={attempt}
       file={file}
       patternId={patternId}
+      initialPage={initialPage}
       onRetry={() => {
         setAttempt((n) => n + 1);
       }}
@@ -58,10 +67,12 @@ export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }
 function OpenedPdf({
   file,
   patternId,
+  initialPage,
   onRetry,
 }: {
   file: Blob;
   patternId: number;
+  initialPage: number;
   onRetry: () => void;
 }) {
   const [opened, setOpened] = useState<Opened>({ status: "opening" });
@@ -106,11 +117,19 @@ function OpenedPdf({
       </div>
     );
   }
-  return <Workspace doc={opened.doc} patternId={patternId} />;
+  return <Workspace doc={opened.doc} patternId={patternId} initialPage={initialPage} />;
 }
 
 /** The PDF and the Clips view take turns: the product owner wants one at a time. */
-function Workspace({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
+function Workspace({
+  doc,
+  patternId,
+  initialPage,
+}: {
+  doc: PdfDocument;
+  patternId: number;
+  initialPage: number;
+}) {
   const [view, setView] = useState<"pdf" | "clips">("pdf");
   return (
     <div>
@@ -133,7 +152,7 @@ function Workspace({ doc, patternId }: { doc: PdfDocument; patternId: number }) 
         </ViewButton>
       </div>
       {view === "pdf" ? (
-        <PdfPages doc={doc} patternId={patternId} />
+        <PdfPages doc={doc} patternId={patternId} initialPage={initialPage} />
       ) : (
         <ClipsBoard doc={doc} patternId={patternId} />
       )}
@@ -168,9 +187,18 @@ interface Selection {
   region: PdfRegion;
 }
 
-function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
+function PdfPages({
+  doc,
+  patternId,
+  initialPage,
+}: {
+  doc: PdfDocument;
+  patternId: number;
+  initialPage: number;
+}) {
+  const [startingPage] = useState(() => Math.min(Math.max(initialPage, 1), doc.pageCount));
   const [aspect, setAspect] = useState(LETTER_ASPECT);
-  const [current, setCurrent] = useState(1);
+  const [current, setCurrent] = useState(startingPage);
   const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
   const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
@@ -185,6 +213,8 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focusForm, setFocusForm] = useState(0);
   const [saved, setSaved] = useState(false);
+  const saveReadingPosition = useSaveReadingPosition(patternId);
+  const lastSavedPage = useRef(startingPage);
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
 
@@ -240,6 +270,19 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
     // Instant, not smooth: a smooth scroll past twenty pages would draw all twenty.
     figures.current.get(pageNumber)?.scrollIntoView({ block: "start" });
   }, []);
+
+  useLayoutEffect(() => {
+    if (startingPage !== 1) {
+      scrollToPage(startingPage);
+    }
+  }, [startingPage, scrollToPage]);
+
+  useEffect(() => {
+    if (current === lastSavedPage.current) return;
+
+    lastSavedPage.current = current;
+    saveReadingPosition.mutate(current);
+  }, [current, saveReadingPosition]);
 
   function changeZoom(level: number) {
     keepInView.current = current;
@@ -516,7 +559,7 @@ function PdfPageView({
     onCenterChange(pageNumber, atMiddle);
   }, [atMiddle, pageNumber, onCenterChange]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     registerFigure(pageNumber, figureRef.current);
     return () => {
       registerFigure(pageNumber, null);

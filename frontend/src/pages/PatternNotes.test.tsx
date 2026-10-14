@@ -153,6 +153,22 @@ describe("Following the page she is reading", () => {
     expect(screen.getByRole("heading", { name: "Notes for page 3" })).toBeVisible();
     expect(await within(sidebar()).findByText("Page 3 note")).toBeVisible();
   });
+
+  it("shows the notes for the page the pattern reopens on", async () => {
+    seedOwnPattern();
+    const pattern = fake.patterns.find((p) => p.id === PATTERN);
+    if (!pattern) throw new Error("The pattern was not seeded.");
+    pattern.last_viewed_page = 3;
+    seedNote(PATTERN, { page_number: 1, body: "Page 1 note" });
+    seedNote(PATTERN, { page_number: 3, body: "Page 3 note" });
+    const user = userEvent.setup();
+
+    const notes = await openNotes(user);
+
+    expect(screen.getByRole("heading", { name: "Notes for page 3" })).toBeVisible();
+    expect(await within(notes).findByText("Page 3 note")).toBeVisible();
+    expect(within(notes).queryByText("Page 1 note")).not.toBeInTheDocument();
+  });
 });
 
 describe("Adding a note (AT-5.1)", () => {
