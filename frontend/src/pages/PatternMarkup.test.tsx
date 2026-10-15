@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { http } from "msw";
 
@@ -466,8 +466,61 @@ describe("The side scroll bar", () => {
     Reflect.deleteProperty(document.documentElement, "scrollHeight");
   });
 
-  it("moves the pattern with her finger, one for one, as she drags the bar", async () => {
+  it("moves the thumb with her finger, scrolling the same share of the pattern and naming the page", async () => {
     seedOwnPattern();
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
+    layOut(bar);
+    const thumb = bar.firstElementChild;
+    if (!(thumb instanceof HTMLElement)) throw new Error("Expected the scroll bar's thumb.");
+
+    // The thumb is a quarter of the bar (one screen of four), so it travels 576 of 768
+    // pixels. Dragging it a quarter of that travel scrolls a quarter of the pattern.
+    await user.pointer([
+      { keys: "[TouchA>]", target: thumb, coords: { clientY: 100 } },
+      { pointerName: "TouchA", target: thumb, coords: { clientY: 244 } },
+    ]);
+
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: (window.innerHeight * 3) / 4 });
+    expect(thumb).toHaveStyle({ top: "144px" });
+    expect(within(bar).getByText(/^Page \d+ of \d+$/)).toBeVisible();
+
+    await user.pointer({ keys: "[/TouchA]", target: thumb, coords: { clientY: 244 } });
+
+    expect(within(bar).queryByText(/^Page \d+ of \d+$/)).not.toBeInTheDocument();
+    scrollTo.mockRestore();
+  });
+
+  it("keeps to the bar's measure from the start of a drag when the window changes height", async () => {
+    seedOwnPattern();
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
+    layOut(bar);
+    const thumb = bar.firstElementChild;
+    if (!(thumb instanceof HTMLElement)) throw new Error("Expected the scroll bar's thumb.");
+
+    await user.pointer({ keys: "[TouchA>]", target: thumb, coords: { clientY: 100 } });
+    // Mid-drag the pattern doubles in height, as when Safari's toolbar or a page's
+    // size changes. The thumb must not leap: the drag keeps its starting measure.
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      value: window.innerHeight * 8,
+    });
+    fireEvent(window, new Event("resize"));
+    await user.pointer({ pointerName: "TouchA", target: thumb, coords: { clientY: 244 } });
+
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: (window.innerHeight * 3) / 4 });
+    expect(thumb).toHaveStyle({ top: "144px" });
+    scrollTo.mockRestore();
+  });
+
+  it("does not move the pattern when she taps the bar outside the thumb", async () => {
+    seedOwnPattern();
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     const user = userEvent.setup();
     await turnOnDrawing(user);
@@ -475,77 +528,12 @@ describe("The side scroll bar", () => {
     layOut(bar);
     placeOnScreen(bar, { left: 980, top: 0, width: 44, height: 768 });
 
-    // Starting on the thumb (the top quarter of the bar) and moving the finger up 150
-    // pixels scrolls 150 pixels further into the pattern: no faster, however long it is.
-    await user.pointer([
-      { keys: "[TouchA>]", target: bar, coords: { clientY: 400 } },
-      { pointerName: "TouchA", target: bar, coords: { clientY: 300 } },
-      { pointerName: "TouchA", target: bar, coords: { clientY: 250 } },
-    ]);
+    await user.pointer({ keys: "[TouchA]", target: bar, coords: { clientY: 700 } });
 
-    expect(scrollTo.mock.calls).toEqual([[{ top: 100 }], [{ top: 150 }]]);
-    scrollTo.mockRestore();
-  });
-
-  it("keeps the pattern gliding after a flick, but not after a slow drag", async () => {
-    seedOwnPattern();
-    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-    layOut(bar);
-    placeOnScreen(bar, { left: 980, top: 0, width: 44, height: 768 });
-    // Pointer events are stamped with the clock; set it to make a drag fast or slow.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const at = (ms: number) => {
-      vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0, ms));
-    };
-
-    try {
-      // Slow: 100 pixels over two seconds, then held still before lifting.
-      at(0);
-      await user.pointer({ keys: "[TouchA>]", target: bar, coords: { clientY: 500 } });
-      at(2000);
-      await user.pointer({ pointerName: "TouchA", target: bar, coords: { clientY: 400 } });
-      at(2500);
-      await user.pointer({ keys: "[/TouchA]", target: bar, coords: { clientY: 400 } });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(scrollBy).not.toHaveBeenCalled();
-
-      // Fast: 200 pixels up in 50 milliseconds, lifted while still moving.
-      at(10_000);
-      await user.pointer({ keys: "[TouchA>]", target: bar, coords: { clientY: 500 } });
-      at(10_050);
-      await user.pointer({ pointerName: "TouchA", target: bar, coords: { clientY: 300 } });
-      await user.pointer({ keys: "[/TouchA]", target: bar, coords: { clientY: 300 } });
-    } finally {
-      vi.useRealTimers();
-    }
-
-    // It carries on further into the pattern, the way the finger was sending it.
-    await waitFor(() => {
-      expect(scrollBy).toHaveBeenCalled();
-    });
-    const tops = scrollBy.mock.calls.map(([options]) => (options as ScrollToOptions).top ?? 0);
-    expect(tops.every((top) => top >= 0)).toBe(true);
-    expect(tops.some((top) => top > 0)).toBe(true);
-    vi.restoreAllMocks();
-  });
-
-  it("moves a screen at a time when she taps the bar below or above the thumb", async () => {
-    seedOwnPattern();
-    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-    layOut(bar);
-    placeOnScreen(bar, { left: 980, top: 0, width: 44, height: 768 });
-
-    await user.pointer({ keys: "[MouseLeft]", target: bar, coords: { clientY: 700 } });
-
-    expect(scrollBy).toHaveBeenCalledWith({ top: window.innerHeight });
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
     scrollBy.mockRestore();
+    scrollTo.mockRestore();
   });
 
   it("is reached with Tab like any other control", async () => {
@@ -557,5 +545,6 @@ describe("The side scroll bar", () => {
 
     expect(bar).toHaveAttribute("tabindex", "0");
     expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(bar).toHaveAttribute("aria-valuetext", expect.stringMatching(/^Page 1 of \d+$/));
   });
 });

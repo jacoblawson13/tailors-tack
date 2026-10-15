@@ -12,7 +12,7 @@
   - A Draw button in the PDF viewer turns on draw mode: Pen, Eraser, a Colour picker (the system colour wheel on the iPad and Mac) and Undo. A finger, an Apple Pencil or a mouse draws.
   - Her lines show over each page whenever she opens the pattern, sharp and in place at every zoom level. Each line saves when the pen lifts.
   - The eraser removes any line it rubs over. Undo takes back the last line, or brings back everything one sweep of the eraser removed.
-  - In draw mode a scroll bar along the right edge scrolls the pattern, since a finger on a page draws instead. Dragging it moves the pattern as far as the finger moves, and a flick keeps it gliding. Tapping above or below the thumb, and the keyboard, work too.
+  - In draw mode a scroll bar along the right edge scrolls the pattern, since a finger on a page draws instead. Its thumb follows the finger, with a label naming the page while it is dragged. The keyboard works too.
   - Failed saves, erases, undos and loads each say what went wrong; a page's drawings can be loaded again with Try again.
   - Tests for every state of draw mode, drawing, dots, colour, ignoring a second finger, cancelled lines, erasing (including fast sweeps), Undo of both kinds, every failure, and the scroll bar. The smoke test draws a line and finds it after a reload.
 - Markup backend: drawing on the PDF (backlog item 5, AT-5.6 to 5.8).

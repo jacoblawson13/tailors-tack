@@ -4,15 +4,6 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 const MIN_THUMB_PX = 44;
 // How far one arrow-key press scrolls, in pixels.
 const ARROW_STEP_PX = 40;
-// A finger that moves less than this between down and up tapped rather than dragged.
-const TAP_SLOP_PX = 8;
-// A flick keeps the pattern gliding after the finger lifts, slowing by this much each
-// 16 ms frame (close to how Safari's own scrolling slows down).
-const GLIDE_FRICTION = 0.95;
-// Below this speed, in pixels per millisecond, the glide stops.
-const GLIDE_MIN_SPEED = 0.02;
-// The flick's speed is measured over the finger's last this-many milliseconds.
-const FLICK_WINDOW_MS = 100;
 
 interface Metrics {
   /** How far down the window is scrolled, in pixels. */
@@ -32,38 +23,52 @@ function readMetrics(): Metrics {
   };
 }
 
-function prefersReducedMotion() {
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+/** Where the thumb sits and how far it can move, for a bar of this height. */
+function thumbFor({ scrollY, scrollMax, viewport }: Metrics, trackHeight: number) {
+  const total = scrollMax + viewport;
+  const height =
+    total > 0 ? Math.min(Math.max((viewport / total) * trackHeight, MIN_THUMB_PX), trackHeight) : 0;
+  const travel = Math.max(trackHeight - height, 0);
+  const top = scrollMax > 0 ? (scrollY / scrollMax) * travel : 0;
+  return { height, travel, top };
 }
 
 interface Drag {
   pointerId: number;
   startY: number;
-  startScroll: number;
-  moved: boolean;
-  /** Recent finger positions, to measure a flick's speed. */
-  samples: { y: number; t: number }[];
+  startTop: number;
+  // Fixed when the drag starts. On a phone, Safari's toolbar shrinks and grows as the
+  // page scrolls, changing the window's height; measuring afresh on every move would
+  // make the thumb jump under the finger.
+  travel: number;
+  scrollMax: number;
+}
+
+interface SideScrollBarProps {
+  /** The id of the pages it scrolls. */
+  controls: string;
+  /** The page she is on, shown beside the thumb while she drags it. */
+  currentPage: number;
+  pageCount: number;
 }
 
 /**
- * A scroll strip of our own along the right edge, shown in draw mode. There, a finger
+ * A scroll bar of our own along the right edge, shown in draw mode. There, a finger
  * on a page draws instead of scrolling, and Safari on the iPad does not let anyone
  * drag its own scroll bar, so this is how she moves through the pattern.
  *
- * Dragging anywhere on the strip moves the pattern with her finger, one for one, just
- * as a finger on the page does when draw mode is off, and a flick keeps it gliding.
- * The thumb only shows where she is. Tapping above or below it moves a screen at a
- * time, and the keyboard works too.
+ * She grabs the thumb and it follows her finger: the top of the bar is the top of the
+ * pattern, the bottom is the bottom. A short bar covers a long pattern, so while she
+ * drags, a label beside the thumb says which page she is on. A tap on the bar itself
+ * does nothing. The keyboard works too.
  */
-export function SideScrollBar({ controls }: { controls: string }) {
+export function SideScrollBar({ controls, currentPage, pageCount }: SideScrollBarProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState<Metrics>(readMetrics);
   const [trackHeight, setTrackHeight] = useState(0);
   const drag = useRef<Drag | null>(null);
-  const glide = useRef<number | null>(null);
+  // Where the thumb is while it is held: under her finger, not where the scroll ended up.
+  const [heldTop, setHeldTop] = useState<number | null>(null);
 
   useEffect(() => {
     const update = () => {
@@ -80,41 +85,14 @@ export function SideScrollBar({ controls }: { controls: string }) {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       observer?.disconnect();
-      if (glide.current !== null) cancelAnimationFrame(glide.current);
     };
   }, []);
 
-  function stopGlide() {
-    if (glide.current !== null) cancelAnimationFrame(glide.current);
-    glide.current = null;
-  }
-
-  /** Keep the pattern moving after a flick, slowing to a stop. */
-  function startGlide(speed: number) {
-    let velocity = speed;
-    // Timed by the frames' own clock: a frame's time can be a little earlier than
-    // performance.now() when it was asked for.
-    let last: number | null = null;
-    const step = (now: number) => {
-      const elapsed = last === null ? 16 : Math.max(now - last, 0);
-      last = now;
-      window.scrollBy({ top: velocity * elapsed });
-      velocity *= GLIDE_FRICTION ** (elapsed / 16);
-      const { scrollY, scrollMax } = readMetrics();
-      const atEnd = (velocity < 0 && scrollY <= 0) || (velocity > 0 && scrollY >= scrollMax);
-      glide.current =
-        Math.abs(velocity) < GLIDE_MIN_SPEED || atEnd ? null : requestAnimationFrame(step);
-    };
-    glide.current = requestAnimationFrame(step);
-  }
-
-  const { scrollY, scrollMax, viewport } = metrics;
-  const total = scrollMax + viewport;
-  const thumbHeight =
-    total > 0 ? Math.min(Math.max((viewport / total) * trackHeight, MIN_THUMB_PX), trackHeight) : 0;
-  const travel = Math.max(trackHeight - thumbHeight, 0);
-  const thumbTop = scrollMax > 0 ? (scrollY / scrollMax) * travel : 0;
-  const percent = scrollMax > 0 ? Math.round((scrollY / scrollMax) * 100) : 0;
+  const { scrollMax, viewport } = metrics;
+  const thumb = thumbFor(metrics, trackHeight);
+  const thumbTop = heldTop ?? thumb.top;
+  const percent = scrollMax > 0 ? Math.round((metrics.scrollY / scrollMax) * 100) : 0;
+  const pageLabel = `Page ${String(currentPage)} of ${String(pageCount)}`;
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const moves: Record<string, number> = {
@@ -134,51 +112,36 @@ export function SideScrollBar({ controls }: { controls: string }) {
     window.scrollBy({ top: move });
   }
 
-  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+  function onThumbDown(event: PointerEvent<HTMLDivElement>) {
     if (drag.current) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    stopGlide();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
-      // Read now, not from the last render: a glide may have just moved it.
-      startScroll: window.scrollY,
-      moved: false,
-      samples: [{ y: event.clientY, t: event.timeStamp }],
+      startTop: thumb.top,
+      travel: thumb.travel,
+      scrollMax,
     };
+    setHeldTop(thumb.top);
   }
 
-  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+  function onThumbMove(event: PointerEvent<HTMLDivElement>) {
     const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
-    const dy = event.clientY - current.startY;
-    if (!current.moved && Math.abs(dy) < TAP_SLOP_PX) return;
-    current.moved = true;
-    current.samples = [
-      ...current.samples.filter((s) => event.timeStamp - s.t <= FLICK_WINDOW_MS),
-      { y: event.clientY, t: event.timeStamp },
-    ];
-    // The pattern follows the finger, as it does under a finger on the page.
-    window.scrollTo({ top: current.startScroll - dy });
+    if (current?.pointerId !== event.pointerId || current.travel === 0) return;
+    // The thumb stays under her finger, within the bar.
+    const top = Math.min(
+      Math.max(current.startTop + event.clientY - current.startY, 0),
+      current.travel,
+    );
+    setHeldTop(top);
+    window.scrollTo({ top: (top / current.travel) * current.scrollMax });
   }
 
-  function onPointerUp(event: PointerEvent<HTMLDivElement>) {
-    const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
+  function release(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.pointerId !== event.pointerId) return;
     drag.current = null;
-    if (!current.moved) {
-      // A tap above or below the thumb moves a screen at a time.
-      const tapY = event.clientY - event.currentTarget.getBoundingClientRect().top;
-      if (tapY < thumbTop) window.scrollBy({ top: -viewport });
-      else if (tapY > thumbTop + thumbHeight) window.scrollBy({ top: viewport });
-      return;
-    }
-    const first = current.samples.find((s) => event.timeStamp - s.t <= FLICK_WINDOW_MS);
-    const elapsed = first ? event.timeStamp - first.t : 0;
-    if (!first || elapsed <= 0 || prefersReducedMotion()) return;
-    // Finger moving down scrolls up, so the glide runs opposite to the finger.
-    startGlide(-(event.clientY - first.y) / elapsed);
+    setHeldTop(null);
   }
 
   return (
@@ -191,23 +154,31 @@ export function SideScrollBar({ controls }: { controls: string }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}
+      aria-valuetext={pageLabel}
       tabIndex={0}
       // Below the header and the PDF toolbar, along the right edge of the window.
-      className="fixed right-0 bottom-0 z-30 w-11 cursor-grab touch-none border-l border-ink/20 bg-paper/90 select-none focus-visible:outline-4 focus-visible:outline-thread active:cursor-grabbing"
+      className="fixed right-0 bottom-0 z-30 w-11 touch-none border-l border-ink/20 bg-paper/90 select-none focus-visible:outline-4 focus-visible:outline-thread"
       style={{ top: "calc(var(--app-header-height) + var(--pdf-toolbar-height))" }}
       onKeyDown={onKeyDown}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        drag.current = null;
-      }}
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-1 rounded-full bg-ink/40"
-        style={{ top: thumbTop, height: thumbHeight }}
-      />
+        className={`absolute inset-x-1 cursor-grab rounded-full active:cursor-grabbing ${
+          heldTop === null ? "bg-ink/40" : "bg-ink/70"
+        }`}
+        style={{ top: thumbTop, height: thumb.height }}
+        onPointerDown={onThumbDown}
+        onPointerMove={onThumbMove}
+        onPointerUp={release}
+        onPointerCancel={release}
+      >
+        {heldTop !== null && (
+          // To the left of the thumb, so her finger does not cover it.
+          <span className="pointer-events-none absolute top-1/2 right-full mr-3 -translate-y-1/2 rounded-md bg-ink px-3 py-1.5 text-sm whitespace-nowrap text-paper shadow">
+            {pageLabel}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

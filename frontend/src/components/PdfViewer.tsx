@@ -740,7 +740,9 @@ function PdfPages({
             </PdfPageView>
           ))}
         </div>
-        {drawing && <SideScrollBar controls={pagesId} />}
+        {drawing && (
+          <SideScrollBar controls={pagesId} currentPage={current} pageCount={doc.pageCount} />
+        )}
         {showNotes && (
           <NotesSidebar
             patternId={patternId}
