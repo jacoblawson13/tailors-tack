@@ -8,7 +8,14 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
-- Markup backend: drawing on the PDF (backlog item 5, AT-5.6 to 5.8). The drawing tool in the viewer comes next.
+- Drawing on the PDF (backlog item 5, AT-5.6 and 5.7).
+  - A Draw button in the PDF viewer turns on draw mode: Pen, Eraser, a Colour picker (the system colour wheel on the iPad and Mac) and Undo. A finger, an Apple Pencil or a mouse draws.
+  - Her lines show over each page whenever she opens the pattern, sharp and in place at every zoom level. Each line saves when the pen lifts.
+  - The eraser removes any line it rubs over. Undo takes back the last line, or brings back everything one sweep of the eraser removed.
+  - In draw mode a scroll bar along the right edge scrolls the pattern, since a finger on a page draws instead. It works by drag, tap and keyboard.
+  - Failed saves, erases, undos and loads each say what went wrong; a page's drawings can be loaded again with Try again.
+  - Tests for every state of draw mode, drawing, dots, colour, ignoring a second finger, cancelled lines, erasing (including fast sweeps), Undo of both kinds, every failure, and the scroll bar. The smoke test draws a line and finds it after a reload.
+- Markup backend: drawing on the PDF (backlog item 5, AT-5.6 to 5.8).
   - `/api/v1/patterns/{id}/strokes` with list (`page_number`, `sort`, `page`, `page_size`), create, erase (`DELETE`, soft) and `POST .../{stroke_id}/restore` to undo an erase (409 `stroke_not_erased` if it was never erased).
   - Each line stores its points as fractions of the page, its colour (`#rrggbb`) and its thickness, so it stays in place at any zoom. The uploaded PDF is never changed.
   - Migration `0009` adds the `strokes` table. Lines are hidden while their pattern is in Recently Deleted, come back with it, and are removed when it is deleted forever.

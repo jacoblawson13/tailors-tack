@@ -9,8 +9,13 @@ import {
   type ReactNode,
 } from "react";
 
-import { errorMessage } from "../api/client";
-import { useCreateClip, useSaveReadingPosition } from "../api/queries";
+import { errorMessage, type Stroke } from "../api/client";
+import {
+  useCreateClip,
+  useEraseStroke,
+  useRestoreStroke,
+  useSaveReadingPosition,
+} from "../api/queries";
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
@@ -18,7 +23,9 @@ import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
 import { ClipsBoard } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
+import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
 import { NotesSidebar } from "./NotesSidebar";
+import { SideScrollBar } from "./SideScrollBar";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -34,6 +41,14 @@ const LETTER_ASPECT = { width: 612, height: 792 };
 // iPad draw the page at lower density, so zooming further would only blur it.
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const FIT_WIDTH = 2; // Index of 1 in ZOOM_LEVELS.
+
+// The pen's colour until she picks another, and its thickness as a share of the page's
+// width: about 3 pixels on a page that fills an iPad held upright.
+const DEFAULT_PEN_COLOR = "#d81b60";
+const PEN_WIDTH = 0.004;
+
+/** One thing Undo can take back: a line she drew, or one sweep of the eraser. */
+type MarkupAction = { kind: "drew"; stroke: Stroke } | { kind: "erased"; strokes: Stroke[] };
 
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
 
@@ -289,6 +304,63 @@ function PdfPages({
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
 
+  // Draw mode: off each time a pattern opens, since it stops a finger from scrolling.
+  const [drawing, setDrawing] = useState(false);
+  const [tool, setTool] = useState<MarkupTool>("pen");
+  const [penColor, setPenColor] = useState(DEFAULT_PEN_COLOR);
+  // What Undo takes back, newest last. It lasts while the pattern is open.
+  const [history, setHistory] = useState<MarkupAction[]>([]);
+  const [markupError, setMarkupError] = useState<string | null>(null);
+  const eraseStroke = useEraseStroke(patternId);
+  const restoreStroke = useRestoreStroke(patternId);
+  const drawHintId = useId();
+  const colorId = useId();
+  const pagesId = useId();
+  const undoing = eraseStroke.isPending || restoreStroke.isPending;
+
+  const onDrawn = useCallback((stroke: Stroke) => {
+    setMarkupError(null);
+    setHistory((h) => [...h, { kind: "drew", stroke }]);
+  }, []);
+
+  const onErased = useCallback((strokes: Stroke[]) => {
+    setHistory((h) => [...h, { kind: "erased", strokes }]);
+  }, []);
+
+  function undo() {
+    const last = history.at(-1);
+    if (!last) return;
+    setMarkupError(null);
+    const done = {
+      onSuccess: () => {
+        setHistory((h) => (h.at(-1) === last ? h.slice(0, -1) : h));
+      },
+      onError: (error: unknown) => {
+        setMarkupError(`Undo didn’t work. ${errorMessage(error)}`);
+      },
+    };
+    if (last.kind === "drew") {
+      eraseStroke.mutate(last.stroke, done);
+      return;
+    }
+    void Promise.all(last.strokes.map((stroke) => restoreStroke.mutateAsync(stroke))).then(
+      done.onSuccess,
+      done.onError,
+    );
+  }
+
+  function toggleDrawing() {
+    setDrawing(!drawing);
+    setMarkupError(null);
+    if (!drawing) {
+      // One tool at a time: drawing and clipping both take over a drag on the page.
+      setClipping(false);
+      setSelection(null);
+      setSaved(false);
+      createClip.reset();
+    }
+  }
+
   // The notes sidebar starts closed, so the pages keep the column's full width.
   const [showNotes, setShowNotes] = useState(() => readViewerPreference(notesPreferenceKey));
 
@@ -508,12 +580,21 @@ function PdfPages({
         >
           Notes
         </Button>
+        <Button
+          variant={drawing ? "primary" : "secondary"}
+          aria-pressed={drawing}
+          className={drawing ? "underline decoration-2 underline-offset-4" : ""}
+          onClick={toggleDrawing}
+        >
+          Draw
+        </Button>
         {/* Last in the toolbar: with the tool on, the next Tab reaches page 1. */}
         <Button
           variant={clipping ? "primary" : "secondary"}
           aria-pressed={clipping}
           className={clipping ? "underline decoration-2 underline-offset-4" : ""}
           onClick={() => {
+            if (!clipping) setDrawing(false);
             setClipping(!clipping);
             setSelection(null);
             setSaved(false);
@@ -526,6 +607,58 @@ function PdfPages({
           <p id={clipHintId} className="basis-full text-sm text-muted">
             Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
             Enter, move the box with the arrow keys, and resize it with Shift and the arrow keys.
+          </p>
+        )}
+        {drawing && (
+          <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2">
+            <div role="group" aria-label="Drawing tool" className="flex gap-2">
+              <ViewButton
+                pressed={tool === "pen"}
+                onClick={() => {
+                  setTool("pen");
+                }}
+              >
+                Pen
+              </ViewButton>
+              <ViewButton
+                pressed={tool === "eraser"}
+                onClick={() => {
+                  setTool("eraser");
+                }}
+              >
+                Eraser
+              </ViewButton>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor={colorId} className="text-sm font-medium">
+                Colour
+              </label>
+              {/* The browser's own picker: a colour wheel on the iPad and the Mac. */}
+              <input
+                id={colorId}
+                type="color"
+                value={penColor}
+                onChange={(event) => {
+                  setPenColor(event.target.value);
+                  setTool("pen");
+                }}
+                className="h-11 w-14 cursor-pointer rounded-md border border-ink/30 bg-white p-1"
+              />
+            </div>
+            <Button variant="secondary" disabled={history.length === 0 || undoing} onClick={undo}>
+              Undo
+            </Button>
+            <p id={drawHintId} className="basis-full text-sm text-muted">
+              {tool === "pen"
+                ? "Draw on a page with a finger, an Apple Pencil, or the mouse."
+                : "Rub over a line to erase it."}{" "}
+              Scroll with the bar on the right.
+            </p>
+          </div>
+        )}
+        {markupError && (
+          <p role="alert" className="basis-full text-sm font-medium text-danger">
+            {markupError}
           </p>
         )}
         <p role="status" className="basis-full text-sm empty:hidden">
@@ -541,7 +674,10 @@ function PdfPages({
         {/* Pages zoomed wider than the column scroll sideways inside this box. While the
           bottom sheet is open, extra space lets the last page scroll up past it. */}
         <div
-          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
+          id={pagesId}
+          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"} ${
+            drawing ? "pr-12" : ""
+          }`}
         >
           {pageNumbers.map((pageNumber) => (
             <PdfPageView
@@ -553,6 +689,21 @@ function PdfPages({
               zoom={zoom}
               onCenterChange={onCenterChange}
               registerFigure={registerFigure}
+              renderOverlay={(shape, near) => (
+                <MarkupLayer
+                  patternId={patternId}
+                  pageNumber={pageNumber}
+                  shape={shape}
+                  near={near}
+                  tool={drawing ? tool : null}
+                  color={penColor}
+                  width={PEN_WIDTH}
+                  hintId={drawHintId}
+                  onDrawn={onDrawn}
+                  onErased={onErased}
+                  onError={setMarkupError}
+                />
+              )}
             >
               {clipping && (
                 <ClipSelector
@@ -589,6 +740,7 @@ function PdfPages({
             </PdfPageView>
           ))}
         </div>
+        {drawing && <SideScrollBar controls={pagesId} />}
         {showNotes && (
           <NotesSidebar
             patternId={patternId}
@@ -669,6 +821,8 @@ interface PdfPageViewProps {
   zoom: number;
   onCenterChange: (pageNumber: number, isCentered: boolean) => void;
   registerFigure: (pageNumber: number, figure: HTMLElement | null) => void;
+  /** Her drawings, laid over the page at its own shape. */
+  renderOverlay?: (shape: { width: number; height: number }, near: boolean) => ReactNode;
   /** Drawn over the page, such as the clip tool. */
   children?: ReactNode;
 }
@@ -681,6 +835,7 @@ function PdfPageView({
   zoom,
   onCenterChange,
   registerFigure,
+  renderOverlay,
   children,
 }: PdfPageViewProps) {
   const figureRef = useRef<HTMLElement>(null);
@@ -759,6 +914,7 @@ function PdfPageView({
           Page {pageNumber} couldn’t be shown.
         </p>
       )}
+      {renderOverlay?.({ width: shape.width, height: shape.height }, near)}
       {children}
     </figure>
   );

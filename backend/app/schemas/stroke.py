@@ -38,7 +38,9 @@ class StrokeRead(BaseModel):
     id: int
     pattern_id: int
     page_number: int
-    points: list[tuple[float, float]]
+    # [[x, y], ...]. Plain lists, not tuples: the generated TypeScript client reads
+    # JSON arrays as number[][] either way.
+    points: list[list[float]]
     color: str
     width: float
     created_at: datetime

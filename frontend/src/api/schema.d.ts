@@ -805,7 +805,7 @@ export interface components {
       /** Pattern Id */
       pattern_id: number;
       /** Points */
-      points: [number, number][];
+      points: number[][];
       /** Width */
       width: number;
     };

@@ -13,6 +13,8 @@ import type {
   Note,
   Pattern,
   PatternPage,
+  Stroke,
+  StrokeCreate,
   User,
   WhiteboardItem,
 } from "../api/client";
@@ -26,6 +28,7 @@ interface FakeState {
   patterns: (Pattern & { ownerId: number })[];
   clips: (Clip & { isDeleted: boolean })[];
   notes: (Note & { isDeleted: boolean })[];
+  strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
   signedInUserId: number | null;
@@ -37,6 +40,7 @@ export const fake: FakeState = {
   patterns: [],
   clips: [],
   notes: [],
+  strokes: [],
   boardItems: new Map(),
   signedInUserId: null,
   nextId: 1,
@@ -47,6 +51,7 @@ export function resetFake(): void {
   fake.patterns = [];
   fake.clips = [];
   fake.notes = [];
+  fake.strokes = [];
   fake.boardItems = new Map();
   fake.signedInUserId = null;
   fake.nextId = 1;
@@ -156,6 +161,42 @@ function publicNote(note: Note & { isDeleted: boolean }): Note {
   };
 }
 
+/** Add a line drawn on a page of a pattern. Returns it. */
+export function seedStroke(patternId: number, changes: Partial<Stroke> = {}): Stroke {
+  const stroke = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    page_number: 1,
+    points: [
+      [0.1, 0.1],
+      [0.2, 0.2],
+    ],
+    color: "#d81b60",
+    width: 0.004,
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+    isDeleted: false,
+  };
+  fake.strokes.push(stroke);
+  return publicStroke(stroke);
+}
+
+function publicStroke(stroke: Stroke & { isDeleted: boolean }): Stroke {
+  return {
+    id: stroke.id,
+    pattern_id: stroke.pattern_id,
+    page_number: stroke.page_number,
+    points: stroke.points,
+    color: stroke.color,
+    width: stroke.width,
+    created_at: stroke.created_at,
+  };
+}
+
+/** Lines the fake would show, newest last, for asserting what was saved. */
+export const liveStrokes = (patternId: number) =>
+  fake.strokes.filter((s) => s.pattern_id === patternId && !s.isDeleted);
+
 /**
  * Every pattern has one whiteboard, as on the real API. Its id is derived from the
  * pattern's so seeding boards never shifts the ids tests rely on.
@@ -236,6 +277,8 @@ const clipNotFound = (id: unknown) =>
   error(404, "clip_not_found", `Clip ${String(id)} does not exist.`);
 const noteNotFound = (id: unknown) =>
   error(404, "note_not_found", `Note ${String(id)} does not exist.`);
+const strokeNotFound = (id: unknown) =>
+  error(404, "stroke_not_found", `Stroke ${String(id)} does not exist.`);
 
 /** One of her patterns in her library (not deleted). */
 function ownPattern(user: StoredUser, id: unknown) {
@@ -441,6 +484,7 @@ export const handlers: RequestHandler[] = [
     fake.patterns = fake.patterns.filter((p) => p !== pattern);
     fake.clips = fake.clips.filter((c) => c.pattern_id !== pattern.id);
     fake.notes = fake.notes.filter((n) => n.pattern_id !== pattern.id);
+    fake.strokes = fake.strokes.filter((s) => s.pattern_id !== pattern.id);
     fake.boardItems.delete(pattern.id);
     return new HttpResponse(null, { status: 204 });
   }),
@@ -588,6 +632,78 @@ export const handlers: RequestHandler[] = [
     if (!note) return noteNotFound(params.noteId);
     note.isDeleted = true;
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/strokes`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const pageNumber = url.searchParams.get("page_number");
+    const strokes = liveStrokes(pattern.id)
+      .filter((s) => pageNumber === null || s.page_number === Number(pageNumber))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: strokes.slice((page - 1) * pageSize, page * pageSize).map(publicStroke),
+      total: strokes.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/strokes`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as StrokeCreate;
+    const stroke = {
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      page_number: body.page_number,
+      points: body.points,
+      color: body.color.toLowerCase(),
+      width: body.width,
+      created_at: new Date().toISOString(),
+      isDeleted: false,
+    };
+    fake.strokes.push(stroke);
+    return HttpResponse.json(publicStroke(stroke), {
+      status: 201,
+      headers: {
+        Location: `/api/v1/patterns/${String(pattern.id)}/strokes/${String(stroke.id)}`,
+      },
+    });
+  }),
+
+  http.delete(`${API}/patterns/:id/strokes/:strokeId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const stroke = liveStrokes(pattern.id).find((s) => s.id === Number(params.strokeId));
+    if (!stroke) return strokeNotFound(params.strokeId);
+    stroke.isDeleted = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${API}/patterns/:id/strokes/:strokeId/restore`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const stroke = fake.strokes.find(
+      (s) => s.id === Number(params.strokeId) && s.pattern_id === pattern.id,
+    );
+    if (!stroke) return strokeNotFound(params.strokeId);
+    if (!stroke.isDeleted) {
+      return error(409, "stroke_not_erased", `Stroke ${String(stroke.id)} has not been erased.`);
+    }
+    stroke.isDeleted = false;
+    return HttpResponse.json(publicStroke(stroke));
   }),
 
   http.get(`${API}/patterns/:id/whiteboards`, ({ params }) => {

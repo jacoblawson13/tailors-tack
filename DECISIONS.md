@@ -544,6 +544,38 @@ Covers the backend for AT-5.6, 5.7 and the drawing half of 5.8. The drawing tool
 
 **Migration `0009` creates the `strokes` table** with an index on `(pattern_id, page_number)`, because the viewer reads one page at a time.
 
+## Backlog item 5, Step 4: the drawing tool
+
+Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team's answers from 2026-10-15 (see Step 3).
+
+**A Draw button in the viewer's toolbar turns draw mode on and off.** It sits between Notes and "Clip an area" (which stays last, for the clip tool's keyboard path). While it is on, a second row shows Pen and Eraser (one pressed at a time, shown by underline as well as colour), a Colour picker and Undo. Draw mode and the clip tool are one at a time: both take over a drag on the page, so turning one on turns the other off.
+
+**Draw mode is off each time a pattern opens.** Notes and the clip tool are remembered per pattern (Story 6), but draw mode stops a finger from scrolling, so reopening a pattern in it would feel broken. Alternative: remember it like the clip tool. Not taken for that reason.
+
+**A finger, an Apple Pencil and a mouse all draw** (team answer). Pointer Events give one code path for all three. While a line is being drawn, any other pointer (a second finger, a resting palm) is ignored. The browser's smoothed-out in-between positions (`getCoalescedEvents`) are used when it has them, so fast Pencil lines stay smooth. Points closer than one screen pixel to the last are dropped, and a line stops growing at the server's 10,000-point limit.
+
+**Our own scroll bar, along the right edge, only in draw mode** (team answer: "a scroll bar on the side"). Safari on the iPad does not let anyone drag its own scroll bar, so one was built: drag the thumb, tap above or below it for a screen at a time, or use the arrow keys, Page Up/Down, Home and End after tabbing to it. The pages get extra room on the right so the bar does not cover them at 100% zoom. Alternative: two-finger scrolling over the page. Not taken: not what the team asked for, and it would fight Safari's own pinch-zoom.
+
+**Known limit: sideways scrolling in draw mode.** Above 100% zoom the pages scroll sideways inside their box, and in draw mode a finger on a page draws instead. Zoom back to "Fit width" (or turn Draw off) to move sideways. A second, horizontal bar can be added if it gets in the way.
+
+**The colour picker is the browser's own (`<input type="color">`).** On the iPad and the Mac it opens the system colour picker, which has a colour wheel. No new dependency. The pen starts a deep pink (`#d81b60`) that shows up on black-and-white pattern pages. Picking a colour switches back to the pen.
+
+**One pen thickness, 0.4% of the page's width** (about 3 pixels on a page filling an iPad held upright). Thickness choices were not asked for; the backend already stores a thickness per line if they are wanted later.
+
+**The eraser removes a whole line it touches** (a "stroke eraser", like Apple Notes' object eraser). It reaches 12 screen pixels around the pointer plus half the line's thickness, and fills in the path between pointer reports so a fast sweep still catches lines it crossed. Alternative: a pixel eraser that cuts lines in two. Not taken: it would mean editing saved lines, which the backend deliberately does not do (Step 3), and the team asked only for "an eraser tool".
+
+**Undo takes back her last action while the pattern is open:** a line she drew is erased; one sweep of the eraser is brought back whole, however many lines it took. The history is not saved: closing the pattern clears it. Undo is greyed out while nothing can be undone or while an undo is being saved. There is no Redo (not asked for).
+
+**Lines appear at once and are saved when the pen lifts.** A line that fails to save disappears with "That line wasn't saved." and the server's reason; an erase that fails puts the line back with "That line wasn't erased." A page whose drawings fail to load says so on the page, with Try again. Only the pages near the screen ask for their lines, as with drawing the pages themselves.
+
+**Lines are SVG over each page's canvas,** in the page's own PDF units, so they stay sharp and in place at every zoom level without redrawing. Screen readers hear "Drawings on page N: 3 lines" for a page that has any.
+
+**Drawing is pointer-only.** The accessibility floor asks for every control to work by keyboard. Every button, the colour picker and the scroll bar do; freehand drawing itself has no sensible keyboard form. Alternative: arrow keys moving a pen. Not taken: nobody would draw on a pattern that way.
+
+**Clips do not show drawings.** A clip is drawn from the PDF itself (backlog item 3), so a line drawn over a clipped area is not in the clip's picture. Whether it should be is follow-up 26.
+
+**Not changed: one existing test is flaky on `main`.** "remembers Notes and Clip mode after signing out and back in" (`PatternPage.test.tsx`) failed 6 of 8 runs on its own on unchanged `main` code, and occasionally in the full suite. After signing in, the app sometimes returns to the pattern instead of the library, so the "Pattern 1" link it waits for is not there. The sibling test in `PatternClips.test.tsx` already accepts either. Left alone because it is outside this item; worth the same fix.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -571,6 +603,7 @@ Covers the backend for AT-5.6, 5.7 and the drawing half of 5.8. The drawing tool
 23. **Moving a note:** does she ever need to move a note to a different page, or is deleting and writing it again enough?
 24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
 25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
+26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 
 ## Open decisions for the team
 

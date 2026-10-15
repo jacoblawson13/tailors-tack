@@ -12,6 +12,8 @@ import {
   type ClipCreate,
   type Note,
   type Pattern,
+  type Stroke,
+  type StrokeCreate,
   type User,
   type Whiteboard,
   type WhiteboardItem,
@@ -29,6 +31,8 @@ export const queryKeys = {
   notes: (patternId: number) => ["patterns", patternId, "notes"] as const,
   notesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "notes", { pageNumber }] as const,
+  strokesOnPage: (patternId: number, pageNumber: number) =>
+    ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
 
 /** The most clips one request returns (the API's maximum page size). */
@@ -386,6 +390,120 @@ export function useDeleteNote(patternId: number) {
       if (!response.ok) unwrap({ error, response });
     },
     onSuccess: refresh,
+  });
+}
+
+/** The most lines one request returns (the API's maximum page size). */
+export const STROKES_PAGE_SIZE = 100;
+
+/**
+ * Every line drawn on one page, in drawing order. A well-marked page can have more
+ * than one request's worth, so this keeps asking until it has them all.
+ * `enabled` is false until the page comes near the screen, so a long pattern
+ * does not ask for every page's lines at once.
+ */
+export function useStrokes(patternId: number, pageNumber: number, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.strokesOnPage(patternId, pageNumber),
+    enabled,
+    queryFn: async () => {
+      const strokes: Stroke[] = [];
+      for (let page = 1; ; page++) {
+        const result = unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/strokes", {
+            params: {
+              path: { pattern_id: patternId },
+              query: {
+                page_number: pageNumber,
+                page,
+                page_size: STROKES_PAGE_SIZE,
+                sort: "created_at",
+              },
+            },
+          }),
+        );
+        strokes.push(...result.items);
+        if (result.items.length === 0 || strokes.length >= result.total) return strokes;
+      }
+    },
+  });
+}
+
+/** Put a line back into its page's cached list, keeping drawing order. */
+function inDrawingOrder(strokes: Stroke[], stroke: Stroke): Stroke[] {
+  return [...strokes.filter((s) => s.id !== stroke.id), stroke].sort(
+    (a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id,
+  );
+}
+
+/**
+ * The three stroke writes update the page's cached lines directly instead of
+ * refetching it, so a line never blinks out and back while the page reloads.
+ */
+function useStrokeCache(patternId: number) {
+  const queryClient = useQueryClient();
+  return {
+    add: (stroke: Stroke) => {
+      queryClient.setQueryData<Stroke[]>(
+        queryKeys.strokesOnPage(patternId, stroke.page_number),
+        (strokes) => inDrawingOrder(strokes ?? [], stroke),
+      );
+    },
+    remove: (stroke: Stroke) => {
+      queryClient.setQueryData<Stroke[]>(
+        queryKeys.strokesOnPage(patternId, stroke.page_number),
+        (strokes) => strokes?.filter((s) => s.id !== stroke.id),
+      );
+    },
+  };
+}
+
+export function useDrawStroke(patternId: number) {
+  const cache = useStrokeCache(patternId);
+  return useMutation({
+    mutationFn: async (stroke: StrokeCreate): Promise<Stroke> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/strokes", {
+          params: { path: { pattern_id: patternId } },
+          body: stroke,
+        }),
+      ),
+    onSuccess: cache.add,
+  });
+}
+
+/**
+ * Erase a line: the eraser, or undoing a line just drawn. The line disappears at
+ * once and comes back if the server refuses.
+ */
+export function useEraseStroke(patternId: number) {
+  const cache = useStrokeCache(patternId);
+  return useMutation({
+    mutationFn: async (stroke: Stroke) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}",
+        { params: { path: { pattern_id: patternId, stroke_id: stroke.id } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onMutate: cache.remove,
+    onError: (_error, stroke) => {
+      cache.add(stroke);
+    },
+  });
+}
+
+/** Bring back an erased line: undoing the eraser. */
+export function useRestoreStroke(patternId: number) {
+  const cache = useStrokeCache(patternId);
+  return useMutation({
+    mutationFn: async (stroke: Stroke): Promise<Stroke> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/strokes/{stroke_id}/restore", {
+          params: { path: { pattern_id: patternId, stroke_id: stroke.id } },
+        }),
+      ),
+    onSuccess: cache.add,
   });
 }
 
