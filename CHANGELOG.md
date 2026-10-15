@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Fixed
+- Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
+- Reading position: every way out of an open pattern now asks "Save your place?" first, including the header's Pattern Clipper, My patterns and Add pattern links and the browser's Back button. Before, only the back link and Sign out asked.
+- Switching to Clips and back to the PDF keeps her on the page she was reading.
 - Whiteboard: a clip no longer flashes back to its old size or spot for a moment after it is resized or moved.
 - Whiteboard: a clip no longer keeps moving or resizing when the pointer passes over it after a release the browser missed.
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.

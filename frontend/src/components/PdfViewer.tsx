@@ -10,12 +10,7 @@ import {
 } from "react";
 
 import { errorMessage, type Stroke } from "../api/client";
-import {
-  useCreateClip,
-  useEraseStroke,
-  useRestoreStroke,
-  useSaveReadingPosition,
-} from "../api/queries";
+import { useCreateClip, useEraseStroke, useRestoreStroke } from "../api/queries";
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
@@ -303,8 +298,6 @@ function PdfPages({
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focusForm, setFocusForm] = useState(0);
   const [saved, setSaved] = useState(false);
-  const saveReadingPosition = useSaveReadingPosition(patternId);
-  const lastSavedPage = useRef(startingPage);
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
 
@@ -471,14 +464,10 @@ function PdfPages({
     }
   }, [startingPage, scrollToPage]);
 
+  // The page she is on goes up to the pattern page, which saves it only when she asks.
   useEffect(() => {
     onPageChange(current);
-
-    if (current === lastSavedPage.current) return;
-
-    lastSavedPage.current = current;
-    saveReadingPosition.mutate(current);
-  }, [current, onPageChange, saveReadingPosition]);
+  }, [current, onPageChange]);
 
   function changeZoom(level: number) {
     keepInView.current = current;

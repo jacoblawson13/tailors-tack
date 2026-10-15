@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type BlockerFunction, Link, useBlocker, useNavigate, useParams } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
 import { usePattern, usePatternFile, useSaveReadingPosition } from "../api/queries";
@@ -25,21 +25,57 @@ function Pattern({ id }: { id: number }) {
   const file = usePatternFile(id);
   const navigate = useNavigate();
   const saveReadingPosition = useSaveReadingPosition(id);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [showExitPrompt, setShowExitPrompt] = useState(false);
+  // The page she is on, once the viewer has reported it. Her place is saved only when
+  // she says so in the prompt below, never while she reads.
+  const [currentPage, setCurrentPage] = useState<number | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const registerSignOutHandler = useRegisterSignOutHandler();
   const exitActionRef = useRef<(() => void) | null>(null);
+  // Set once she has answered the prompt by leaving, so signing out is not asked twice.
+  const leavingRef = useRef(false);
+  const viewerShown = pattern.isSuccess && file.isSuccess;
+
+  // Every way out of the pattern asks first: the header's links, the back link, and the
+  // browser's own back and forward buttons. Moving within the pattern's URL does not.
+  const shouldBlock = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) =>
+      viewerShown && !leavingRef.current && currentLocation.pathname !== nextLocation.pathname,
+    [viewerShown],
+  );
+  const blocker = useBlocker(shouldBlock);
+  const showExitPrompt = blocker.state === "blocked" || signingOut;
 
   useEffect(() => {
     registerSignOutHandler((continueSignOut) => {
       exitActionRef.current = continueSignOut;
-      setShowExitPrompt(true);
+      setSigningOut(true);
     });
 
     return () => {
       registerSignOutHandler(null);
     };
   }, [registerSignOutHandler]);
+
+  function leave() {
+    if (blocker.state === "blocked") {
+      blocker.proceed();
+      return;
+    }
+    const exitAction = exitActionRef.current;
+    exitActionRef.current = null;
+    setSigningOut(false);
+    leavingRef.current = true;
+    exitAction?.();
+  }
+
+  function keepReading() {
+    if (blocker.state === "blocked") blocker.reset();
+    exitActionRef.current = null;
+    setSigningOut(false);
+  }
+
+  const savedPage = pattern.data?.last_viewed_page ?? 1;
+  const pageShown = currentPage ?? savedPage;
 
   // Another user's pattern answers 404 too, exactly like one that never existed.
   if (isNotFound(pattern.error) || isNotFound(file.error)) return <PatternNotFound />;
@@ -67,7 +103,7 @@ function Pattern({ id }: { id: number }) {
         type="button"
         className="inline-flex min-h-11 items-center text-thread underline"
         onClick={() => {
-          setShowExitPrompt(true);
+          void navigate("/patterns");
         }}
       >
         <span aria-hidden="true">←&nbsp;</span>My patterns
@@ -94,7 +130,8 @@ function Pattern({ id }: { id: number }) {
           <PdfViewer
             file={file.data}
             patternId={id}
-            initialPage={pattern.data.last_viewed_page ?? 1}
+            // Switching to Clips and back reopens the pages; keep her where she was.
+            initialPage={pageShown}
             onPageChange={setCurrentPage}
           />
         )}
@@ -112,8 +149,7 @@ function Pattern({ id }: { id: number }) {
             </h2>
 
             <p className="mt-2">
-              You’re on page {currentPage}. Your place autosaves while you read. Save this page one
-              more time before leaving?
+              You’re on page {pageShown}. Save this page so the pattern opens here next time?
             </p>
 
             {saveReadingPosition.isError && (
@@ -126,49 +162,20 @@ function Pattern({ id }: { id: number }) {
               <Button
                 disabled={saveReadingPosition.isPending}
                 onClick={() => {
-                  saveReadingPosition.mutate(currentPage, {
-                    onSuccess: () => {
-                      const exitAction = exitActionRef.current;
-                      exitActionRef.current = null;
-
-                      if (exitAction) {
-                        exitAction();
-                        return;
-                      }
-
-                      void navigate("/patterns");
-                    },
-                  });
+                  saveReadingPosition.mutate(pageShown, { onSuccess: leave });
                 }}
               >
                 {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
               </Button>
 
-              <Button
-                variant="secondary"
-                disabled={saveReadingPosition.isPending}
-                onClick={() => {
-                  const exitAction = exitActionRef.current;
-                  exitActionRef.current = null;
-
-                  if (exitAction) {
-                    exitAction();
-                    return;
-                  }
-
-                  void navigate("/patterns");
-                }}
-              >
+              <Button variant="secondary" disabled={saveReadingPosition.isPending} onClick={leave}>
                 Leave
               </Button>
 
               <Button
                 variant="secondary"
                 disabled={saveReadingPosition.isPending}
-                onClick={() => {
-                  exitActionRef.current = null;
-                  setShowExitPrompt(false);
-                }}
+                onClick={keepReading}
               >
                 Keep reading
               </Button>
