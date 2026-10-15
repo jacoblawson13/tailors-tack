@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1 import clips, health, notes, patterns, sessions, users, whiteboards
+from app.api.v1 import clips, health, notes, patterns, sessions, strokes, users, whiteboards
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
@@ -9,4 +9,5 @@ api_router.include_router(sessions.router)
 api_router.include_router(patterns.router)
 api_router.include_router(clips.router)
 api_router.include_router(notes.router)
+api_router.include_router(strokes.router)
 api_router.include_router(whiteboards.router)

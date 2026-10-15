@@ -238,6 +238,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/strokes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Strokes
+     * @description This pattern's lines, in drawing order by default. Never another pattern's.
+     */
+    get: operations["list_strokes_api_v1_patterns__pattern_id__strokes_get"];
+    put?: never;
+    /**
+     * Create Stroke
+     * @description Save one line drawn on a page of the pattern.
+     */
+    post: operations["create_stroke_api_v1_patterns__pattern_id__strokes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Erase Stroke
+     * @description Erase a line. Undo can bring it back with `restore`.
+     */
+    delete: operations["erase_stroke_api_v1_patterns__pattern_id__strokes__stroke_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Stroke
+     * @description Bring back an erased line (undoing the eraser).
+     */
+    post: operations["restore_stroke_api_v1_patterns__pattern_id__strokes__stroke_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/whiteboards": {
     parameters: {
       query?: never;
@@ -581,6 +645,17 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** Page[StrokeRead] */
+    Page_StrokeRead_: {
+      /** Items */
+      items: components["schemas"]["StrokeRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /** Page[WhiteboardRead] */
     Page_WhiteboardRead_: {
       /** Items */
@@ -681,6 +756,65 @@ export interface components {
        */
       username: string;
     };
+    /** StrokeCreate */
+    StrokeCreate: {
+      /**
+       * Color
+       * @example #d81b60
+       */
+      color: string;
+      /**
+       * Page Number
+       * @example 4
+       */
+      page_number: number;
+      /**
+       * Points
+       * @example [
+       *       [
+       *         0.1,
+       *         0.2
+       *       ],
+       *       [
+       *         0.15,
+       *         0.22
+       *       ]
+       *     ]
+       */
+      points: [number, number][];
+      /**
+       * Width
+       * @description Thickness as a fraction of the page's width.
+       * @example 0.004
+       */
+      width: number;
+    };
+    /** StrokeRead */
+    StrokeRead: {
+      /** Color */
+      color: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Id */
+      id: number;
+      /** Page Number */
+      page_number: number;
+      /** Pattern Id */
+      pattern_id: number;
+      /** Points */
+      points: number[][];
+      /** Width */
+      width: number;
+    };
+    /**
+     * StrokeSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    StrokeSort: "created_at" | "-created_at";
     /** UserRead */
     UserRead: {
       /**
@@ -1728,6 +1862,221 @@ export interface operations {
         };
       };
       /** @description The pattern is still in her library (`pattern_not_deleted`), or its title is taken (`duplicate_title`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_strokes_api_v1_patterns__pattern_id__strokes_get: {
+    parameters: {
+      query?: {
+        /** @description Only the lines on this page of the PDF. */
+        page_number?: number | null;
+        sort?: components["schemas"]["StrokeSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_StrokeRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or line in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_stroke_api_v1_patterns__pattern_id__strokes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StrokeCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StrokeRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or line in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Bad points, colour or thickness */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  erase_stroke_api_v1_patterns__pattern_id__strokes__stroke_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        stroke_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or line in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  restore_stroke_api_v1_patterns__pattern_id__strokes__stroke_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        stroke_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StrokeRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or line in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The line was never erased */
       409: {
         headers: {
           [name: string]: unknown;

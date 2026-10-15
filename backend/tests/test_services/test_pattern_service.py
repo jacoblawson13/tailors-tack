@@ -17,6 +17,7 @@ from app.core.errors import (
 from app.models.clip import Clip
 from app.models.note import Note
 from app.models.pattern import RECENTLY_DELETED_DAYS, Pattern, PatternSort
+from app.models.stroke import Stroke
 from app.models.types import utc_now
 from app.models.user import User
 from app.models.whiteboard import Whiteboard
@@ -462,6 +463,27 @@ def test_delete_forever_removes_the_patterns_notes(
     service.delete_forever(owner, pattern.id)
 
     assert _count(db_session, Note) == 0
+
+
+def test_delete_forever_removes_the_lines_drawn_on_the_pattern(
+    service: PatternService, owner: User, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+    db_session.add(
+        Stroke(
+            pattern_id=pattern.id,
+            page_number=1,
+            points=[[0.1, 0.2]],
+            color="#000000",
+            width=0.004,
+        )
+    )
+    db_session.commit()
+    service.delete(owner, pattern.id)
+
+    service.delete_forever(owner, pattern.id)
+
+    assert _count(db_session, Stroke) == 0
 
 
 def test_delete_forever_of_a_pattern_in_her_library_is_refused(

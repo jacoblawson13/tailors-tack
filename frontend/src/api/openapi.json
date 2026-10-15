@@ -436,6 +436,37 @@
         "title": "Page[PatternRead]",
         "type": "object"
       },
+      "Page_StrokeRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[StrokeRead]",
+        "type": "object"
+      },
       "Page_WhiteboardRead_": {
         "properties": {
           "items": {
@@ -677,6 +708,138 @@
         ],
         "title": "SignUpRequest",
         "type": "object"
+      },
+      "StrokeCreate": {
+        "properties": {
+          "color": {
+            "examples": [
+              "#d81b60"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "page_number": {
+            "examples": [
+              4
+            ],
+            "minimum": 1.0,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "points": {
+            "examples": [
+              [
+                [
+                  0.1,
+                  0.2
+                ],
+                [
+                  0.15,
+                  0.22
+                ]
+              ]
+            ],
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Points",
+            "type": "array"
+          },
+          "width": {
+            "description": "Thickness as a fraction of the page's width.",
+            "examples": [
+              0.004
+            ],
+            "maximum": 0.05,
+            "minimum": 0.0005,
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page_number",
+          "points",
+          "color",
+          "width"
+        ],
+        "title": "StrokeCreate",
+        "type": "object"
+      },
+      "StrokeRead": {
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "pattern_id": {
+            "title": "Pattern Id",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "pattern_id",
+          "page_number",
+          "points",
+          "color",
+          "width",
+          "created_at"
+        ],
+        "title": "StrokeRead",
+        "type": "object"
+      },
+      "StrokeSort": {
+        "description": "Whitelisted sort keys. A leading '-' means descending.",
+        "enum": [
+          "created_at",
+          "-created_at"
+        ],
+        "title": "StrokeSort",
+        "type": "string"
       },
       "UserRead": {
         "properties": {
@@ -2303,6 +2466,338 @@
         "summary": "Restore Pattern",
         "tags": [
           "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/strokes": {
+      "get": {
+        "description": "This pattern's lines, in drawing order by default. Never another pattern's.",
+        "operationId": "list_strokes_api_v1_patterns__pattern_id__strokes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the lines on this page of the PDF.",
+            "in": "query",
+            "name": "page_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the lines on this page of the PDF.",
+              "title": "Page Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StrokeSort",
+              "default": "created_at"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StrokeRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or line in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Strokes",
+        "tags": [
+          "strokes"
+        ]
+      },
+      "post": {
+        "description": "Save one line drawn on a page of the pattern.",
+        "operationId": "create_stroke_api_v1_patterns__pattern_id__strokes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrokeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrokeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or line in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad points, colour or thickness"
+          }
+        },
+        "summary": "Create Stroke",
+        "tags": [
+          "strokes"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}": {
+      "delete": {
+        "description": "Erase a line. Undo can bring it back with `restore`.",
+        "operationId": "erase_stroke_api_v1_patterns__pattern_id__strokes__stroke_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stroke_id",
+            "required": true,
+            "schema": {
+              "title": "Stroke Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or line in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Erase Stroke",
+        "tags": [
+          "strokes"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}/restore": {
+      "post": {
+        "description": "Bring back an erased line (undoing the eraser).",
+        "operationId": "restore_stroke_api_v1_patterns__pattern_id__strokes__stroke_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "stroke_id",
+            "required": true,
+            "schema": {
+              "title": "Stroke Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrokeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or line in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The line was never erased"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Restore Stroke",
+        "tags": [
+          "strokes"
         ]
       }
     },

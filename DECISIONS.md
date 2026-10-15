@@ -511,6 +511,73 @@ Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing
 
 **Not run in this session:** the Playwright smoke test (Docker was not running on this machine). It now adds a note and finds it after a reload; run `docker compose up --build --wait` and `pnpm e2e` before merging. `pnpm format:check` also fails locally on files this change did not touch, because this checkout has `core.autocrlf=true` and Prettier wants LF; CI checks out LF.
 
+## Backlog item 5, Step 3: markup backend (drawing on the PDF)
+
+Covers the backend for AT-5.6, 5.7 and the drawing half of 5.8. The drawing tool in the viewer is the next step. The plan was agreed with the team on 2026-10-15 before any code was written.
+
+**Team answers from Jacob, 2026-10-15** (the product owner had left these open in follow-up 10):
+
+| Question | Answer |
+|---|---|
+| Finger or Apple Pencil on the iPad? | Both draw while draw mode is on. A scroll bar along the side scrolls the pages (later replaced by page arrows; see Step 4). |
+| Erasing | An eraser tool, plus an Undo button. |
+| Colours | Chosen from a colour wheel. |
+| Printing drawings | A later follow-up; not built now. |
+
+**A drawing is a layer over the page; the uploaded PDF is never changed.** Each pen line (a "stroke") is saved as its own row: the page number, its points, its colour and its thickness. Alternative: write the marks into the PDF file. Not taken: it needs a PDF-editing library that is not in the locked stack, it risks damaging her original, and erasing or undoing one line would mean rewriting the whole file.
+
+**Points are fractions of the page (0 to 1, from the top-left corner),** like a clip's box. A line drawn at 100% zoom on a laptop lands in the same place at 250% on an iPad (AT-5.7). Thickness is a fraction of the page's width for the same reason, so a line gets thicker as she zooms in, as ink on paper would.
+
+**The points are one JSON column, not a row per point.** A line is always read and written whole, and SQLAlchemy's `JSON` type works on both SQLite and PostgreSQL. Alternative: a `stroke_points` table. Not taken: thousands of rows per page for no query that needs them.
+
+**Limits are our guesses** (follow-up 25): up to 10,000 points per line (about 40 seconds of slow Apple Pencil drawing), thickness from 0.05% to 5% of the page's width, and a colour as `#rrggbb`, stored lowercase. A single point is allowed: a tap makes a dot. Points outside the page are refused (422); the browser keeps them inside.
+
+**Erase is a soft delete (`DELETE .../strokes/{id}`, 204), and undoing an erase is `POST .../strokes/{id}/restore`** (200). Undoing a line just drawn is the same `DELETE`. Restoring a line that was never erased is refused with 409 `stroke_not_erased`, a state-transition rule like `pattern_not_deleted`. Alternative: hard delete, with undo re-creating the line as a new row. Not taken: the constitution prefers soft deletes, and a re-created line would get a new id and a new place in drawing order.
+
+**No edit endpoint.** A line is never changed after it is drawn: she erases it and draws again. Moving or recolouring lines was not asked for.
+
+**The list has no `q`.** The constitution asks every list for free-text search over named fields, but a line has no text to search. The `page_number` filter, `sort` (`created_at` either way) and paging are there. Oldest first is drawing order, so a later line is painted over an earlier one.
+
+**A page with more than 100 lines is read in several requests.** The constitution caps `page_size` at 100, and a well-marked page can pass that. The viewer will ask for page 2, 3 and so on until it has `total`. Alternative: a larger cap for this one endpoint. Not taken: it would break the convention every list shares.
+
+**Lines go with their pattern,** as notes do: they are hidden (404) while the pattern is in Recently Deleted, back when it is restored, and removed when it is deleted forever (`ON DELETE CASCADE`). Another user's lines answer 404 (AT-5.8).
+
+**Migration `0009` creates the `strokes` table** with an index on `(pattern_id, page_number)`, because the viewer reads one page at a time.
+
+## Backlog item 5, Step 4: the drawing tool
+
+Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team's answers from 2026-10-15 (see Step 3).
+
+**A Draw button in the viewer's toolbar turns draw mode on and off.** It sits between Notes and "Clip an area" (which stays last, for the clip tool's keyboard path). While it is on, a second row shows Pen and Eraser (one pressed at a time, shown by underline as well as colour), a Colour picker and Undo. Draw mode and the clip tool are one at a time: both take over a drag on the page, so turning one on turns the other off.
+
+**Draw mode is off each time a pattern opens.** Notes and the clip tool are remembered per pattern (Story 6), but draw mode stops a finger from scrolling, so reopening a pattern in it would feel broken. Alternative: remember it like the clip tool. Not taken for that reason.
+
+**A finger, an Apple Pencil and a mouse all draw** (team answer). Pointer Events give one code path for all three. While a line is being drawn, any other pointer (a second finger, a resting palm) is ignored. The browser's smoothed-out in-between positions (`getCoalescedEvents`) are used when it has them, so fast Pencil lines stay smooth. Points closer than one screen pixel to the last are dropped, and a line stops growing at the server's 10,000-point limit.
+
+**In draw mode, Previous and Next arrows beside the page number move through the pattern** (team decision, 2026-10-15). A finger on a page draws, so it cannot scroll. The team first asked for "a scroll bar on the side", and four versions were built and tried on a phone: a thumb mapped to the whole pattern, a swipe strip, a thumb that stayed under the finger with a page label, and that thumb with Safari's own touch scrolling cancelled. Every one still "jumped all over the place" on a real phone, while behaving in Chromium at phone size; the cause was never confirmed (best guesses: the toolbar covering the bar, and Safari's own scrolling fighting the bar's). The team then chose arrows: "a page picker where you can arrow left and right on each page". Next brings the next page's top to just below the toolbar. A page taller than the room below the toolbar is shown a screenful at a time first (less 48 pixels of overlap, so she keeps her place), and Previous goes back to a page's top before the page before it. They are buttons, so they work by keyboard too. Alternatives: the scroll bar versions above, or a page slider. Not taken: the team chose arrows after trying the bar.
+
+**Known limit: sideways scrolling in draw mode.** Above 100% zoom the pages scroll sideways inside their box, and in draw mode a finger on a page draws instead. Zoom back to "Fit width" (or turn Draw off) to move sideways. A second, horizontal bar can be added if it gets in the way.
+
+**The colour picker is the browser's own (`<input type="color">`).** On the iPad and the Mac it opens the system colour picker, which has a colour wheel. No new dependency. The pen starts a deep pink (`#d81b60`) that shows up on black-and-white pattern pages. Picking a colour switches back to the pen.
+
+**One pen thickness, 0.4% of the page's width** (about 3 pixels on a page filling an iPad held upright). Thickness choices were not asked for; the backend already stores a thickness per line if they are wanted later.
+
+**The eraser removes a whole line it touches** (a "stroke eraser", like Apple Notes' object eraser). It reaches 12 screen pixels around the pointer plus half the line's thickness, and fills in the path between pointer reports so a fast sweep still catches lines it crossed. Alternative: a pixel eraser that cuts lines in two. Not taken: it would mean editing saved lines, which the backend deliberately does not do (Step 3), and the team asked only for "an eraser tool".
+
+**Undo takes back her last action while the pattern is open:** a line she drew is erased; one sweep of the eraser is brought back whole, however many lines it took. The history is not saved: closing the pattern clears it. Undo is greyed out while nothing can be undone or while an undo is being saved. There is no Redo (not asked for).
+
+**Lines appear at once and are saved when the pen lifts.** A line that fails to save disappears with "That line wasn't saved." and the server's reason; an erase that fails puts the line back with "That line wasn't erased." A page whose drawings fail to load says so on the page, with Try again. Only the pages near the screen ask for their lines, as with drawing the pages themselves.
+
+**Lines are SVG over each page's canvas,** in the page's own PDF units, so they stay sharp and in place at every zoom level without redrawing. Screen readers hear "Drawings on page N: 3 lines" for a page that has any.
+
+**Drawing is pointer-only.** The accessibility floor asks for every control to work by keyboard. Every button, the colour picker and the page arrows do; freehand drawing itself has no sensible keyboard form. Alternative: arrow keys moving a pen. Not taken: nobody would draw on a pattern that way.
+
+**On a phone, the top bars take less room** (team request, 2026-10-15: "the task bar at the top takes up too much of the screen on any mobile version"). Below tablet width (640 pixels): the app header scrolls away with the page instead of sticking; Go to page and zoom fold behind a More button; the viewer's buttons are narrower; and the draw and clip hints are kept for screen readers only. The hints are screen-reader-only below laptop width (1024 pixels), so an iPad held upright also gets the room. In draw mode on an iPhone-sized screen this takes the toolbar from about 230 pixels to about 175, and the header (about 155 pixels) no longer stays on screen. Alternatives: a menu button for the header links, or hiding the toolbar while drawing. Not taken: bigger changes than the ask needed; either can follow if the phone still feels cramped.
+
+**Clips do not show drawings.** A clip is drawn from the PDF itself (backlog item 3), so a line drawn over a clipped area is not in the clip's picture. Whether it should be is follow-up 26.
+
+**Not changed: one existing test is flaky on `main`.** "remembers Notes and Clip mode after signing out and back in" (`PatternPage.test.tsx`) failed 6 of 8 runs on its own on unchanged `main` code, and occasionally in the full suite. After signing in, the app sometimes returns to the pattern instead of the library, so the "Pattern 1" link it waits for is not there. The sibling test in `PatternClips.test.tsx` already accepts either. Left alone because it is outside this item; worth the same fix.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -522,7 +589,7 @@ Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing
 7. *(Answered 2026-10-09: a separate display name.)* **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
 8. **Notes on the laptop:** can a laptop-only user create, edit and delete notes, or only read them? We assumed full use on both.
 9. *(Partly answered 2026-10-09: tied to a page; the team confirmed on 2026-10-13 that the sidebar shows only the current page's notes. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
-10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
+10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo answered by the team on 2026-10-15: an eraser tool, an Undo button, and a colour wheel. Confirm with her. Printing drawings is not built yet.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
 12. *(Answered 2026-10-09: free arrangement on a whiteboard, no groups or folders.)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
 13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns, can one clip sit on several boards, and which board does a new clip go on? One board per pattern is built for now.)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
@@ -537,9 +604,12 @@ Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing
 22. **Note length:** is 2,000 characters enough for one note?
 23. **Moving a note:** does she ever need to move a note to a different page, or is deleting and writing it again enough?
 24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
+25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
+26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 
 ## Open decisions for the team
 
 1. **Where to host,** and how HTTPS is provided. *(On hold by the team, 2026-10-09.)* Required before she can use it on her iPad away from home.
 2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.
 3. **Six acceptance tests from the older draft are not in the revised one:** failed upload recovery, Large Pattern within time T, search with no matches, attaching a note to a clip, position kept after signing out and in, and direct-URL privacy for a clip. Restore them, or confirm they were cut on purpose.
+4. **Printing drawings** (team, 2026-10-15: a later follow-up). The product owner said drawings should show when she prints, but the app has no print button, and the browser's own print does not include the drawn pages. Needs its own backlog item.

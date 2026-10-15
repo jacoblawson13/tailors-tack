@@ -28,23 +28,23 @@ export function Layout() {
     if (!shell || !header) return;
 
     const updateHeaderHeight = () => {
-      shell.style.setProperty("--app-header-height", `${String(header.offsetHeight)}px`);
+      // On a phone the header scrolls away with the page (it is not sticky there), so
+      // the bars that stick below it stick to the very top instead.
+      const sticks = getComputedStyle(header).position === "sticky";
+      const height = sticks ? header.offsetHeight : 0;
+      shell.style.setProperty("--app-header-height", `${String(height)}px`);
     };
 
     updateHeaderHeight();
-
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", updateHeaderHeight);
-      return () => {
-        window.removeEventListener("resize", updateHeaderHeight);
-      };
-    }
-
-    const observer = new ResizeObserver(updateHeaderHeight);
-    observer.observe(header);
+    // Turning a phone or resizing a window can cross the width where the header sticks.
+    window.addEventListener("resize", updateHeaderHeight);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateHeaderHeight);
+    observer?.observe(header);
 
     return () => {
-      observer.disconnect();
+      window.removeEventListener("resize", updateHeaderHeight);
+      observer?.disconnect();
     };
   }, []);
 
@@ -53,7 +53,7 @@ export function Layout() {
       <div ref={shellRef} className="min-h-dvh [--app-header-height:61px]">
         <header
           ref={headerRef}
-          className="sticky top-0 z-50 border-b border-ink/10 bg-white/95 backdrop-blur"
+          className="relative z-50 border-b border-ink/10 bg-white/95 backdrop-blur sm:sticky sm:top-0"
         >
           <nav
             aria-label="Main"

@@ -128,6 +128,29 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: "My patterns" }).first().click();
   });
 
+  await test.step("draw a line on the page and find it there after a reload", async () => {
+    await page.getByRole("link", { name: title }).click();
+    await page.getByRole("button", { name: "Draw" }).click();
+    await expect(page.getByRole("button", { name: "Next page" })).toBeVisible();
+    const surface = page.getByRole("application", { name: "Draw on page 1" });
+    await surface.scrollIntoViewIfNeeded();
+    const box = await surface.boundingBox();
+    if (!box) throw new Error("Page 1 is not on screen.");
+    // Start well below the page's top edge, which can sit under the sticky toolbar.
+    const top = Math.max(box.y, 0) + 300;
+    await page.mouse.move(box.x + box.width * 0.2, top);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, top + 80, { steps: 8 });
+    await page.mouse.up();
+    const drawings = page.getByRole("img", { name: "Drawings on page 1: 1 line" });
+    await expect(drawings).toBeVisible();
+
+    await page.reload();
+    await expect(drawings).toBeVisible();
+    await expect(drawings.locator("polyline")).toHaveCount(1);
+    await page.getByRole("link", { name: "My patterns" }).first().click();
+  });
+
   await test.step("sign out", async () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
