@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { http } from "msw";
+import { delay, http } from "msw";
 
 import { error, fake, seedBoardItem, seedClip, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
@@ -305,6 +305,53 @@ describe("Clips whiteboard", () => {
     expect(shown.lastIndexOf("408px at 0px,0px")).toBe(0);
     expect(shown.filter((step) => step === "612px at 0px,0px")).toHaveLength(1);
     expect(shown.at(-1)).toBe("612px at 100px,50px");
+  });
+
+  it("stays where she left it when she drags it again before the first move has saved", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    // A slow connection: each move reaches the server a moment after she lets go.
+    server.use(
+      http.put("*/api/v1/patterns/:id/whiteboards/:boardId/items/:clipId", async () => {
+        await delay(150);
+      }),
+    );
+    const user = userEvent.setup();
+    await openBoard(user);
+    const spot = await spotOf("Yardage, page 1");
+    const shown: string[] = [];
+    const record = () => {
+      const now = `${spot.style.left},${spot.style.top}`;
+      if (shown.at(-1) !== now) shown.push(now);
+    };
+    record();
+    const observer = new MutationObserver(record);
+    observer.observe(spot, { attributes: true });
+
+    await drag(user, "Yardage, page 1", 100, 0);
+    await drag(user, "Yardage, page 1", 100, 0);
+    // Wait for both saves, and the board reloads that follow them, to finish.
+    await vi.waitFor(() => {
+      expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 200, y: 0 }]);
+    });
+    await delay(400);
+    await drag(user, "Yardage, page 1", 100, 0);
+    await vi.waitFor(() => {
+      expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 300, y: 0 }]);
+    });
+    await delay(400);
+    observer.disconnect();
+
+    // Each drag's halfway point, then where she let go; never back to an older spot.
+    expect(shown).toEqual([
+      "0px,0px",
+      "50px,0px",
+      "100px,0px",
+      "150px,0px",
+      "200px,0px",
+      "250px,0px",
+      "300px,0px",
+    ]);
   });
 
   it("puts the old size back and says so when a resize isn't saved", async () => {

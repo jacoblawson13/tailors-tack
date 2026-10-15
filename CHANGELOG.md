@@ -8,6 +8,7 @@
   - Headings use Lexend and body text uses Figtree, both stored in the repo.
 
 ### Fixed
+- Whiteboard: a clip dragged twice in quick succession no longer jumps back to where it was one move ago. The board now reloads only after the last of several quick moves has saved, so an early reload can't undo a later move.
 - Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
 - Reading position: every way out of an open pattern now asks "Save your place?" first, including the header's Pattern Clipper, My patterns and Add pattern links and the browser's Back button. Before, only the back link and Sign out asked.
 - Switching to Clips and back to the PDF keeps her on the page she was reading.
