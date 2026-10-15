@@ -1,9 +1,11 @@
-import { Link, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
-import { usePattern, usePatternFile } from "../api/queries";
+import { usePattern, usePatternFile, useSaveReadingPosition } from "../api/queries";
 import { Button } from "../components/Button";
 import { PdfViewer } from "../components/PdfViewer";
+import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
   const id = Number(raw);
@@ -21,6 +23,23 @@ export function PatternPage() {
 function Pattern({ id }: { id: number }) {
   const pattern = usePattern(id);
   const file = usePatternFile(id);
+  const navigate = useNavigate();
+  const saveReadingPosition = useSaveReadingPosition(id);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showExitPrompt, setShowExitPrompt] = useState(false);
+  const registerSignOutHandler = useRegisterSignOutHandler();
+  const exitActionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    registerSignOutHandler((continueSignOut) => {
+      exitActionRef.current = continueSignOut;
+      setShowExitPrompt(true);
+    });
+
+    return () => {
+      registerSignOutHandler(null);
+    };
+  }, [registerSignOutHandler]);
 
   // Another user's pattern answers 404 too, exactly like one that never existed.
   if (isNotFound(pattern.error) || isNotFound(file.error)) return <PatternNotFound />;
@@ -44,9 +63,15 @@ function Pattern({ id }: { id: number }) {
 
   return (
     <article aria-labelledby="pattern-heading">
-      <Link to="/patterns" className="inline-flex min-h-11 items-center text-thread underline">
+      <button
+        type="button"
+        className="inline-flex min-h-11 items-center text-thread underline"
+        onClick={() => {
+          setShowExitPrompt(true);
+        }}
+      >
         <span aria-hidden="true">←&nbsp;</span>My patterns
-      </Link>
+      </button>
       <h1 id="pattern-heading" className="mt-2 text-2xl font-semibold">
         {pattern.data.title}
       </h1>
@@ -70,9 +95,87 @@ function Pattern({ id }: { id: number }) {
             file={file.data}
             patternId={id}
             initialPage={pattern.data.last_viewed_page ?? 1}
+            onPageChange={setCurrentPage}
           />
         )}
       </div>
+      {showExitPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="save-place-heading"
+            className="w-full max-w-md rounded-md bg-paper p-6 shadow-lg"
+          >
+            <h2 id="save-place-heading" className="text-xl font-semibold">
+              Save your place?
+            </h2>
+
+            <p className="mt-2">
+              You’re on page {currentPage}. Your place autosaves while you read. Save this page one
+              more time before leaving?
+            </p>
+
+            {saveReadingPosition.isError && (
+              <p role="alert" className="mt-3">
+                We couldn’t save your place. {errorMessage(saveReadingPosition.error)}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button
+                disabled={saveReadingPosition.isPending}
+                onClick={() => {
+                  saveReadingPosition.mutate(currentPage, {
+                    onSuccess: () => {
+                      const exitAction = exitActionRef.current;
+                      exitActionRef.current = null;
+
+                      if (exitAction) {
+                        exitAction();
+                        return;
+                      }
+
+                      void navigate("/patterns");
+                    },
+                  });
+                }}
+              >
+                {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
+              </Button>
+
+              <Button
+                variant="secondary"
+                disabled={saveReadingPosition.isPending}
+                onClick={() => {
+                  const exitAction = exitActionRef.current;
+                  exitActionRef.current = null;
+
+                  if (exitAction) {
+                    exitAction();
+                    return;
+                  }
+
+                  void navigate("/patterns");
+                }}
+              >
+                Leave
+              </Button>
+
+              <Button
+                variant="secondary"
+                disabled={saveReadingPosition.isPending}
+                onClick={() => {
+                  exitActionRef.current = null;
+                  setShowExitPrompt(false);
+                }}
+              >
+                Keep reading
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

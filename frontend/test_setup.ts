@@ -39,6 +39,7 @@ afterEach(() => {
   server.resetHandlers();
   resetFake();
   resetFakePdf();
+  window.localStorage.clear();
   scrollIntoView.mockClear();
   resetScroll();
   cleanup();
