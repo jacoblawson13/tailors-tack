@@ -61,12 +61,12 @@ export function Layout() {
           >
             <Link
               to="/"
-              className="mr-auto inline-flex min-h-11 items-center text-lg font-semibold"
+              className="mr-auto inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold tracking-wide uppercase"
             >
-              <span aria-hidden="true" className="mr-2 text-thread">
-                ✂
+              <img src="/tailors-tac-mark.png" alt="" width={36} height={36} className="size-9" />
+              <span>
+                <span className="text-navy">Tailors</span> <span className="text-sky">Tac</span>
               </span>
-              Pattern Clipper
             </Link>
             {user && (
               <>
