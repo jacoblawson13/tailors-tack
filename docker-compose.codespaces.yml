@@ -1,0 +1,11 @@
+# Codespaces fallback when Docker bridge traffic between containers times out.
+# Keep the standard Compose network unchanged for normal deployments.
+# Run: docker compose -f docker-compose.yml -f docker-compose.codespaces.yml up --build -d --wait
+services:
+  backend:
+    ports:
+      - "8080:8080"
+  frontend:
+    ports: !reset []
+    networks: !reset []
+    network_mode: service:backend

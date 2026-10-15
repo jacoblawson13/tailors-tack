@@ -624,3 +624,6 @@ Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team
 Reusable tags are fetched across all API pages so the UI does not impose an undocumented 100-tag limit. Designer Tags moves to migration 0010 because current main already owns revision 0007. The upgrade preserves databases created by the old unpublished tags branch instead of requiring a destructive reset. The tag editor is a separate component within the current pattern page so reading-position hooks keep their existing lifecycle.
 
 The optional Codespaces Compose override shares the frontend/backend network namespace to avoid the observed inter-container bridge timeout. Changing host firewall rules was not chosen; the standard deployment topology is retained in docker-compose.yml.
+
+
+Sign-out navigation belongs to the mutation hook rather than a per-call button callback: guard-driven unmounting can suppress the latter. Saved tags are removed together with pattern data on sign-out to prevent cross-account cached suggestions. The deployment check restarts namespace owners before dependents and matches health states exactly.

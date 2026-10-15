@@ -102,3 +102,6 @@
 - Fixed reusable tags disappearing beyond the first 100 and added regression/browser coverage.
 - Resolved competing migration 0007 revisions with a data-preserving 0010 upgrade.
 - Added an optional Codespaces Docker configuration for inter-container bridge timeouts.
+
+- Fixed sign-out navigation and cleared saved tags between accounts, with a delayed-response regression test.
+- Made deployment restart checks ordered and health-state matching exact.
