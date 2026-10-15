@@ -50,6 +50,19 @@ async function openPage() {
 }
 
 describe("Upload page", () => {
+  it("offers saved tags beyond the first API page", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (!pattern) throw new Error("Missing seeded pattern");
+    pattern.designer_tags = Array.from(
+      { length: 101 },
+      (_, i) => "Saved " + String(i).padStart(3, "0"),
+    );
+    renderRoute("/patterns/new");
+    expect(await screen.findByRole("checkbox", { name: "Saved 100" })).toBeVisible();
+  });
+
   it("offers saved custom Designer Tags for reuse", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);

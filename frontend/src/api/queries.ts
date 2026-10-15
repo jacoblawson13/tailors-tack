@@ -112,12 +112,24 @@ export function usePatterns(page: number) {
 export function useDesignerTags() {
   return useQuery({
     queryKey: queryKeys.designerTags,
-    queryFn: async (): Promise<DesignerTagPage> =>
-      unwrap(
+    queryFn: async (): Promise<DesignerTagPage> => {
+      const first = unwrap(
         await api.GET("/api/v1/patterns/designer-tags", {
           params: { query: { page: 1, page_size: 100, sort: "tag" } },
         }),
-      ),
+      );
+      const items = [...first.items];
+      for (let page = 2; items.length < first.total; page += 1) {
+        const next = unwrap(
+          await api.GET("/api/v1/patterns/designer-tags", {
+            params: { query: { page, page_size: 100, sort: "tag" } },
+          }),
+        );
+        items.push(...next.items);
+        if (next.items.length === 0) break;
+      }
+      return { ...first, items };
+    },
   });
 }
 
