@@ -107,7 +107,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: "My patterns" }).first().click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
-      .getByRole("button", { name: "Leave" })
+      .getByRole("button", { name: "Leave", exact: true })
       .click();
   });
 
@@ -132,7 +132,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: "My patterns" }).first().click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
-      .getByRole("button", { name: "Leave" })
+      .getByRole("button", { name: "Leave", exact: true })
       .click();
   });
 
@@ -159,7 +159,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: "My patterns" }).first().click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
-      .getByRole("button", { name: "Leave" })
+      .getByRole("button", { name: "Leave", exact: true })
       .click();
   });
 
