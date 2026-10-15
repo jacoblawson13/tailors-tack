@@ -7,7 +7,17 @@
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
 
-import type { Clip, ClipCreate, Pattern, PatternPage, User, WhiteboardItem } from "../api/client";
+import type {
+  Clip,
+  ClipCreate,
+  Note,
+  Pattern,
+  PatternPage,
+  Stroke,
+  StrokeCreate,
+  User,
+  WhiteboardItem,
+} from "../api/client";
 
 interface StoredUser extends User {
   password: string;
@@ -17,6 +27,8 @@ interface FakeState {
   users: StoredUser[];
   patterns: (Pattern & { ownerId: number })[];
   clips: (Clip & { isDeleted: boolean })[];
+  notes: (Note & { isDeleted: boolean })[];
+  strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
   signedInUserId: number | null;
@@ -27,6 +39,8 @@ export const fake: FakeState = {
   users: [],
   patterns: [],
   clips: [],
+  notes: [],
+  strokes: [],
   boardItems: new Map(),
   signedInUserId: null,
   nextId: 1,
@@ -36,6 +50,8 @@ export function resetFake(): void {
   fake.users = [];
   fake.patterns = [];
   fake.clips = [];
+  fake.notes = [];
+  fake.strokes = [];
   fake.boardItems = new Map();
   fake.signedInUserId = null;
   fake.nextId = 1;
@@ -67,6 +83,7 @@ export function seedPatterns(count: number, ownerId: number): void {
       designer_tags: [],
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
+      last_viewed_page: null,
       created_at: new Date(Date.UTC(2026, 0, i)).toISOString(),
       deleted_at: null,
       purge_at: null,
@@ -93,6 +110,7 @@ export function seedDeletedPattern(
     designer_tags: [],
     file_size_bytes: 2_124_237,
     original_filename: "deleted.pdf",
+    last_viewed_page: null,
     created_at: "2026-09-01T12:00:00.000Z",
     deleted_at: new Date(deletedAt).toISOString(),
     purge_at: new Date(deletedAt + RECENTLY_DELETED_MS).toISOString(),
@@ -119,6 +137,67 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
   fake.clips.push(clip);
   return publicClip(clip);
 }
+
+/** Add a note to a page of a pattern. Returns it. */
+export function seedNote(patternId: number, changes: Partial<Note> = {}): Note {
+  const note = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    page_number: 1,
+    body: "Ease the sleeve cap",
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+    isDeleted: false,
+  };
+  fake.notes.push(note);
+  return publicNote(note);
+}
+
+function publicNote(note: Note & { isDeleted: boolean }): Note {
+  return {
+    id: note.id,
+    pattern_id: note.pattern_id,
+    page_number: note.page_number,
+    body: note.body,
+    created_at: note.created_at,
+  };
+}
+
+/** Add a line drawn on a page of a pattern. Returns it. */
+export function seedStroke(patternId: number, changes: Partial<Stroke> = {}): Stroke {
+  const stroke = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    page_number: 1,
+    points: [
+      [0.1, 0.1],
+      [0.2, 0.2],
+    ],
+    color: "#d81b60",
+    width: 0.004,
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+    isDeleted: false,
+  };
+  fake.strokes.push(stroke);
+  return publicStroke(stroke);
+}
+
+function publicStroke(stroke: Stroke & { isDeleted: boolean }): Stroke {
+  return {
+    id: stroke.id,
+    pattern_id: stroke.pattern_id,
+    page_number: stroke.page_number,
+    points: stroke.points,
+    color: stroke.color,
+    width: stroke.width,
+    created_at: stroke.created_at,
+  };
+}
+
+/** Lines the fake would show, newest last, for asserting what was saved. */
+export const liveStrokes = (patternId: number) =>
+  fake.strokes.filter((s) => s.pattern_id === patternId && !s.isDeleted);
 
 /**
  * Every pattern has one whiteboard, as on the real API. Its id is derived from the
@@ -184,6 +263,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     designer_tags: pattern.designer_tags,
     file_size_bytes: pattern.file_size_bytes,
     original_filename: pattern.original_filename,
+    last_viewed_page: pattern.last_viewed_page,
     created_at: pattern.created_at,
     deleted_at: pattern.deleted_at,
     purge_at: pattern.purge_at,
@@ -198,6 +278,10 @@ const patternNotFound = (id: unknown) =>
   error(404, "pattern_not_found", `Pattern ${String(id)} does not exist.`);
 const clipNotFound = (id: unknown) =>
   error(404, "clip_not_found", `Clip ${String(id)} does not exist.`);
+const noteNotFound = (id: unknown) =>
+  error(404, "note_not_found", `Note ${String(id)} does not exist.`);
+const strokeNotFound = (id: unknown) =>
+  error(404, "stroke_not_found", `Stroke ${String(id)} does not exist.`);
 
 /** One of her patterns in her library (not deleted). */
 function ownPattern(user: StoredUser, id: unknown) {
@@ -231,6 +315,23 @@ const titleTaken = (user: StoredUser, title: string) =>
 
 function liveClip(patternId: number, id: unknown) {
   return fake.clips.find((c) => c.id === Number(id) && c.pattern_id === patternId && !c.isDeleted);
+}
+
+function liveNote(patternId: number, id: unknown) {
+  return fake.notes.find((n) => n.id === Number(id) && n.pattern_id === patternId && !n.isDeleted);
+}
+
+/** The real API's 422 for note text that is blank once trimmed, or over 2,000 characters. */
+function badNoteBody(body: string | undefined) {
+  const text = body?.trim() ?? "";
+  if (text.length >= 1 && text.length <= 2000) return null;
+  return error(
+    422,
+    "validation_error",
+    text
+      ? "body.body: String should have at most 2000 characters"
+      : "body.body: String should have at least 1 character",
+  );
 }
 
 /** Blank or missing means untitled, as on the real API. */
@@ -364,6 +465,7 @@ export const handlers: RequestHandler[] = [
       designer_tags: designerTags,
       file_size_bytes: file.size,
       original_filename: file.name,
+      last_viewed_page: null,
       created_at: new Date().toISOString(),
       deleted_at: null,
       purge_at: null,
@@ -422,6 +524,8 @@ export const handlers: RequestHandler[] = [
     if (!pattern) return patternNotFound(params.id);
     fake.patterns = fake.patterns.filter((p) => p !== pattern);
     fake.clips = fake.clips.filter((c) => c.pattern_id !== pattern.id);
+    fake.notes = fake.notes.filter((n) => n.pattern_id !== pattern.id);
+    fake.strokes = fake.strokes.filter((s) => s.pattern_id !== pattern.id);
     fake.boardItems.delete(pattern.id);
     return new HttpResponse(null, { status: 204 });
   }),
@@ -487,6 +591,160 @@ export const handlers: RequestHandler[] = [
     if (!clip) return clipNotFound(params.clipId);
     clip.isDeleted = true;
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/notes`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const pageNumber = url.searchParams.get("page_number");
+    const notes = fake.notes
+      .filter(
+        (n) =>
+          n.pattern_id === pattern.id &&
+          !n.isDeleted &&
+          (pageNumber === null || n.page_number === Number(pageNumber)),
+      )
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: notes.slice((page - 1) * pageSize, page * pageSize).map(publicNote),
+      total: notes.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/notes`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as { page_number: number; body: string };
+    const invalid = badNoteBody(body.body);
+    if (invalid) return invalid;
+    const note = {
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      page_number: body.page_number,
+      body: body.body.trim(),
+      created_at: new Date().toISOString(),
+      isDeleted: false,
+    };
+    fake.notes.push(note);
+    return HttpResponse.json(publicNote(note), {
+      status: 201,
+      headers: { Location: `/api/v1/patterns/${String(pattern.id)}/notes/${String(note.id)}` },
+    });
+  }),
+
+  http.get(`${API}/patterns/:id/notes/:noteId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const note = liveNote(pattern.id, params.noteId);
+    return note ? HttpResponse.json(publicNote(note)) : noteNotFound(params.noteId);
+  }),
+
+  http.patch(`${API}/patterns/:id/notes/:noteId`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const note = liveNote(pattern.id, params.noteId);
+    if (!note) return noteNotFound(params.noteId);
+    const body = (await request.json()) as { body: string };
+    const invalid = badNoteBody(body.body);
+    if (invalid) return invalid;
+    note.body = body.body.trim();
+    return HttpResponse.json(publicNote(note));
+  }),
+
+  http.delete(`${API}/patterns/:id/notes/:noteId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const note = liveNote(pattern.id, params.noteId);
+    if (!note) return noteNotFound(params.noteId);
+    note.isDeleted = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/strokes`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const pageNumber = url.searchParams.get("page_number");
+    const strokes = liveStrokes(pattern.id)
+      .filter((s) => pageNumber === null || s.page_number === Number(pageNumber))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: strokes.slice((page - 1) * pageSize, page * pageSize).map(publicStroke),
+      total: strokes.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/strokes`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as StrokeCreate;
+    const stroke = {
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      page_number: body.page_number,
+      points: body.points,
+      color: body.color.toLowerCase(),
+      width: body.width,
+      created_at: new Date().toISOString(),
+      isDeleted: false,
+    };
+    fake.strokes.push(stroke);
+    return HttpResponse.json(publicStroke(stroke), {
+      status: 201,
+      headers: {
+        Location: `/api/v1/patterns/${String(pattern.id)}/strokes/${String(stroke.id)}`,
+      },
+    });
+  }),
+
+  http.delete(`${API}/patterns/:id/strokes/:strokeId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const stroke = liveStrokes(pattern.id).find((s) => s.id === Number(params.strokeId));
+    if (!stroke) return strokeNotFound(params.strokeId);
+    stroke.isDeleted = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${API}/patterns/:id/strokes/:strokeId/restore`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const stroke = fake.strokes.find(
+      (s) => s.id === Number(params.strokeId) && s.pattern_id === pattern.id,
+    );
+    if (!stroke) return strokeNotFound(params.strokeId);
+    if (!stroke.isDeleted) {
+      return error(409, "stroke_not_erased", `Stroke ${String(stroke.id)} has not been erased.`);
+    }
+    stroke.isDeleted = false;
+    return HttpResponse.json(publicStroke(stroke));
   }),
 
   http.get(`${API}/patterns/:id/whiteboards`, ({ params }) => {
@@ -561,6 +819,26 @@ export const handlers: RequestHandler[] = [
       return HttpResponse.json(item, { status: created ? 201 : 200 });
     },
   ),
+
+  http.put(`${API}/patterns/:id/reading-position`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+
+    const body = (await request.json()) as { page: number };
+    if (!Number.isInteger(body.page) || body.page < 1) {
+      return error(
+        422,
+        "validation_error",
+        "body.page: Input should be greater than or equal to 1",
+      );
+    }
+
+    pattern.last_viewed_page = body.page;
+    return HttpResponse.json(publicPattern(pattern));
+  }),
 
   http.get(`${API}/patterns/:id/file`, ({ params }) => {
     const user = currentUser();

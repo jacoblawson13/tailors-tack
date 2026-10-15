@@ -3,6 +3,7 @@
  * Components never call fetch or the API client directly.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 
 import {
   api,
@@ -11,7 +12,10 @@ import {
   type Clip,
   type ClipCreate,
   type DesignerTagPage,
+  type Note,
   type Pattern,
+  type Stroke,
+  type StrokeCreate,
   type User,
   type Whiteboard,
   type WhiteboardItem,
@@ -27,12 +31,20 @@ export const queryKeys = {
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
   whiteboard: (patternId: number) => ["patterns", patternId, "whiteboard"] as const,
+  notes: (patternId: number) => ["patterns", patternId, "notes"] as const,
+  notesOnPage: (patternId: number, pageNumber: number) =>
+    ["patterns", patternId, "notes", { pageNumber }] as const,
+  strokesOnPage: (patternId: number, pageNumber: number) =>
+    ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
 
 /** The most clips one request returns (the API's maximum page size). */
 export const CLIPS_PAGE_SIZE = 100;
 
 export const PAGE_SIZE = 25;
+
+/** The most notes the sidebar reads for one page (the API's maximum page size). */
+export const NOTES_PAGE_SIZE = 100;
 
 /** The signed-in user, or null if nobody is signed in. Not signed in is not an error. */
 export function useCurrentUser() {
@@ -82,6 +94,7 @@ export function useSignIn() {
 
 export function useSignOut() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   return useMutation({
     mutationFn: async () => {
       const { response } = await api.DELETE("/api/v1/sessions/current");
@@ -92,7 +105,10 @@ export function useSignOut() {
     onSuccess: () => {
       // Forget everything that belonged to the signed-in user.
       queryClient.removeQueries({ queryKey: queryKeys.patterns });
+      queryClient.removeQueries({ queryKey: queryKeys.designerTags });
       queryClient.setQueryData(queryKeys.currentUser, null);
+      // Hook callbacks still run if the auth guard unmounts the sign-out button.
+      void navigate("/sign-in", { replace: true });
     },
   });
 }
@@ -208,6 +224,23 @@ export function usePattern(id: number) {
       unwrap(
         await api.GET("/api/v1/patterns/{pattern_id}", { params: { path: { pattern_id: id } } }),
       ),
+  });
+}
+
+export function useSaveReadingPosition(patternId: number) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (page: number): Promise<Pattern> =>
+      unwrap(
+        await api.PUT("/api/v1/patterns/{pattern_id}/reading-position", {
+          params: { path: { pattern_id: patternId } },
+          body: { page },
+        }),
+      ),
+    onSuccess: (pattern) => {
+      queryClient.setQueryData(queryKeys.pattern(patternId), pattern);
+    },
   });
 }
 
@@ -348,6 +381,184 @@ export function useDeleteClip(patternId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
     },
+  });
+}
+
+/** The notes for one page of a pattern, oldest first: what the notes sidebar shows. */
+export function useNotes(patternId: number, pageNumber: number) {
+  return useQuery({
+    queryKey: queryKeys.notesOnPage(patternId, pageNumber),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/notes", {
+          params: {
+            path: { pattern_id: patternId },
+            query: { page_number: pageNumber, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
+          },
+        }),
+      ),
+  });
+}
+
+/** Any change to a note refreshes the notes of every page of that pattern. */
+function useRefreshNotes(patternId: number) {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: queryKeys.notes(patternId) });
+}
+
+export function useCreateNote(patternId: number) {
+  const refresh = useRefreshNotes(patternId);
+  return useMutation({
+    mutationFn: async ({ pageNumber, body }: { pageNumber: number; body: string }): Promise<Note> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/notes", {
+          params: { path: { pattern_id: patternId } },
+          body: { page_number: pageNumber, body },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+export function useEditNote(patternId: number) {
+  const refresh = useRefreshNotes(patternId);
+  return useMutation({
+    mutationFn: async ({ noteId, body }: { noteId: number; body: string }): Promise<Note> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/notes/{note_id}", {
+          params: { path: { pattern_id: patternId, note_id: noteId } },
+          body: { body },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeleteNote(patternId: number) {
+  const refresh = useRefreshNotes(patternId);
+  return useMutation({
+    mutationFn: async (noteId: number) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/notes/{note_id}",
+        { params: { path: { pattern_id: patternId, note_id: noteId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
+  });
+}
+
+/** The most lines one request returns (the API's maximum page size). */
+export const STROKES_PAGE_SIZE = 100;
+
+/**
+ * Every line drawn on one page, in drawing order. A well-marked page can have more
+ * than one request's worth, so this keeps asking until it has them all.
+ * `enabled` is false until the page comes near the screen, so a long pattern
+ * does not ask for every page's lines at once.
+ */
+export function useStrokes(patternId: number, pageNumber: number, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.strokesOnPage(patternId, pageNumber),
+    enabled,
+    queryFn: async () => {
+      const strokes: Stroke[] = [];
+      for (let page = 1; ; page++) {
+        const result = unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/strokes", {
+            params: {
+              path: { pattern_id: patternId },
+              query: {
+                page_number: pageNumber,
+                page,
+                page_size: STROKES_PAGE_SIZE,
+                sort: "created_at",
+              },
+            },
+          }),
+        );
+        strokes.push(...result.items);
+        if (result.items.length === 0 || strokes.length >= result.total) return strokes;
+      }
+    },
+  });
+}
+
+/** Put a line back into its page's cached list, keeping drawing order. */
+function inDrawingOrder(strokes: Stroke[], stroke: Stroke): Stroke[] {
+  return [...strokes.filter((s) => s.id !== stroke.id), stroke].sort(
+    (a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id,
+  );
+}
+
+/**
+ * The three stroke writes update the page's cached lines directly instead of
+ * refetching it, so a line never blinks out and back while the page reloads.
+ */
+function useStrokeCache(patternId: number) {
+  const queryClient = useQueryClient();
+  return {
+    add: (stroke: Stroke) => {
+      queryClient.setQueryData<Stroke[]>(
+        queryKeys.strokesOnPage(patternId, stroke.page_number),
+        (strokes) => inDrawingOrder(strokes ?? [], stroke),
+      );
+    },
+    remove: (stroke: Stroke) => {
+      queryClient.setQueryData<Stroke[]>(
+        queryKeys.strokesOnPage(patternId, stroke.page_number),
+        (strokes) => strokes?.filter((s) => s.id !== stroke.id),
+      );
+    },
+  };
+}
+
+export function useDrawStroke(patternId: number) {
+  const cache = useStrokeCache(patternId);
+  return useMutation({
+    mutationFn: async (stroke: StrokeCreate): Promise<Stroke> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/strokes", {
+          params: { path: { pattern_id: patternId } },
+          body: stroke,
+        }),
+      ),
+    onSuccess: cache.add,
+  });
+}
+
+/**
+ * Erase a line: the eraser, or undoing a line just drawn. The line disappears at
+ * once and comes back if the server refuses.
+ */
+export function useEraseStroke(patternId: number) {
+  const cache = useStrokeCache(patternId);
+  return useMutation({
+    mutationFn: async (stroke: Stroke) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}",
+        { params: { path: { pattern_id: patternId, stroke_id: stroke.id } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onMutate: cache.remove,
+    onError: (_error, stroke) => {
+      cache.add(stroke);
+    },
+  });
+}
+
+/** Bring back an erased line: undoing the eraser. */
+export function useRestoreStroke(patternId: number) {
+  const cache = useStrokeCache(patternId);
+  return useMutation({
+    mutationFn: async (stroke: Stroke): Promise<Stroke> =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/strokes/{stroke_id}/restore", {
+          params: { path: { pattern_id: patternId, stroke_id: stroke.id } },
+        }),
+      ),
+    onSuccess: cache.add,
   });
 }
 

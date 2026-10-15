@@ -159,3 +159,37 @@ def test_deleted_pattern_title_can_be_reused_after_migration(tmp_path: Path) -> 
     with pytest.raises(IntegrityError), engine.begin() as connection:
         connection.execute(insert, {"key": "c", "deleted_at": None})
     engine.dispose()
+
+
+def test_legacy_designer_tags_0007_keeps_tags_and_gains_reading_position(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'legacy-tags.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0006")
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE patterns ADD COLUMN designer_tags JSON NOT NULL DEFAULT '[]'")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'legacy', 'legacy@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at, designer_tags) "
+                "VALUES (7, 1, 'Legacy', 'k', 1, 'p.pdf', '2026-01-01 00:00:00', :tags)"
+            ),
+            {"tags": '["Handmade"]'},
+        )
+    command.stamp(config, "0007")
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        tags, position = connection.execute(
+            text("SELECT designer_tags, last_viewed_page FROM patterns WHERE id = 7")
+        ).one()
+        assert tags == '["Handmade"]'
+        assert position is None
+    engine.dispose()

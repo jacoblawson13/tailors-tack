@@ -1,0 +1,215 @@
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import NoteNotFoundError, PatternNotFoundError
+from app.models.note import Note, NoteSort
+from app.models.pattern import Pattern
+from app.models.types import utc_now
+from app.models.user import User
+from app.repositories.pattern_repository import PatternRepository
+from app.repositories.user_repository import UserRepository
+from app.services.note_service import NoteService
+
+
+def _user(db: Session, name: str) -> User:
+    return UserRepository(db).add(
+        User(username=name, email=f"{name}@example.com", password_hash="x")
+    )
+
+
+@pytest.fixture
+def owner(db_session: Session) -> User:
+    return _user(db_session, "sarah")
+
+
+@pytest.fixture
+def other(db_session: Session) -> User:
+    return _user(db_session, "other")
+
+
+@pytest.fixture
+def pattern(db_session: Session, owner: User) -> Pattern:
+    return PatternRepository(db_session).add(
+        Pattern(
+            owner_id=owner.id,
+            title="Chloe Dress",
+            file_key="k1",
+            file_size_bytes=1,
+            original_filename="p.pdf",
+        )
+    )
+
+
+@pytest.fixture
+def service(db_session: Session) -> NoteService:
+    return NoteService(db_session)
+
+
+def _all(service: NoteService, owner: User, pattern: Pattern) -> list[str]:
+    page = service.list(
+        owner,
+        pattern.id,
+        page_number=None,
+        q=None,
+        sort=NoteSort.CREATED_AT,
+        page=1,
+        page_size=25,
+    )
+    return [n.body for n in page.items]
+
+
+# --- Create ----------------------------------------------------------------------
+
+
+def test_create_saves_the_page_and_text(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=4, body="Ease the sleeve cap")
+
+    assert note.id is not None
+    assert (note.pattern_id, note.page_number, note.body) == (pattern.id, 4, "Ease the sleeve cap")
+    assert note.is_deleted is False
+    assert note.created_at.tzinfo is not None
+
+
+def test_create_on_another_users_pattern_is_refused_as_not_found(
+    service: NoteService, db_session: Session, other: User, pattern: Pattern
+) -> None:
+    with pytest.raises(PatternNotFoundError) as caught:
+        service.create(other, pattern.id, page_number=1, body="Mine now")
+
+    assert caught.value.code == "pattern_not_found"
+    assert db_session.scalars(select(Note)).all() == []
+
+
+def test_create_on_a_pattern_in_recently_deleted_is_refused_as_not_found(
+    service: NoteService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    pattern.deleted_at = utc_now()
+    db_session.commit()
+
+    with pytest.raises(PatternNotFoundError):
+        service.create(owner, pattern.id, page_number=1, body="Too late")
+
+
+# --- Read ------------------------------------------------------------------------
+
+
+def test_list_on_another_users_pattern_is_refused_as_not_found(
+    service: NoteService, owner: User, other: User, pattern: Pattern
+) -> None:
+    service.create(owner, pattern.id, page_number=1, body="Private")
+
+    with pytest.raises(PatternNotFoundError):
+        _all(service, other, pattern)
+
+
+def test_notes_are_hidden_while_their_pattern_is_deleted_and_back_after_restore(
+    service: NoteService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    service.create(owner, pattern.id, page_number=1, body="Keep me")
+
+    pattern.deleted_at = utc_now()
+    db_session.commit()
+    with pytest.raises(PatternNotFoundError):
+        _all(service, owner, pattern)
+
+    pattern.deleted_at = None
+    db_session.commit()
+    assert _all(service, owner, pattern) == ["Keep me"]
+
+
+def test_get_another_users_note_is_refused_as_not_found(
+    service: NoteService, owner: User, other: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=1, body="Private")
+
+    with pytest.raises(PatternNotFoundError):
+        service.get(other, pattern.id, note.id)
+
+
+def test_get_a_missing_note_says_note_not_found(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    with pytest.raises(NoteNotFoundError) as caught:
+        service.get(owner, pattern.id, 999)
+
+    assert caught.value.code == "note_not_found"
+
+
+# --- Edit ------------------------------------------------------------------------
+
+
+def test_edit_replaces_the_text_and_keeps_the_page(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=4, body="First try")
+
+    edited = service.edit(owner, pattern.id, note.id, "Second try worked")
+
+    assert (edited.page_number, edited.body) == (4, "Second try worked")
+    assert service.get(owner, pattern.id, note.id).body == "Second try worked"
+
+
+def test_edit_another_users_note_is_refused_and_changes_nothing(
+    service: NoteService, owner: User, other: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=1, body="Original")
+
+    with pytest.raises(PatternNotFoundError):
+        service.edit(other, pattern.id, note.id, "Hijacked")
+
+    assert service.get(owner, pattern.id, note.id).body == "Original"
+
+
+def test_a_deleted_note_cannot_be_edited(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=1, body="Original")
+    service.delete(owner, pattern.id, note.id)
+
+    with pytest.raises(NoteNotFoundError):
+        service.edit(owner, pattern.id, note.id, "Back again")
+
+
+# --- Delete ----------------------------------------------------------------------
+
+
+def test_delete_hides_the_note_but_keeps_the_pattern_and_other_notes(
+    service: NoteService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    gone = service.create(owner, pattern.id, page_number=1, body="Gone")
+    service.create(owner, pattern.id, page_number=1, body="Kept")
+
+    service.delete(owner, pattern.id, gone.id)
+
+    with pytest.raises(NoteNotFoundError):
+        service.get(owner, pattern.id, gone.id)
+    assert _all(service, owner, pattern) == ["Kept"]
+    assert db_session.get(Pattern, pattern.id) is not None
+    # Soft delete: the row is still there, flagged.
+    row = db_session.get(Note, gone.id)
+    assert row is not None
+    assert row.is_deleted is True
+
+
+def test_deleting_twice_says_note_not_found(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=1, body="Once")
+    service.delete(owner, pattern.id, note.id)
+
+    with pytest.raises(NoteNotFoundError):
+        service.delete(owner, pattern.id, note.id)
+
+
+def test_delete_another_users_note_is_refused_and_keeps_it(
+    service: NoteService, owner: User, other: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=1, body="Private")
+
+    with pytest.raises(PatternNotFoundError):
+        service.delete(other, pattern.id, note.id)
+
+    assert service.get(owner, pattern.id, note.id).body == "Private"

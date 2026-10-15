@@ -42,6 +42,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "designer_tags",
         "file_size_bytes",
         "original_filename",
+        "last_viewed_page",
         "created_at",
         "deleted_at",
         "purge_at",
@@ -51,6 +52,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
     assert data["designer_tags"] == []
     assert data["file_size_bytes"] == len(MINIMAL_PDF)
     assert data["original_filename"] == "sarah.pdf"
+    assert data["last_viewed_page"] is None
 
 
 @pytest.mark.parametrize("designer", [None, "", "   "])
@@ -417,6 +419,85 @@ async def test_read_pattern_file_after_sign_out_returns_401(
     await signed_in.delete("/api/v1/sessions/current")
 
     response = await signed_in.get(f"/api/v1/patterns/{created['id']}/file")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"
+
+
+# --- PUT /api/v1/patterns/{id}/reading-position -------------------------------
+
+
+async def test_update_reading_position_returns_200_and_persists(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in, title="Chloe")).json()
+
+    response = await signed_in.put(
+        f"/api/v1/patterns/{created['id']}/reading-position",
+        json={"page": 12},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["last_viewed_page"] == 12
+
+    reopened = await signed_in.get(f"/api/v1/patterns/{created['id']}")
+    assert reopened.status_code == 200
+    assert reopened.json()["last_viewed_page"] == 12
+
+
+async def test_update_reading_position_replaces_previous_page(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in)).json()
+    path = f"/api/v1/patterns/{created['id']}/reading-position"
+
+    await signed_in.put(path, json={"page": 4})
+    response = await signed_in.put(path, json={"page": 19})
+
+    assert response.status_code == 200
+    assert response.json()["last_viewed_page"] == 19
+
+
+@pytest.mark.parametrize("page", [0, -1])
+async def test_update_reading_position_rejects_invalid_page(
+    signed_in: httpx.AsyncClient,
+    page: int,
+) -> None:
+    created = (await upload(signed_in)).json()
+
+    response = await signed_in.put(
+        f"/api/v1/patterns/{created['id']}/reading-position",
+        json={"page": page},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert response.json()["detail"].startswith("body.page:")
+
+
+async def test_update_reading_position_cannot_update_another_users_pattern(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await _switch_to_new_user(client)
+
+    response = await client.put(
+        f"/api/v1/patterns/{theirs['id']}/reading-position",
+        json={"page": 8},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
+
+
+async def test_update_reading_position_when_signed_out_returns_401(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.put(
+        "/api/v1/patterns/1/reading-position",
+        json={"page": 8},
+    )
 
     assert response.status_code == 401
     assert response.json()["code"] == "not_authenticated"

@@ -453,6 +453,133 @@ Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting
 
 **Deleting asks first, in place.** Delete (in the library) and Delete forever (in Recently Deleted) open a short question under the pattern, with focus on Cancel so a stray Enter never confirms; Escape cancels. Alternative: the browser's `confirm()` box. Not taken: it cannot be styled or tested with Testing Library, and on the iPad it looks unlike the rest of the app. After a delete or restore, the row disappears and focus moves to the message saying what happened.
 
+## Backlog item 6: pick up where I left off
+
+**Reading position is stored as one nullable page number on the pattern.** Each pattern will have a `last_viewed_page` value. `NULL` means the pattern has never had a reading position saved; in that case the viewer opens on page 1. The acceptance tests require resuming at a page, not at an exact vertical position within that page.
+
+Alternative: a separate reading-position table. Not taken because each pattern belongs to exactly one user and the requirement needs only one current saved position per pattern, not a history of positions.
+
+**The saved position is shared across devices, with the most recent save winning.** The product owner confirmed that the same pattern may be open on the laptop and iPad at the same time.
+
+**Her place is saved only when she says so** (team, Jacob, 2026-10-15; replaces "every page change is saved"). Every way out of an open pattern asks "Save your place?" first, with Save & leave, Leave and Keep reading: the back link, each link in the app header (Pattern Clipper, My patterns, Add pattern), Sign out, and the browser's own Back and Forward. Scrolling, jumping to a page and switching to Clips and back never save. The prompt uses React Router's `useBlocker`, so a link added to the header later is asked about too. Alternative: keep saving on every page change and also ask on leaving. Not taken: Jacob reported the silent saves as a bug, since they overwrite the saved page while she only browses ahead.
+
+Closing the tab, reloading, or quitting Safari does not ask and does not save. The browser only offers its own generic "Leave site?" box there, which cannot run a save. This is a risk for AT-6.1 and AT-6.3 on the iPad, where closing the tab is the usual way to stop reading (follow-up 27).
+
+Alternative: keep a separate position per device or session. Not taken because AT-6.2 requires the reading position to carry across devices.
+
+## Backlog item 5, Step 1: notes backend
+
+Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing on the PDF (AT-5.6, 5.7) is a separate feature and is not built. The team confirmed the choices below on 2026-10-13 before any code was written.
+
+**A note is tied to a page, with no position on it.** Each note has a `page_number` and its text, and nothing else that places it. Alternative: an optional spot on the page in fractions (x, y), like a clip's box, so notes could later be shown over the PDF. Not taken (team, 2026-10-13): the product owner put typed notes in a sidebar, and AT-5.2 says she reads them "without placing a typed-note marker over the PDF content". A position nothing shows would be a guess at a future feature; if one is ever wanted, it is one added column.
+
+**No link from a note to a clip yet.** Whether a note can be attached to a clip is still open (follow-up 9), and "attaching a note to a clip" is one of the older acceptance tests the team has not restored or cut (team decision 3). Alternative: a nullable `clip_id` now, ready for later. Not taken (team, 2026-10-13): a column nothing reads or writes cannot be tested, and adding it later is a small migration.
+
+**A note is text only, no title.** The acceptance tests speak only of a note's text ("edit its text"). Alternative: a title plus a body. Not taken: nothing asks for a title, and the sidebar already says which page a note is for. Text is trimmed; a note with nothing left after trimming is refused (422), since an empty note in the sidebar says nothing.
+
+**Note text is at most 2,000 characters.** Room for a few paragraphs about one step. This limit is our guess (follow-up 22). Line breaks inside the text are kept.
+
+**Editing changes the text only; a note stays on its page.** `PATCH .../notes/{id}` takes `{"body": ...}`. Alternative: allow `page_number` too, to move a note. Not taken: no requirement asks for moving notes (follow-up 23). A `page_number` sent to `PATCH` is ignored, as extra fields are when renaming a clip.
+
+**Delete is soft, through `DELETE /api/v1/patterns/{id}/notes/{note_id}`** (204, then 404), with an `is_deleted` flag. This matches clips: there is no restore for a single note, so the moment of deletion is not needed. If a restore is wanted later, it becomes `POST .../restore`.
+
+**Notes go with their pattern.** A pattern in Recently Deleted answers 404 for its notes, its notes come back when it is restored, and when it is deleted forever its notes are removed with it (`ON DELETE CASCADE`). Another user's notes answer 404, the same as notes that do not exist.
+
+**The list has a `page_number` filter** on top of the standard `q` (searches the text), `sort` (`created_at`, `page_number`, each either way) and paging. The sidebar reads one page's notes at a time. Within a page, notes stay oldest first in both page orders, so they read in the order she wrote them. One index covers `(pattern_id, page_number)`.
+
+**No business rule refuses a note, so no endpoint answers 409.** Empty text and a bad page number are schema errors (422); someone else's pattern or note is 404. Alternative: invent a rule (such as a cap on notes per page) so the frontend has a 409 to handle. Not taken (team, 2026-10-13): the constitution's "at least one 409" MSW handler is for the app as a whole, and the pattern endpoints already have real ones.
+
+**The notes migration is `0008`, after Story 6's `0007`.** Notes and Story 6 were built at the same time from the same base, and both first used `0007`. Story 6 reached `main` first, so the notes migration was renumbered to follow it when the branches were merged (2026-10-14). Alternative: an Alembic merge revision joining two `0007` heads. Not taken: neither migration depends on the other, and one straight chain is easier to read and to downgrade.
+
+**The backend does not check `page_number` against the PDF's page count,** for the same reason as clips: there is no PDF parser on the backend. The viewer only offers real pages.
+
+## Backlog item 5, Step 2: the notes sidebar
+
+**The sidebar shows only the notes for the page she is reading** (team, 2026-10-13, on the product owner's "each note is tied to a page"). The page is the viewer's current page: the one crossing the middle of the screen, or the one she jumped to. Alternative: every note in the pattern, grouped by page. Not taken: AT-5.2 asks for the current page's notes, and a long list for the whole pattern would push the page's own notes out of sight.
+
+**A Notes button in the viewer's toolbar opens and closes the sidebar; it starts closed.** The reading column is at most 896 pixels wide (`max-w-4xl`), so a sidebar always beside the pages would make every page about a third smaller. Alternatives: always open; or widen the app's column. Not taken: always open costs reading size on every visit, and widening the column changes every page of the app, which this item does not cover. Whether she wants it open by default is follow-up 24. Notes is in the PDF view only; the Clips view has none.
+
+**On wide screens (1,024 pixels and up) the sidebar sits beside the pages and stays in view as she scrolls; on narrower ones it is a sheet along the bottom of the screen, up to 45% of its height.** An iPad held upright is narrower than 1,024 pixels. A sidebar stacked above the pages would scroll away the moment she starts reading. While the sheet is open, the pages get extra space at the bottom so the last page can scroll up past it. The sticky sidebar starts 9rem from the top to clear the toolbar, which wraps to two or three rows; this is a fixed guess, not measured, and is checked by eye only (jsdom has no layout).
+
+**While she writes, edits or deletes a note, the sidebar stays on that note's page.** If she scrolls on, a line says which page she is reading now, and the sidebar catches up when she saves or cancels. Alternative: follow the current page all the time. Not taken: the list, and the page a new note is saved to, would change under her while she types.
+
+**The sidebar reads one page's notes at a time** (`GET .../notes?page_number=N`, up to 100), each page cached separately by TanStack Query. Scrolling past many pages asks for each one's notes; they are small and cached, so this is cheap. Past 100 notes on one page it says "Showing the first 100 of N". Any change to a note refreshes every page's notes for that pattern.
+
+**Edit and Delete are on every note, described by the note's own text** (`aria-describedby`), so a screen reader knows which note each button is for. Edit opens the same labelled box used to add a note; Delete asks first with the existing in-place confirm, focus on Cancel. Escape cancels both. After saving, editing or deleting, focus moves to a short message ("Note saved.", "Note updated.", "Note deleted."); after a cancel it goes back to the button she started from.
+
+**The Notes button sits before "Clip an area" in the toolbar.** Placed after it, it broke the clip tool's keyboard path: with the tool on, the next Tab must reach page 1 (two existing tests caught this).
+
+**There is no 409 handler for notes,** because no note endpoint can answer 409 (see Step 1). The MSW handlers return the real API's 404s and 422s for notes.
+
+**Not run in this session:** the Playwright smoke test (Docker was not running on this machine). It now adds a note and finds it after a reload; run `docker compose up --build --wait` and `pnpm e2e` before merging. `pnpm format:check` also fails locally on files this change did not touch, because this checkout has `core.autocrlf=true` and Prettier wants LF; CI checks out LF.
+
+## Backlog item 5, Step 3: markup backend (drawing on the PDF)
+
+Covers the backend for AT-5.6, 5.7 and the drawing half of 5.8. The drawing tool in the viewer is the next step. The plan was agreed with the team on 2026-10-15 before any code was written.
+
+**Team answers from Jacob, 2026-10-15** (the product owner had left these open in follow-up 10):
+
+| Question | Answer |
+|---|---|
+| Finger or Apple Pencil on the iPad? | Both draw while draw mode is on. A scroll bar along the side scrolls the pages (later replaced by page arrows; see Step 4). |
+| Erasing | An eraser tool, plus an Undo button. |
+| Colours | Chosen from a colour wheel. |
+| Printing drawings | A later follow-up; not built now. |
+
+**A drawing is a layer over the page; the uploaded PDF is never changed.** Each pen line (a "stroke") is saved as its own row: the page number, its points, its colour and its thickness. Alternative: write the marks into the PDF file. Not taken: it needs a PDF-editing library that is not in the locked stack, it risks damaging her original, and erasing or undoing one line would mean rewriting the whole file.
+
+**Points are fractions of the page (0 to 1, from the top-left corner),** like a clip's box. A line drawn at 100% zoom on a laptop lands in the same place at 250% on an iPad (AT-5.7). Thickness is a fraction of the page's width for the same reason, so a line gets thicker as she zooms in, as ink on paper would.
+
+**The points are one JSON column, not a row per point.** A line is always read and written whole, and SQLAlchemy's `JSON` type works on both SQLite and PostgreSQL. Alternative: a `stroke_points` table. Not taken: thousands of rows per page for no query that needs them.
+
+**Limits are our guesses** (follow-up 25): up to 10,000 points per line (about 40 seconds of slow Apple Pencil drawing), thickness from 0.05% to 5% of the page's width, and a colour as `#rrggbb`, stored lowercase. A single point is allowed: a tap makes a dot. Points outside the page are refused (422); the browser keeps them inside.
+
+**Erase is a soft delete (`DELETE .../strokes/{id}`, 204), and undoing an erase is `POST .../strokes/{id}/restore`** (200). Undoing a line just drawn is the same `DELETE`. Restoring a line that was never erased is refused with 409 `stroke_not_erased`, a state-transition rule like `pattern_not_deleted`. Alternative: hard delete, with undo re-creating the line as a new row. Not taken: the constitution prefers soft deletes, and a re-created line would get a new id and a new place in drawing order.
+
+**No edit endpoint.** A line is never changed after it is drawn: she erases it and draws again. Moving or recolouring lines was not asked for.
+
+**The list has no `q`.** The constitution asks every list for free-text search over named fields, but a line has no text to search. The `page_number` filter, `sort` (`created_at` either way) and paging are there. Oldest first is drawing order, so a later line is painted over an earlier one.
+
+**A page with more than 100 lines is read in several requests.** The constitution caps `page_size` at 100, and a well-marked page can pass that. The viewer will ask for page 2, 3 and so on until it has `total`. Alternative: a larger cap for this one endpoint. Not taken: it would break the convention every list shares.
+
+**Lines go with their pattern,** as notes do: they are hidden (404) while the pattern is in Recently Deleted, back when it is restored, and removed when it is deleted forever (`ON DELETE CASCADE`). Another user's lines answer 404 (AT-5.8).
+
+**Migration `0009` creates the `strokes` table** with an index on `(pattern_id, page_number)`, because the viewer reads one page at a time.
+
+## Backlog item 5, Step 4: the drawing tool
+
+Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team's answers from 2026-10-15 (see Step 3).
+
+**A Draw button in the viewer's toolbar turns draw mode on and off.** It sits between Notes and "Clip an area" (which stays last, for the clip tool's keyboard path). While it is on, a second row shows Pen and Eraser (one pressed at a time, shown by underline as well as colour), a Colour picker and Undo. Draw mode and the clip tool are one at a time: both take over a drag on the page, so turning one on turns the other off.
+
+**Draw mode is off each time a pattern opens.** Notes and the clip tool are remembered per pattern (Story 6), but draw mode stops a finger from scrolling, so reopening a pattern in it would feel broken. Alternative: remember it like the clip tool. Not taken for that reason.
+
+**A finger, an Apple Pencil and a mouse all draw** (team answer). Pointer Events give one code path for all three. While a line is being drawn, any other pointer (a second finger, a resting palm) is ignored. The browser's smoothed-out in-between positions (`getCoalescedEvents`) are used when it has them, so fast Pencil lines stay smooth. Points closer than one screen pixel to the last are dropped, and a line stops growing at the server's 10,000-point limit.
+
+**In draw mode, Previous and Next arrows beside the page number move through the pattern** (team decision, 2026-10-15). A finger on a page draws, so it cannot scroll. The team first asked for "a scroll bar on the side", and four versions were built and tried on a phone: a thumb mapped to the whole pattern, a swipe strip, a thumb that stayed under the finger with a page label, and that thumb with Safari's own touch scrolling cancelled. Every one still "jumped all over the place" on a real phone, while behaving in Chromium at phone size; the cause was never confirmed (best guesses: the toolbar covering the bar, and Safari's own scrolling fighting the bar's). The team then chose arrows: "a page picker where you can arrow left and right on each page". Next brings the next page's top to just below the toolbar. A page taller than the room below the toolbar is shown a screenful at a time first (less 48 pixels of overlap, so she keeps her place), and Previous goes back to a page's top before the page before it. They are buttons, so they work by keyboard too. Alternatives: the scroll bar versions above, or a page slider. Not taken: the team chose arrows after trying the bar.
+
+**Known limit: sideways scrolling in draw mode.** Above 100% zoom the pages scroll sideways inside their box, and in draw mode a finger on a page draws instead. Zoom back to "Fit width" (or turn Draw off) to move sideways. A second, horizontal bar can be added if it gets in the way.
+
+**The colour picker is the browser's own (`<input type="color">`).** On the iPad and the Mac it opens the system colour picker, which has a colour wheel. No new dependency. The pen starts a deep pink (`#d81b60`) that shows up on black-and-white pattern pages. Picking a colour switches back to the pen.
+
+**One pen thickness, 0.4% of the page's width** (about 3 pixels on a page filling an iPad held upright). Thickness choices were not asked for; the backend already stores a thickness per line if they are wanted later.
+
+**The eraser removes a whole line it touches** (a "stroke eraser", like Apple Notes' object eraser). It reaches 12 screen pixels around the pointer plus half the line's thickness, and fills in the path between pointer reports so a fast sweep still catches lines it crossed. Alternative: a pixel eraser that cuts lines in two. Not taken: it would mean editing saved lines, which the backend deliberately does not do (Step 3), and the team asked only for "an eraser tool".
+
+**Undo takes back her last action while the pattern is open:** a line she drew is erased; one sweep of the eraser is brought back whole, however many lines it took. The history is not saved: closing the pattern clears it. Undo is greyed out while nothing can be undone or while an undo is being saved. There is no Redo (not asked for).
+
+**Lines appear at once and are saved when the pen lifts.** A line that fails to save disappears with "That line wasn't saved." and the server's reason; an erase that fails puts the line back with "That line wasn't erased." A page whose drawings fail to load says so on the page, with Try again. Only the pages near the screen ask for their lines, as with drawing the pages themselves.
+
+**Lines are SVG over each page's canvas,** in the page's own PDF units, so they stay sharp and in place at every zoom level without redrawing. Screen readers hear "Drawings on page N: 3 lines" for a page that has any.
+
+**Drawing is pointer-only.** The accessibility floor asks for every control to work by keyboard. Every button, the colour picker and the page arrows do; freehand drawing itself has no sensible keyboard form. Alternative: arrow keys moving a pen. Not taken: nobody would draw on a pattern that way.
+
+**On a phone, the top bars take less room** (team request, 2026-10-15: "the task bar at the top takes up too much of the screen on any mobile version"). Below tablet width (640 pixels): the app header scrolls away with the page instead of sticking; Go to page and zoom fold behind a More button; the viewer's buttons are narrower; and the draw and clip hints are kept for screen readers only. The hints are screen-reader-only below laptop width (1024 pixels), so an iPad held upright also gets the room. In draw mode on an iPhone-sized screen this takes the toolbar from about 230 pixels to about 175, and the header (about 155 pixels) no longer stays on screen. Alternatives: a menu button for the header links, or hiding the toolbar while drawing. Not taken: bigger changes than the ask needed; either can follow if the phone still feels cramped.
+
+**Clips do not show drawings.** A clip is drawn from the PDF itself (backlog item 3), so a line drawn over a clipped area is not in the clip's picture. Whether it should be is follow-up 26.
+
+**Not changed: one existing test is flaky on `main`.** "remembers Notes and Clip mode after signing out and back in" (`PatternPage.test.tsx`) failed 6 of 8 runs on its own on unchanged `main` code, and occasionally in the full suite. After signing in, the app sometimes returns to the pattern instead of the library, so the "Pattern 1" link it waits for is not there. The sibling test in `PatternClips.test.tsx` already accepts either. Left alone because it is outside this item; worth the same fix.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -463,8 +590,8 @@ Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting
 6. **Upload progress:** is "Uploading…" enough, or does she want a percentage for large files?
 7. *(Answered 2026-10-09: a separate display name.)* **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
 8. **Notes on the laptop:** can a laptop-only user create, edit and delete notes, or only read them? We assumed full use on both.
-9. *(Partly answered 2026-10-09: tied to a page. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
-10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
+9. *(Partly answered 2026-10-09: tied to a page; the team confirmed on 2026-10-13 that the sidebar shows only the current page's notes. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
+10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo answered by the team on 2026-10-15: an eraser tool, an Undo button, and a colour wheel. Confirm with her. Printing drawings is not built yet.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
 12. *(Answered 2026-10-09: free arrangement on a whiteboard, no groups or folders.)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
 13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns, can one clip sit on several boards, and which board does a new clip go on? One board per pattern is built for now.)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
@@ -476,6 +603,12 @@ Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting
 19. **Many clips:** the whiteboard shows the first 100 clips of a pattern. Is that enough?
 20. **Resizing clips:** does she want to make clips bigger or smaller on the whiteboard, or only move them? *Built on 2026-10-12 as a team call (see Step 2); confirm she wants it.*
 21. **Deleting patterns:** is a Recently Deleted folder that keeps patterns for 30 days what she wants? Should a deleted pattern's title be free to use again, and should she be able to delete forever without waiting? *Built on 2026-10-13 as a team call (see the Recently Deleted patch); confirm all three.*
+22. **Note length:** is 2,000 characters enough for one note?
+23. **Moving a note:** does she ever need to move a note to a different page, or is deleting and writing it again enough?
+24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
+25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
+26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
+27. **Saving her place:** her place is now saved only when she chooses Save & leave as she leaves a pattern (team, 2026-10-15). If she just closes the tab or Safari on her iPad, the pattern reopens where she last saved. Is that what she wants for AT-6.1 and AT-6.3, or should closing the tab keep her place too?
 
 ## Open decisions for the team
 
@@ -484,3 +617,10 @@ Not in the backlog's acceptance tests. Asked for by Jacob (2026-10-13): deleting
 1. **Where to host,** and how HTTPS is provided. *(On hold by the team, 2026-10-09.)* Required before she can use it on her iPad away from home.
 2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.
 3. **Six acceptance tests from the older draft are not in the revised one:** failed upload recovery, Large Pattern within time T, search with no matches, attaching a note to a clip, position kept after signing out and in, and direct-URL privacy for a clip. Restore them, or confirm they were cut on purpose.
+4. **Printing drawings** (team, 2026-10-15: a later follow-up). The product owner said drawings should show when she prints, but the app has no print button, and the browser's own print does not include the drawn pages. Needs its own backlog item.
+
+## 2026-10-15 — Designer Tags integration audit
+
+Reusable tags are fetched across all API pages so the UI does not impose an undocumented 100-tag limit. Designer Tags moves to migration 0010 because current main already owns revision 0007. The upgrade preserves databases created by the old unpublished tags branch instead of requiring a destructive reset. The tag editor is a separate component within the current pattern page so reading-position hooks keep their existing lifecycle.
+
+The optional Codespaces Compose override shares the frontend/backend network namespace to avoid the observed inter-container bridge timeout. Changing host firewall rules was not chosen; the standard deployment topology is retained in docker-compose.yml.

@@ -79,6 +79,17 @@ class PatternRepository:
         )
         return self._db.scalars(statement).one_or_none()
 
+    def set_last_viewed_page_for_owner(
+        self, owner_id: int, pattern_id: int, page: int
+    ) -> Pattern | None:
+        pattern = self.get_for_owner(owner_id, pattern_id)
+        if pattern is None:
+            return None
+
+        pattern.last_viewed_page = page
+        self._db.flush()
+        return pattern
+
     def title_exists_for_owner(self, owner_id: int, title: str) -> bool:
         """Exact, case-sensitive match (product owner rule), among patterns in her library."""
         statement = select(Pattern.id).where(

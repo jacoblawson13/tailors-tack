@@ -1,4 +1,7 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { useCallback, useLayoutEffect, useRef } from "react";
+import { Link, NavLink, Outlet } from "react-router";
+import { Button } from "./Button";
+import { SignOutGuardContext, type SignOutHandler } from "./SignOutGuard";
 
 import { errorMessage } from "../api/client";
 import { useCurrentUser, useSignOut } from "../api/queries";
@@ -9,54 +12,106 @@ const navLink = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const { data: user } = useCurrentUser();
   const signOut = useSignOut();
-  const navigate = useNavigate();
+  const signOutHandlerRef = useRef<SignOutHandler | null>(null);
+
+  const registerSignOutHandler = useCallback((handler: SignOutHandler | null) => {
+    signOutHandlerRef.current = handler;
+  }, []);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const header = headerRef.current;
+
+    if (!shell || !header) return;
+
+    const updateHeaderHeight = () => {
+      // On a phone the header scrolls away with the page (it is not sticky there), so
+      // the bars that stick below it stick to the very top instead.
+      const sticks = getComputedStyle(header).position === "sticky";
+      const height = sticks ? header.offsetHeight : 0;
+      shell.style.setProperty("--app-header-height", `${String(height)}px`);
+    };
+
+    updateHeaderHeight();
+    // Turning a phone or resizing a window can cross the width where the header sticks.
+    window.addEventListener("resize", updateHeaderHeight);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateHeaderHeight);
+    observer?.observe(header);
+
+    return () => {
+      window.removeEventListener("resize", updateHeaderHeight);
+      observer?.disconnect();
+    };
+  }, []);
 
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-ink/10 bg-white/60">
-        <nav
-          aria-label="Main"
-          className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2"
+    <SignOutGuardContext.Provider value={registerSignOutHandler}>
+      <div ref={shellRef} className="min-h-dvh [--app-header-height:61px]">
+        <header
+          ref={headerRef}
+          className="relative z-50 border-b border-ink/10 bg-white/95 backdrop-blur sm:sticky sm:top-0"
         >
-          <Link to="/" className="mr-auto inline-flex min-h-11 items-center text-lg font-semibold">
-            <span aria-hidden="true" className="mr-2 text-thread">
-              ✂
-            </span>
-            Pattern Clipper
-          </Link>
-          {user && (
-            <>
-              <NavLink to="/patterns" end className={navLink}>
-                My patterns
-              </NavLink>
-              <NavLink to="/patterns/new" className={navLink}>
-                Add pattern
-              </NavLink>
-              <span className="px-2 text-sm text-muted">Signed in as {user.username}</span>
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center rounded-md border border-ink/30 bg-white px-3"
-                disabled={signOut.isPending}
-                onClick={() => {
-                  signOut.mutate(undefined, {
-                    onSuccess: () => void navigate("/sign-in", { replace: true }),
-                  });
-                }}
-              >
-                {signOut.isPending ? "Signing out…" : "Sign out"}
-              </button>
-            </>
+          <nav
+            aria-label="Main"
+            className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2"
+          >
+            <Link
+              to="/"
+              className="mr-auto inline-flex min-h-11 items-center text-lg font-semibold"
+            >
+              <span aria-hidden="true" className="mr-2 text-thread">
+                ✂
+              </span>
+              Pattern Clipper
+            </Link>
+            {user && (
+              <>
+                <NavLink to="/patterns" end className={navLink}>
+                  My patterns
+                </NavLink>
+                <NavLink to="/patterns/new" className={navLink}>
+                  Add pattern
+                </NavLink>
+                <span className="px-2 text-sm text-muted">Signed in as {user.username}</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="px-3 transition-transform active:scale-[0.97]"
+                  aria-busy={signOut.isPending}
+                  disabled={signOut.isPending}
+                  onClick={() => {
+                    const continueSignOut = () => {
+                      signOut.mutate();
+                    };
+
+                    const guardedSignOut = signOutHandlerRef.current;
+
+                    if (guardedSignOut) {
+                      guardedSignOut(continueSignOut);
+                      return;
+                    }
+
+                    continueSignOut();
+                  }}
+                >
+                  <span aria-live="polite">{signOut.isPending ? "Signing out…" : "Sign out"}</span>
+                </Button>
+              </>
+            )}
+          </nav>
+        </header>
+        <main className="mx-auto max-w-4xl px-4 py-8">
+          {signOut.isError && (
+            <p role="alert" className="mb-4">
+              {errorMessage(signOut.error)}
+            </p>
           )}
-        </nav>
-      </header>
-      <main className="mx-auto max-w-4xl px-4 py-8">
-        {signOut.isError && (
-          <p role="alert" className="mb-4">
-            {errorMessage(signOut.error)}
-          </p>
-        )}
-        <Outlet />
-      </main>
-    </div>
+          <Outlet />
+        </main>
+      </div>
+    </SignOutGuardContext.Provider>
   );
 }

@@ -1,12 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import (
-    AfterValidator,
-    BaseModel,
-    ConfigDict,
-    StringConstraints,
-)
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 # Validated types for the upload form's text fields. They are used as separate
 # form parameters (not a form model) because FastAPI nests a form model under its
@@ -40,6 +35,10 @@ def _unique_designer_tags(tags: list[str]) -> list[str]:
 DesignerTags = Annotated[list[DesignerTag], AfterValidator(_unique_designer_tags)]
 
 
+class ReadingPositionUpdate(BaseModel):
+    page: int = Field(ge=1)
+
+
 class PatternRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -49,6 +48,7 @@ class PatternRead(BaseModel):
     designer_tags: list[str]
     file_size_bytes: int
     original_filename: str
+    last_viewed_page: int | None
     created_at: datetime
     # Both null for a pattern in her library. For one in Recently Deleted, when she
     # deleted it and when it will be removed for good (derived, never stored).

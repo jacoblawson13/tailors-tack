@@ -103,12 +103,19 @@ if [[ "$CHECK_DOCKER" == true ]]; then
   check "backend port 8000 is not published to the host" \
     test -z "$(grep -v ':0$' <<<"$BACKEND_PORT" || true)"
   check "both services report healthy" \
-    test "$(docker compose ps --format '{{.Health}}' | grep -c healthy)" = 2
+    test "$(docker compose ps --format '{{.Health}}' | grep -cx healthy)" = 2
 
   echo "Persistence"
-  docker compose restart backend frontend >/dev/null 2>&1
+  # The Codespaces override shares the backend network namespace. Restart its
+  # owner first, then rejoin it from nginx; simultaneous restarts can race.
+  docker compose restart backend >/dev/null 2>&1
   for _ in $(seq 1 30); do
-    [[ "$(docker compose ps --format '{{.Health}}' | grep -c healthy)" == 2 ]] && break
+    [[ "$(docker compose ps backend --format '{{.Health}}')" == healthy ]] && break
+    sleep 2
+  done
+  docker compose restart frontend >/dev/null 2>&1
+  for _ in $(seq 1 30); do
+    [[ "$(docker compose ps --format '{{.Health}}' | grep -cx healthy)" == 2 ]] && break
     sleep 2
   done
   check "after a restart, she is still signed in and her pattern is still there" \

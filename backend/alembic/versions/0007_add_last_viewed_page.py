@@ -1,8 +1,8 @@
-"""add Designer Tags to patterns
+"""add last viewed page to patterns
 
 Revision ID: 0007
 Revises: 0006
-Create Date: 2026-10-14
+Create Date: 2026-10-12
 """
 
 from collections.abc import Sequence
@@ -19,14 +19,9 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.add_column(
         "patterns",
-        sa.Column(
-            "designer_tags",
-            sa.JSON(),
-            server_default=sa.text("'[]'"),
-            nullable=False,
-        ),
+        sa.Column("last_viewed_page", sa.Integer(), nullable=True),
     )
 
 
 def downgrade() -> None:
-    op.drop_column("patterns", "designer_tags")
+    op.drop_column("patterns", "last_viewed_page")

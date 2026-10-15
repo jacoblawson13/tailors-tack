@@ -92,6 +92,26 @@ class ClipNotFoundError(NotFoundError):
     code = "clip_not_found"
 
 
+# --- Notes ------------------------------------------------------------------
+
+
+class NoteNotFoundError(NotFoundError):
+    code = "note_not_found"
+
+
+# --- Strokes (drawing on the PDF) -------------------------------------------
+
+
+class StrokeNotFoundError(NotFoundError):
+    code = "stroke_not_found"
+
+
+class StrokeNotErasedError(BusinessRuleError):
+    """Restore was asked for a line that was never erased."""
+
+    code = "stroke_not_erased"
+
+
 # --- Whiteboards --------------------------------------------------------------
 
 

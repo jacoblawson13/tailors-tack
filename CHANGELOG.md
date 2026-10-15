@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Fixed
+- Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
+- Reading position: every way out of an open pattern now asks "Save your place?" first, including the header's Pattern Clipper, My patterns and Add pattern links and the browser's Back button. Before, only the back link and Sign out asked.
+- Switching to Clips and back to the PDF keeps her on the page she was reading.
 - Whiteboard: a clip no longer flashes back to its old size or spot for a moment after it is resized or moved.
 - Whiteboard: a clip no longer keeps moving or resizing when the pointer passes over it after a release the browser missed.
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
@@ -13,6 +16,32 @@
   - Tags are visible in the library and can be reused on other patterns in the same account.
   - Backend: patterns persist their tags; `GET /api/v1/patterns/designer-tags` lists reusable tags and `PUT /api/v1/patterns/{id}/designer-tags` replaces a pattern's tags. Migration `0007` adds the JSON tag list.
   - Tests cover upload, editing, reloading, reuse, and per-user privacy.
+
+- Drawing on the PDF (backlog item 5, AT-5.6 and 5.7).
+  - A Draw button in the PDF viewer turns on draw mode: Pen, Eraser, a Colour picker (the system colour wheel on the iPad and Mac) and Undo. A finger, an Apple Pencil or a mouse draws.
+  - Her lines show over each page whenever she opens the pattern, sharp and in place at every zoom level. Each line saves when the pen lifts.
+  - The eraser removes any line it rubs over. Undo takes back the last line, or brings back everything one sweep of the eraser removed.
+  - In draw mode, Previous and Next arrows beside the page number move through the pattern, since a finger on a page draws instead. A page taller than the screen is shown a screenful at a time.
+  - On a phone, the app header scrolls away, Go to page and zoom fold behind a More button, and the viewer's toolbar is more compact.
+  - Failed saves, erases, undos and loads each say what went wrong; a page's drawings can be loaded again with Try again.
+  - Tests for every state of draw mode, drawing, dots, colour, ignoring a second finger, cancelled lines, erasing (including fast sweeps), Undo of both kinds, every failure, and the page arrows. The smoke test draws a line and finds it after a reload.
+- Markup backend: drawing on the PDF (backlog item 5, AT-5.6 to 5.8).
+  - `/api/v1/patterns/{id}/strokes` with list (`page_number`, `sort`, `page`, `page_size`), create, erase (`DELETE`, soft) and `POST .../{stroke_id}/restore` to undo an erase (409 `stroke_not_erased` if it was never erased).
+  - Each line stores its points as fractions of the page, its colour (`#rrggbb`) and its thickness, so it stays in place at any zoom. The uploaded PDF is never changed.
+  - Migration `0009` adds the `strokes` table. Lines are hidden while their pattern is in Recently Deleted, come back with it, and are removed when it is deleted forever.
+  - Tests for every endpoint and its errors, ownership, the page filter, sorting and paging boundaries, the limits on points, colour and thickness, and erase and restore.
+- Notes in a sidebar (backlog item 5).
+  - A Notes button in the PDF viewer opens a sidebar with the notes for the page she is reading. It follows her as she scrolls or jumps to a page. On narrow screens, such as an iPad held upright, it is a sheet along the bottom.
+  - Add a note to the current page, edit its text, or delete it (asks first). Each note holds up to 2,000 characters, and line breaks are kept. While she writes, the sidebar stays on that note's page.
+  - Loading, empty, failed-with-Try-again, and "first 100 of N" states. Everything works by keyboard; Escape cancels.
+  - Backend: `/api/v1/patterns/{id}/notes` with list (`page_number`, `q`, `sort`, `page`, `page_size`), create, read, edit (`PATCH`, text only) and delete (soft); migration `0008` adds the `notes` table. Notes are hidden while their pattern is in Recently Deleted, come back with it, and are removed when it is deleted forever.
+  - Tests for every endpoint, its errors, ownership, the page filter, search, sorting and paging; every state of the sidebar, following the page, adding, editing and deleting, both validation rules, and failed saves. The smoke test adds a note and finds it after a reload.
+- Pick up where I left off (backlog item 6).
+  - Each pattern remembers the last PDF page viewed and reopens on that page, including when the same account opens it on another device.
+  - Reading positions are stored per pattern, so different patterns and different users keep separate positions.
+  - Backend: `PUT /api/v1/patterns/{id}/reading-position`; migration `0007` adds `patterns.last_viewed_page`.
+  - The PDF viewer saves a page only when the current page changes and does not overwrite the saved position merely because the viewer closes.
+  - Tests cover saving and replacing a position, ownership/privacy, reopening on the saved page, and keeping positions separate by pattern and user.
 - Delete a pattern, with Recently Deleted.
   - Each pattern in the library has a Delete button, which asks first. A deleted pattern moves to Recently Deleted with its clips and whiteboard.
   - The Recently Deleted page (linked from the library) shows when each pattern was deleted and how many days it has left, with Restore and Delete forever. If its title has been used again since, Restore asks for a new title.
@@ -66,3 +95,10 @@
 - Standard error envelope for every error, including unknown routes and validation failures.
 - OpenAPI export script and generated TypeScript types, with CI drift checks.
 - GitHub Actions CI: lint, typecheck, test, and build for both apps.
+
+## 2026-10-15 — Designer Tags integration audit
+
+- Integrated Designer Tags with current notes, drawing, and reading-position features.
+- Fixed reusable tags disappearing beyond the first 100 and added regression/browser coverage.
+- Resolved competing migration 0007 revisions with a data-preserving 0010 upgrade.
+- Added an optional Codespaces Docker configuration for inter-container bridge timeouts.

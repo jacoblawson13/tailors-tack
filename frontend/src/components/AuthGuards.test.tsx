@@ -2,11 +2,42 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
-import { fake, seedUser } from "../test/handlers";
+import { fake, seedPatterns, seedUser, TEST_PASSWORD } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
 describe("signing in and out", () => {
+  it("does not show the previous account's saved tags while another account loads", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (!pattern) throw new Error("Missing seeded pattern");
+    pattern.designer_tags = ["Private studio tag"];
+    seedUser({ signedIn: false, username: "other_reader" });
+    const user = userEvent.setup();
+    renderRoute("/patterns/new");
+    expect(await screen.findByRole("checkbox", { name: "Private studio tag" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("heading", { name: "Sign in" });
+    server.use(
+      http.get("*/api/v1/patterns/designer-tags", async () => {
+        await delay("infinite");
+        return HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100 });
+      }),
+    );
+    await user.type(screen.getByLabelText("Username or email"), "other_reader");
+    await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("heading", { name: "My patterns" });
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Add pattern",
+      }),
+    );
+    await screen.findByRole("heading", { name: "Add a pattern" });
+    expect(screen.queryByRole("checkbox", { name: "Private studio tag" })).not.toBeInTheDocument();
+  });
+
   it("sends a signed-out visitor from the library to sign in", async () => {
     renderRoute("/patterns");
 

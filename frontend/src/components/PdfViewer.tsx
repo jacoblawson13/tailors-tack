@@ -5,11 +5,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
-import { errorMessage } from "../api/client";
-import { useCreateClip } from "../api/queries";
+import { errorMessage, type Stroke } from "../api/client";
+import { useCreateClip, useEraseStroke, useRestoreStroke } from "../api/queries";
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
@@ -17,6 +18,8 @@ import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
 import { ClipsBoard } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
+import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
+import { NotesSidebar } from "./NotesSidebar";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -33,13 +36,36 @@ const LETTER_ASPECT = { width: 612, height: 792 };
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const FIT_WIDTH = 2; // Index of 1 in ZOOM_LEVELS.
 
+// The pen's colour until she picks another, and its thickness as a share of the page's
+// width: about 3 pixels on a page that fills an iPad held upright.
+// Draw mode's Next and Previous: how much of a tall page stays on screen between steps,
+// and the gap left above a page brought to the top.
+const PAGE_STEP_OVERLAP_PX = 48;
+const PAGE_STEP_GAP_PX = 8;
+
+const DEFAULT_PEN_COLOR = "#d81b60";
+const PEN_WIDTH = 0.004;
+
+/** One thing Undo can take back: a line she drew, or one sweep of the eraser. */
+type MarkupAction = { kind: "drew"; stroke: Stroke } | { kind: "erased"; strokes: Stroke[] };
+
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
 
 /**
  * A pattern's PDF and its clips. She switches between the full PDF, with every page
  * top to bottom (only the pages near the screen are drawn), and the Clips view.
  */
-export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }) {
+export function PdfViewer({
+  file,
+  patternId,
+  initialPage,
+  onPageChange,
+}: {
+  file: Blob;
+  patternId: number;
+  initialPage: number;
+  onPageChange: (page: number) => void;
+}) {
   // A new key starts a fresh attempt at opening the file.
   const [attempt, setAttempt] = useState(0);
   return (
@@ -47,6 +73,8 @@ export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }
       key={attempt}
       file={file}
       patternId={patternId}
+      initialPage={initialPage}
+      onPageChange={onPageChange}
       onRetry={() => {
         setAttempt((n) => n + 1);
       }}
@@ -57,10 +85,14 @@ export function PdfViewer({ file, patternId }: { file: Blob; patternId: number }
 function OpenedPdf({
   file,
   patternId,
+  initialPage,
+  onPageChange,
   onRetry,
 }: {
   file: Blob;
   patternId: number;
+  initialPage: number;
+  onPageChange: (page: number) => void;
   onRetry: () => void;
 }) {
   const [opened, setOpened] = useState<Opened>({ status: "opening" });
@@ -105,12 +137,34 @@ function OpenedPdf({
       </div>
     );
   }
-  return <Workspace doc={opened.doc} patternId={patternId} />;
+  return (
+    <Workspace
+      doc={opened.doc}
+      patternId={patternId}
+      initialPage={initialPage}
+      onPageChange={onPageChange}
+    />
+  );
 }
 
 /** The PDF and the Clips view take turns: the product owner wants one at a time. */
-function Workspace({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
-  const [view, setView] = useState<"pdf" | "clips">("pdf");
+function Workspace({
+  doc,
+  patternId,
+  initialPage,
+  onPageChange,
+}: {
+  doc: PdfDocument;
+  patternId: number;
+  initialPage: number;
+  onPageChange: (page: number) => void;
+}) {
+  const [view, setView] = useState<"pdf" | "clips">(() => readViewerView(patternId));
+
+  useEffect(() => {
+    saveViewerView(patternId, view);
+  }, [patternId, view]);
+
   return (
     <div>
       <div role="group" aria-label="View" className="mb-4 flex gap-2">
@@ -132,7 +186,12 @@ function Workspace({ doc, patternId }: { doc: PdfDocument; patternId: number }) 
         </ViewButton>
       </div>
       {view === "pdf" ? (
-        <PdfPages doc={doc} patternId={patternId} />
+        <PdfPages
+          doc={doc}
+          patternId={patternId}
+          initialPage={initialPage}
+          onPageChange={onPageChange}
+        />
       ) : (
         <ClipsBoard doc={doc} patternId={patternId} />
       )}
@@ -167,9 +226,64 @@ interface Selection {
   region: PdfRegion;
 }
 
-function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
+function viewerPreferenceKey(patternId: number, preference: "notes" | "clipping") {
+  return `pattern-clipper:pattern:${String(patternId)}:${preference}`;
+}
+
+function readViewerPreference(key: string) {
+  try {
+    return window.localStorage.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveViewerPreference(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // The viewer still works if browser storage is unavailable.
+  }
+}
+
+function viewerViewKey(patternId: number) {
+  return `pattern-clipper:pattern:${String(patternId)}:view`;
+}
+
+function readViewerView(patternId: number): "pdf" | "clips" {
+  try {
+    return window.localStorage.getItem(viewerViewKey(patternId)) === "clips" ? "clips" : "pdf";
+  } catch {
+    return "pdf";
+  }
+}
+
+function saveViewerView(patternId: number, view: "pdf" | "clips") {
+  try {
+    window.localStorage.setItem(viewerViewKey(patternId), view);
+  } catch {
+    // The viewer still works if browser storage is unavailable.
+  }
+}
+
+function PdfPages({
+  doc,
+  patternId,
+  initialPage,
+  onPageChange,
+}: {
+  doc: PdfDocument;
+  patternId: number;
+  initialPage: number;
+  onPageChange: (page: number) => void;
+}) {
+  const [startingPage] = useState(() => Math.min(Math.max(initialPage, 1), doc.pageCount));
+  const notesPreferenceKey = viewerPreferenceKey(patternId, "notes");
+  const clippingPreferenceKey = viewerPreferenceKey(patternId, "clipping");
   const [aspect, setAspect] = useState(LETTER_ASPECT);
-  const [current, setCurrent] = useState(1);
+  const [current, setCurrent] = useState(startingPage);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
   const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
@@ -180,12 +294,82 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const keepInView = useRef<number | null>(null);
 
   // The clip tool: whether it is on, the box she has drawn, and the last save.
-  const [clipping, setClipping] = useState(false);
+  const [clipping, setClipping] = useState(() => readViewerPreference(clippingPreferenceKey));
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focusForm, setFocusForm] = useState(0);
   const [saved, setSaved] = useState(false);
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
+
+  // Draw mode: off each time a pattern opens, since it stops a finger from scrolling.
+  const [drawing, setDrawing] = useState(false);
+  const [tool, setTool] = useState<MarkupTool>("pen");
+  const [penColor, setPenColor] = useState(DEFAULT_PEN_COLOR);
+  // What Undo takes back, newest last. It lasts while the pattern is open.
+  const [history, setHistory] = useState<MarkupAction[]>([]);
+  const [markupError, setMarkupError] = useState<string | null>(null);
+  const eraseStroke = useEraseStroke(patternId);
+  const restoreStroke = useRestoreStroke(patternId);
+  const drawHintId = useId();
+  const moreId = useId();
+  // Phones only: whether Go to page and zoom are unfolded.
+  const [showMore, setShowMore] = useState(false);
+  const colorId = useId();
+  const undoing = eraseStroke.isPending || restoreStroke.isPending;
+
+  const onDrawn = useCallback((stroke: Stroke) => {
+    setMarkupError(null);
+    setHistory((h) => [...h, { kind: "drew", stroke }]);
+  }, []);
+
+  const onErased = useCallback((strokes: Stroke[]) => {
+    setHistory((h) => [...h, { kind: "erased", strokes }]);
+  }, []);
+
+  function undo() {
+    const last = history.at(-1);
+    if (!last) return;
+    setMarkupError(null);
+    const done = {
+      onSuccess: () => {
+        setHistory((h) => (h.at(-1) === last ? h.slice(0, -1) : h));
+      },
+      onError: (error: unknown) => {
+        setMarkupError(`Undo didn’t work. ${errorMessage(error)}`);
+      },
+    };
+    if (last.kind === "drew") {
+      eraseStroke.mutate(last.stroke, done);
+      return;
+    }
+    void Promise.all(last.strokes.map((stroke) => restoreStroke.mutateAsync(stroke))).then(
+      done.onSuccess,
+      done.onError,
+    );
+  }
+
+  function toggleDrawing() {
+    setDrawing(!drawing);
+    setMarkupError(null);
+    if (!drawing) {
+      // One tool at a time: drawing and clipping both take over a drag on the page.
+      setClipping(false);
+      setSelection(null);
+      setSaved(false);
+      createClip.reset();
+    }
+  }
+
+  // The notes sidebar starts closed, so the pages keep the column's full width.
+  const [showNotes, setShowNotes] = useState(() => readViewerPreference(notesPreferenceKey));
+
+  useEffect(() => {
+    saveViewerPreference(clippingPreferenceKey, clipping);
+  }, [clipping, clippingPreferenceKey]);
+
+  useEffect(() => {
+    saveViewerPreference(notesPreferenceKey, showNotes);
+  }, [notesPreferenceKey, showNotes]);
 
   function select(pageNumber: number, region: PdfRegion, focusTitle: boolean) {
     setSelection({ pageNumber, region });
@@ -237,6 +421,54 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
     figures.current.get(pageNumber)?.scrollIntoView({ block: "start" });
   }, []);
 
+  /**
+   * Draw mode's Previous and Next. A page taller than the room below the toolbar is
+   * shown in screenfuls first: Next brings up the rest of the page before moving on,
+   * and Previous goes back to its top before the page before it.
+   */
+  function stepPage(direction: 1 | -1) {
+    const figure = figures.current.get(current);
+    if (!figure) return;
+    // Where the toolbar's bottom edge is once it has stuck to the top of the screen. At
+    // the very top of the pattern it still sits lower, under the title.
+    const toolbar = toolbarRef.current;
+    const visibleTop = toolbar
+      ? (Number.parseFloat(getComputedStyle(toolbar).top) || 0) + toolbar.offsetHeight
+      : 0;
+    const visibleBottom = window.innerHeight;
+    const screenful = Math.max(visibleBottom - visibleTop - PAGE_STEP_OVERLAP_PX, 1);
+    const { top, bottom } = figure.getBoundingClientRect();
+    const below = top - visibleTop - PAGE_STEP_GAP_PX;
+    if (direction === 1 && below > 1 && bottom > visibleBottom + 1) {
+      // The page starts lower down the screen: bring its top up first.
+      window.scrollBy({ top: below });
+      return;
+    }
+    if (direction === 1 && bottom > visibleBottom + 1) {
+      window.scrollBy({ top: Math.min(bottom - visibleBottom, screenful) });
+      return;
+    }
+    if (direction === -1 && top < visibleTop - 1) {
+      window.scrollBy({ top: -Math.min(visibleTop - top, screenful) });
+      return;
+    }
+    const next = figures.current.get(current + direction);
+    if (!next) return;
+    // Its top just below the toolbar, whatever the toolbar's height on this screen.
+    window.scrollBy({ top: next.getBoundingClientRect().top - visibleTop - PAGE_STEP_GAP_PX });
+  }
+
+  useLayoutEffect(() => {
+    if (startingPage !== 1) {
+      scrollToPage(startingPage);
+    }
+  }, [startingPage, scrollToPage]);
+
+  // The page she is on goes up to the pattern page, which saves it only when she asks.
+  useEffect(() => {
+    onPageChange(current);
+  }, [current, onPageChange]);
+
   function changeZoom(level: number) {
     keepInView.current = current;
     setZoomLevel(level);
@@ -263,64 +495,189 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
     };
   }, [doc]);
 
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+
+    const updateToolbarHeight = () => {
+      setToolbarHeight(toolbar.offsetHeight);
+    };
+
+    updateToolbarHeight();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateToolbarHeight);
+      return () => {
+        window.removeEventListener("resize", updateToolbarHeight);
+      };
+    }
+
+    const observer = new ResizeObserver(updateToolbarHeight);
+    observer.observe(toolbar);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   const pageNumbers = Array.from({ length: doc.pageCount }, (_, i) => i + 1);
+  const progress = Math.round((current / doc.pageCount) * 100);
 
   return (
-    <div>
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2">
-        <p className="text-sm">
-          Page {current} of {doc.pageCount}
-        </p>
-        <PageJump
-          pageCount={doc.pageCount}
-          onJump={(pageNumber) => {
-            setCurrent(pageNumber);
-            scrollToPage(pageNumber);
-          }}
-        />
-        <div role="group" aria-label="Zoom" className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            className="px-3"
-            aria-label="Zoom out"
-            disabled={zoomLevel === 0}
-            onClick={() => {
-              changeZoom(zoomLevel - 1);
-            }}
+    <div
+      style={
+        {
+          "--pdf-toolbar-height": `${String(toolbarHeight)}px`,
+        } as CSSProperties
+      }
+    >
+      <div
+        ref={toolbarRef}
+        className="sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-2 gap-y-2 border-b sm:gap-x-6 border-ink/10 bg-paper/95 py-2 backdrop-blur"
+      >
+        <div className="basis-full" aria-label={`PDF progress: ${String(progress)}%`}>
+          <div className="mb-1 flex items-center justify-between gap-2 text-sm">
+            {drawing ? (
+              // In draw mode a finger on a page draws, so these move through the pattern.
+              <div
+                role="group"
+                aria-label="Move through the pattern"
+                className="flex items-center gap-2"
+              >
+                <Button
+                  variant="secondary"
+                  className="px-3 text-lg"
+                  aria-label="Previous page"
+                  onClick={() => {
+                    stepPage(-1);
+                  }}
+                >
+                  <span aria-hidden="true">‹</span>
+                </Button>
+                <span>
+                  Page {current} of {doc.pageCount}
+                </span>
+                <Button
+                  variant="secondary"
+                  className="px-3 text-lg"
+                  aria-label="Next page"
+                  onClick={() => {
+                    stepPage(1);
+                  }}
+                >
+                  <span aria-hidden="true">›</span>
+                </Button>
+              </div>
+            ) : (
+              <span>
+                Page {current} of {doc.pageCount}
+              </span>
+            )}
+            <span>{progress}%</span>
+          </div>
+
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            aria-label="PDF reading progress"
+            className="h-2 w-full overflow-hidden rounded-full bg-ink/10"
           >
-            <span aria-hidden="true">−</span>
-          </Button>
-          <p aria-live="polite" className="w-14 text-center text-sm">
-            <span className="sr-only">Zoom </span>
-            {Math.round(zoom * 100)}%
-          </p>
-          <Button
-            variant="secondary"
-            className="px-3"
-            aria-label="Zoom in"
-            disabled={zoomLevel === ZOOM_LEVELS.length - 1}
-            onClick={() => {
-              changeZoom(zoomLevel + 1);
-            }}
-          >
-            <span aria-hidden="true">+</span>
-          </Button>
-          <Button
-            variant="secondary"
-            className="px-3"
-            disabled={zoomLevel === FIT_WIDTH}
-            onClick={() => {
-              changeZoom(FIT_WIDTH);
-            }}
-          >
-            Fit width
-          </Button>
+            <div
+              className="h-full rounded-full bg-thread transition-[width] duration-200"
+              style={{ width: `${String(progress)}%` }}
+            />
+          </div>
         </div>
+        <Button
+          variant="secondary"
+          className="max-sm:px-3 sm:hidden"
+          aria-expanded={showMore}
+          aria-controls={moreId}
+          onClick={() => {
+            setShowMore(!showMore);
+          }}
+        >
+          More
+        </Button>
+        {/* On a phone, Go to page and zoom fold away behind More, so the toolbar leaves
+          room for the pattern. From tablet width up they are always shown. */}
+        <div
+          id={moreId}
+          className={`${showMore ? "flex" : "hidden"} basis-full flex-wrap items-center gap-x-6 gap-y-2 sm:contents`}
+        >
+          <PageJump
+            pageCount={doc.pageCount}
+            onJump={(pageNumber) => {
+              setCurrent(pageNumber);
+              scrollToPage(pageNumber);
+            }}
+          />
+          <div role="group" aria-label="Zoom" className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              className="px-3"
+              aria-label="Zoom out"
+              disabled={zoomLevel === 0}
+              onClick={() => {
+                changeZoom(zoomLevel - 1);
+              }}
+            >
+              <span aria-hidden="true">−</span>
+            </Button>
+            <p aria-live="polite" className="w-14 text-center text-sm">
+              <span className="sr-only">Zoom </span>
+              {Math.round(zoom * 100)}%
+            </p>
+            <Button
+              variant="secondary"
+              className="px-3"
+              aria-label="Zoom in"
+              disabled={zoomLevel === ZOOM_LEVELS.length - 1}
+              onClick={() => {
+                changeZoom(zoomLevel + 1);
+              }}
+            >
+              <span aria-hidden="true">+</span>
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-3"
+              disabled={zoomLevel === FIT_WIDTH}
+              onClick={() => {
+                changeZoom(FIT_WIDTH);
+              }}
+            >
+              Fit width
+            </Button>
+          </div>
+        </div>
+        <Button
+          variant={showNotes ? "primary" : "secondary"}
+          aria-pressed={showNotes}
+          className={`max-sm:px-3 ${showNotes ? "underline decoration-2 underline-offset-4" : ""}`}
+          onClick={() => {
+            setShowNotes(!showNotes);
+          }}
+        >
+          Notes
+        </Button>
+        <Button
+          variant={drawing ? "primary" : "secondary"}
+          aria-pressed={drawing}
+          className={`max-sm:px-3 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
+          onClick={toggleDrawing}
+        >
+          Draw
+        </Button>
+        {/* Last in the toolbar: with the tool on, the next Tab reaches page 1. */}
         <Button
           variant={clipping ? "primary" : "secondary"}
           aria-pressed={clipping}
-          className={clipping ? "underline decoration-2 underline-offset-4" : ""}
+          className={`max-sm:px-3 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
           onClick={() => {
+            if (!clipping) setDrawing(false);
             setClipping(!clipping);
             setSelection(null);
             setSaved(false);
@@ -330,62 +687,146 @@ function PdfPages({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
           Clip an area
         </Button>
         {clipping && (
-          <p id={clipHintId} className="basis-full text-sm text-muted">
+          <p id={clipHintId} className="basis-full text-sm text-muted max-lg:sr-only">
             Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
             Enter, move the box with the arrow keys, and resize it with Shift and the arrow keys.
+          </p>
+        )}
+        {drawing && (
+          <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
+            <div role="group" aria-label="Drawing tool" className="flex gap-2">
+              <ViewButton
+                pressed={tool === "pen"}
+                onClick={() => {
+                  setTool("pen");
+                }}
+              >
+                Pen
+              </ViewButton>
+              <ViewButton
+                pressed={tool === "eraser"}
+                onClick={() => {
+                  setTool("eraser");
+                }}
+              >
+                Eraser
+              </ViewButton>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor={colorId} className="text-sm font-medium max-sm:sr-only">
+                Colour
+              </label>
+              {/* The browser's own picker: a colour wheel on the iPad and the Mac. */}
+              <input
+                id={colorId}
+                type="color"
+                value={penColor}
+                onChange={(event) => {
+                  setPenColor(event.target.value);
+                  setTool("pen");
+                }}
+                className="h-11 w-14 cursor-pointer rounded-md border border-ink/30 bg-white p-1"
+              />
+            </div>
+            <Button variant="secondary" disabled={history.length === 0 || undoing} onClick={undo}>
+              Undo
+            </Button>
+            <p id={drawHintId} className="basis-full text-sm text-muted max-lg:sr-only">
+              {tool === "pen"
+                ? "Draw on a page with a finger, an Apple Pencil, or the mouse."
+                : "Rub over a line to erase it."}{" "}
+              Move through the pattern with the arrows beside the page number.
+            </p>
+          </div>
+        )}
+        {markupError && (
+          <p role="alert" className="basis-full text-sm font-medium text-danger">
+            {markupError}
           </p>
         )}
         <p role="status" className="basis-full text-sm empty:hidden">
           {saved ? "Clip saved. Switch to Clips to see it." : ""}
         </p>
       </div>
-      {/* Pages zoomed wider than the column scroll sideways inside this box. */}
-      <div className="mt-4 space-y-4 overflow-x-auto pb-2">
-        {pageNumbers.map((pageNumber) => (
-          <PdfPageView
-            key={pageNumber}
-            doc={doc}
-            pageNumber={pageNumber}
-            pageCount={doc.pageCount}
-            placeholderAspect={aspect}
-            zoom={zoom}
-            onCenterChange={onCenterChange}
-            registerFigure={registerFigure}
-          >
-            {clipping && (
-              <ClipSelector
-                pageNumber={pageNumber}
-                region={selection?.pageNumber === pageNumber ? selection.region : null}
-                hintId={clipHintId}
-                onSelect={(region) => {
-                  // The arrow keys move the box; only a drag sends her on to the title.
-                  select(pageNumber, region, false);
-                }}
-                onDrawn={(region) => {
-                  select(pageNumber, region, true);
-                }}
-                onConfirm={() => {
-                  setFocusForm((n) => n + 1);
-                }}
-                onCancel={cancelSelection}
-              />
-            )}
-            {clipping && selection?.pageNumber === pageNumber && (
-              <ClipForm
-                region={selection.region}
-                focusRequest={focusForm}
-                saving={createClip.isPending}
-                serverError={
-                  createClip.isError
-                    ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
-                    : undefined
-                }
-                onSave={saveClip}
-                onCancel={cancelSelection}
-              />
-            )}
-          </PdfPageView>
-        ))}
+      {/* Wide screens: the notes sit beside the pages. Narrow ones: a sheet along the bottom. */}
+      <div
+        className={
+          showNotes ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6" : ""
+        }
+      >
+        {/* Pages zoomed wider than the column scroll sideways inside this box. While the
+          bottom sheet is open, extra space lets the last page scroll up past it. */}
+        <div
+          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
+        >
+          {pageNumbers.map((pageNumber) => (
+            <PdfPageView
+              key={pageNumber}
+              doc={doc}
+              pageNumber={pageNumber}
+              pageCount={doc.pageCount}
+              placeholderAspect={aspect}
+              zoom={zoom}
+              onCenterChange={onCenterChange}
+              registerFigure={registerFigure}
+              renderOverlay={(shape, near) => (
+                <MarkupLayer
+                  patternId={patternId}
+                  pageNumber={pageNumber}
+                  shape={shape}
+                  near={near}
+                  tool={drawing ? tool : null}
+                  color={penColor}
+                  width={PEN_WIDTH}
+                  hintId={drawHintId}
+                  onDrawn={onDrawn}
+                  onErased={onErased}
+                  onError={setMarkupError}
+                />
+              )}
+            >
+              {clipping && (
+                <ClipSelector
+                  pageNumber={pageNumber}
+                  region={selection?.pageNumber === pageNumber ? selection.region : null}
+                  hintId={clipHintId}
+                  onSelect={(region) => {
+                    // The arrow keys move the box; only a drag sends her on to the title.
+                    select(pageNumber, region, false);
+                  }}
+                  onDrawn={(region) => {
+                    select(pageNumber, region, true);
+                  }}
+                  onConfirm={() => {
+                    setFocusForm((n) => n + 1);
+                  }}
+                  onCancel={cancelSelection}
+                />
+              )}
+              {clipping && selection?.pageNumber === pageNumber && (
+                <ClipForm
+                  region={selection.region}
+                  focusRequest={focusForm}
+                  saving={createClip.isPending}
+                  serverError={
+                    createClip.isError
+                      ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
+                      : undefined
+                  }
+                  onSave={saveClip}
+                  onCancel={cancelSelection}
+                />
+              )}
+            </PdfPageView>
+          ))}
+        </div>
+        {showNotes && (
+          <NotesSidebar
+            patternId={patternId}
+            currentPage={current}
+            className="fixed inset-x-0 bottom-0 z-20 max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:shadow-none"
+          />
+        )}
       </div>
     </div>
   );
@@ -459,6 +900,8 @@ interface PdfPageViewProps {
   zoom: number;
   onCenterChange: (pageNumber: number, isCentered: boolean) => void;
   registerFigure: (pageNumber: number, figure: HTMLElement | null) => void;
+  /** Her drawings, laid over the page at its own shape. */
+  renderOverlay?: (shape: { width: number; height: number }, near: boolean) => ReactNode;
   /** Drawn over the page, such as the clip tool. */
   children?: ReactNode;
 }
@@ -471,6 +914,7 @@ function PdfPageView({
   zoom,
   onCenterChange,
   registerFigure,
+  renderOverlay,
   children,
 }: PdfPageViewProps) {
   const figureRef = useRef<HTMLElement>(null);
@@ -484,7 +928,7 @@ function PdfPageView({
     onCenterChange(pageNumber, atMiddle);
   }, [atMiddle, pageNumber, onCenterChange]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     registerFigure(pageNumber, figureRef.current);
     return () => {
       registerFigure(pageNumber, null);
@@ -549,6 +993,7 @@ function PdfPageView({
           Page {pageNumber} couldn’t be shown.
         </p>
       )}
+      {renderOverlay?.({ width: shape.width, height: shape.height }, near)}
       {children}
     </figure>
   );

@@ -13,6 +13,7 @@ from app.schemas.pattern import (
     PatternDesignerTags,
     PatternRead,
     PatternRestore,
+    ReadingPositionUpdate,
     Title,
 )
 
@@ -119,6 +120,24 @@ def update_pattern_designer_tags(
 ) -> PatternRead:
     """Replace the Designer Tags on one of the signed-in user's patterns."""
     pattern = service.update_designer_tags(user, pattern_id, update.designer_tags)
+    return PatternRead.model_validate(pattern)
+
+
+@router.put(
+    "/{pattern_id}/reading-position",
+    responses={
+        404: {"model": ErrorResponse, "description": "No such pattern in her library"},
+        422: {"model": ErrorResponse, "description": "Page must be at least 1"},
+    },
+)
+def update_reading_position(
+    pattern_id: int,
+    position: ReadingPositionUpdate,
+    user: CurrentUser,
+    service: PatternServiceDep,
+) -> PatternRead:
+    """Save the last page viewed for this pattern."""
+    pattern = service.update_reading_position(user, pattern_id, position.page)
     return PatternRead.model_validate(pattern)
 
 
