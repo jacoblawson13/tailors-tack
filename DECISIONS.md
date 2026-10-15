@@ -580,6 +580,22 @@ Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team
 
 **Not changed: one existing test is flaky on `main`.** "remembers Notes and Clip mode after signing out and back in" (`PatternPage.test.tsx`) failed 6 of 8 runs on its own on unchanged `main` code, and occasionally in the full suite. After signing in, the app sometimes returns to the pattern instead of the library, so the "Pattern 1" link it waits for is not there. The sibling test in `PatternClips.test.tsx` already accepts either. Left alone because it is outside this item; worth the same fix.
 
+## Visual refresh, Step 1: brand colours, fonts and name
+
+Outside the backlog: a team request (Jacob, 2026-10-15) to give the app a consistent look built from the new Tailors Tac logo. No feature or behaviour changes. Logged here so the product owner sees it (follow-up 28). The design proposal, with three directions and mockups, is kept in the project's shared design folder.
+
+**Direction B, "Stitch & Grid", was chosen** (Jacob, 2026-10-15). Alternatives: A, "Soft Studio" (rounded, sky-blue pill buttons, one rounded font) and C, "Navy Atelier" (navy header, dark workspace around the PDF). Not taken: A looked generic, and C's dark areas are heavy for long reading on the iPad. B uses the logo's dashed stitch line as its signature detail and turns the whiteboard into a cutting mat with a 1-inch grid; those come in later steps.
+
+**The app is called Tailors Tac** (Jacob, 2026-10-15). The header, browser tab, loading message, "couldn't reach" messages and nginx's "restarting" message say Tailors Tac instead of Pattern Clipper. The repository, package names, README title and the API's OpenAPI title are not renamed here; that is a separate, wider change.
+
+**Brand colours are the logo's exact colours** (Jacob, 2026-10-15: "match the color palette from the logo"): navy `#07466A`, sky `#4AB7EA`, coral `#FD5B6A` and wash `#EAF8FE`, sampled from the logo file. Sky and coral are too light to read as text on white (2.3:1 and 3.0:1; the floor is 4.5:1), so they are used only as fills and lines, and text on them is ink (`#0B2E45`, a darker step of the logo navy; 6.2:1 on sky, 4.6:1 on coral). Alternative: darker shades of sky and coral for text. Not taken: Jacob asked for the logo's colours, and keeping them off text gives the same readability. The header wordmark shows "TAC" in sky like the logo; a logotype has no contrast requirement under WCAG, and the link's name still reads "Tailors Tac".
+
+**Existing token names keep their meaning, with new values,** so every screen changes at once and no component needs editing: `ink` (body text), `paper` (page background), `thread` (links, focus and primary buttons, now navy instead of brick red), `muted`, `danger`. New tokens fill the gaps: `navy`, `sky`, `coral`, `wash`, `surface`, `line`, `success`, `warning`, and `font-display`. `danger` stays a red (`#B91C3C`) separate from coral so Delete never looks like a selected item. Later steps move hard-coded `bg-white` and `border-ink/20` onto `surface` and `line`.
+
+**Fonts: Lexend for headings, Figtree for everything else, stored in the repo** as latin-subset `woff2` files with their SIL Open Font License texts. Alternatives: the `@fontsource` packages, or loading from Google Fonts. Not taken: the first adds dependencies the stack contract says to ask about; the second makes every visit call Google and fails offline on a local network.
+
+**Favicon and iPad home-screen icon** are the round logo mark as PNGs, replacing the ✂ SVG.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -609,6 +625,7 @@ Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team
 25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 27. **Saving her place:** her place is now saved only when she chooses Save & leave as she leaves a pattern (team, 2026-10-15). If she just closes the tab or Safari on her iPad, the pattern reopens where she last saved. Is that what she wants for AT-6.1 and AT-6.3, or should closing the tab keep her place too?
+28. **New look and name:** the app is now called Tailors Tac and uses the new logo's colours (team, 2026-10-15; see Visual refresh). Is she happy with the name and the look?
 
 ## Open decisions for the team
 

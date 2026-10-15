@@ -16,7 +16,7 @@ export const routes: RouteObject[] = [
     // Shown only while a lazily loaded page (the pattern viewer) arrives on first visit.
     hydrateFallbackElement: (
       <p role="status" className="p-8 text-muted">
-        Loading Pattern Clipper…
+        Loading Tailors Tac…
       </p>
     ),
     children: [

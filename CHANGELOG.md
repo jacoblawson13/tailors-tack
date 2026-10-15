@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+- Visual refresh, step 1: the app is now called Tailors Tac, with the new logo in the header, as the browser tab icon and as the iPad home-screen icon.
+  - Colours come from the logo: navy links, focus outlines and primary buttons (instead of brick red), deep navy text and a pale sky page background. Sky, coral and wash are available as tokens for later steps.
+  - Headings use Lexend and body text uses Figtree, both stored in the repo.
+
 ### Fixed
 - Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
 - Reading position: every way out of an open pattern now asks "Save your place?" first, including the header's Pattern Clipper, My patterns and Add pattern links and the browser's Back button. Before, only the back link and Sign out asked.

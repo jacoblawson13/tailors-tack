@@ -1,21 +1,64 @@
 @import "tailwindcss";
 
 /*
+ * Fonts are stored in the repo (latin subset, SIL Open Font License, licences beside the
+ * files) so the app makes no request to Google and needs no extra package.
+ */
+@font-face {
+  font-family: "Lexend";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/lexend-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/figtree-latin.woff2") format("woff2");
+}
+
+/*
  * Design tokens. Tailwind v4 reads these and generates utilities from them,
  * e.g. --color-ink becomes bg-ink / text-ink. There is no tailwind.config.js in v4.
+ *
+ * Brand colours are sampled from the Tailors Tac logo. Sky and coral are too light
+ * to read as text on white (2.3:1 and 3.0:1), so they are used as fills and lines
+ * only, and text on top of them is ink. See DECISIONS.md, "Visual refresh".
  */
 @theme {
-  --color-ink: oklch(0.25 0.02 260);
-  --color-paper: oklch(0.985 0.005 85);
-  --color-thread: oklch(0.52 0.15 25);
-  --color-muted: oklch(0.45 0.02 260);
-  --color-danger: oklch(0.5 0.19 27);
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  /* Brand, exactly as in the logo */
+  --color-navy: #07466a;
+  --color-sky: #4ab7ea;
+  --color-coral: #fd5b6a;
+  --color-wash: #eaf8fe;
+
+  /* Roles. Components reach for these. */
+  --color-ink: #0b2e45;
+  --color-paper: #f6fbfe;
+  --color-surface: #ffffff;
+  --color-line: #d7e7f0;
+  --color-thread: #07466a;
+  --color-muted: #4d6e86;
+  --color-danger: #b91c3c;
+  --color-success: #0f7b4f;
+  --color-warning: #9a5b00;
+
+  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lexend", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
   body {
     @apply bg-paper text-ink font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
   }
 
   /* Keyboard users always see where focus is. */
