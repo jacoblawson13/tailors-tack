@@ -152,6 +152,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/notes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Notes
+     * @description This pattern's notes, oldest first by default. Never another pattern's.
+     */
+    get: operations["list_notes_api_v1_patterns__pattern_id__notes_get"];
+    put?: never;
+    /**
+     * Create Note
+     * @description Save a typed note for one page of the pattern.
+     */
+    post: operations["create_note_api_v1_patterns__pattern_id__notes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/notes/{note_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Note */
+    get: operations["read_note_api_v1_patterns__pattern_id__notes__note_id__get"];
+    put?: never;
+    post?: never;
+    /** Delete Note */
+    delete: operations["delete_note_api_v1_patterns__pattern_id__notes__note_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit Note
+     * @description Replace the note's text.
+     */
+    patch: operations["edit_note_api_v1_patterns__pattern_id__notes__note_id__patch"];
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/reading-position": {
     parameters: {
       query?: never;
@@ -456,10 +502,67 @@ export interface components {
        */
       status: "ok";
     };
+    /** NoteCreate */
+    NoteCreate: {
+      /**
+       * Body
+       * @example Used a 1 cm seam allowance here; fit was good.
+       */
+      body: string;
+      /**
+       * Page Number
+       * @example 4
+       */
+      page_number: number;
+    };
+    /**
+     * NoteEdit
+     * @description Only the text changes. The note stays on its page.
+     */
+    NoteEdit: {
+      /**
+       * Body
+       * @example Next time, ease the sleeve cap more.
+       */
+      body: string;
+    };
+    /** NoteRead */
+    NoteRead: {
+      /** Body */
+      body: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Id */
+      id: number;
+      /** Page Number */
+      page_number: number;
+      /** Pattern Id */
+      pattern_id: number;
+    };
+    /**
+     * NoteSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    NoteSort: "created_at" | "-created_at" | "page_number" | "-page_number";
     /** Page[ClipRead] */
     Page_ClipRead_: {
       /** Items */
       items: components["schemas"]["ClipRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** Page[NoteRead] */
+    Page_NoteRead_: {
+      /** Items */
+      items: components["schemas"]["NoteRead"][];
       /** Page */
       page: number;
       /** Page Size */
@@ -1248,6 +1351,268 @@ export interface operations {
         };
       };
       /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_notes_api_v1_patterns__pattern_id__notes_get: {
+    parameters: {
+      query?: {
+        /** @description Only the notes for this page of the PDF. */
+        page_number?: number | null;
+        /** @description Search note text. */
+        q?: string | null;
+        sort?: components["schemas"]["NoteSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_NoteRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or note in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_note_api_v1_patterns__pattern_id__notes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NoteCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NoteRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or note in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Empty or too long, or no page */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_note_api_v1_patterns__pattern_id__notes__note_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        note_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NoteRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or note in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_note_api_v1_patterns__pattern_id__notes__note_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        note_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or note in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  edit_note_api_v1_patterns__pattern_id__notes__note_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        note_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NoteEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NoteRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or note in her library */
       404: {
         headers: {
           [name: string]: unknown;

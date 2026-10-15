@@ -15,6 +15,7 @@ from app.core.errors import (
     PatternNotFoundError,
 )
 from app.models.clip import Clip
+from app.models.note import Note
 from app.models.pattern import RECENTLY_DELETED_DAYS, Pattern, PatternSort
 from app.models.types import utc_now
 from app.models.user import User
@@ -448,6 +449,19 @@ def test_delete_forever_removes_row_file_and_clips(
         assert _count(db_session, model) == 0
     with pytest.raises(PatternNotFoundError):
         service.restore(owner, pattern.id)
+
+
+def test_delete_forever_removes_the_patterns_notes(
+    service: PatternService, owner: User, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+    db_session.add(Note(pattern_id=pattern.id, page_number=1, body="Ease the sleeve cap"))
+    db_session.commit()
+    service.delete(owner, pattern.id)
+
+    service.delete_forever(owner, pattern.id)
+
+    assert _count(db_session, Note) == 0
 
 
 def test_delete_forever_of_a_pattern_in_her_library_is_refused(

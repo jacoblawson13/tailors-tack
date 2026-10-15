@@ -465,6 +465,52 @@ The frontend will not save again merely because a viewer closes or unloads. This
 
 Alternative: keep a separate position per device or session. Not taken because AT-6.2 requires the reading position to carry across devices.
 
+## Backlog item 5, Step 1: notes backend
+
+Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing on the PDF (AT-5.6, 5.7) is a separate feature and is not built. The team confirmed the choices below on 2026-10-13 before any code was written.
+
+**A note is tied to a page, with no position on it.** Each note has a `page_number` and its text, and nothing else that places it. Alternative: an optional spot on the page in fractions (x, y), like a clip's box, so notes could later be shown over the PDF. Not taken (team, 2026-10-13): the product owner put typed notes in a sidebar, and AT-5.2 says she reads them "without placing a typed-note marker over the PDF content". A position nothing shows would be a guess at a future feature; if one is ever wanted, it is one added column.
+
+**No link from a note to a clip yet.** Whether a note can be attached to a clip is still open (follow-up 9), and "attaching a note to a clip" is one of the older acceptance tests the team has not restored or cut (team decision 3). Alternative: a nullable `clip_id` now, ready for later. Not taken (team, 2026-10-13): a column nothing reads or writes cannot be tested, and adding it later is a small migration.
+
+**A note is text only, no title.** The acceptance tests speak only of a note's text ("edit its text"). Alternative: a title plus a body. Not taken: nothing asks for a title, and the sidebar already says which page a note is for. Text is trimmed; a note with nothing left after trimming is refused (422), since an empty note in the sidebar says nothing.
+
+**Note text is at most 2,000 characters.** Room for a few paragraphs about one step. This limit is our guess (follow-up 22). Line breaks inside the text are kept.
+
+**Editing changes the text only; a note stays on its page.** `PATCH .../notes/{id}` takes `{"body": ...}`. Alternative: allow `page_number` too, to move a note. Not taken: no requirement asks for moving notes (follow-up 23). A `page_number` sent to `PATCH` is ignored, as extra fields are when renaming a clip.
+
+**Delete is soft, through `DELETE /api/v1/patterns/{id}/notes/{note_id}`** (204, then 404), with an `is_deleted` flag. This matches clips: there is no restore for a single note, so the moment of deletion is not needed. If a restore is wanted later, it becomes `POST .../restore`.
+
+**Notes go with their pattern.** A pattern in Recently Deleted answers 404 for its notes, its notes come back when it is restored, and when it is deleted forever its notes are removed with it (`ON DELETE CASCADE`). Another user's notes answer 404, the same as notes that do not exist.
+
+**The list has a `page_number` filter** on top of the standard `q` (searches the text), `sort` (`created_at`, `page_number`, each either way) and paging. The sidebar reads one page's notes at a time. Within a page, notes stay oldest first in both page orders, so they read in the order she wrote them. One index covers `(pattern_id, page_number)`.
+
+**No business rule refuses a note, so no endpoint answers 409.** Empty text and a bad page number are schema errors (422); someone else's pattern or note is 404. Alternative: invent a rule (such as a cap on notes per page) so the frontend has a 409 to handle. Not taken (team, 2026-10-13): the constitution's "at least one 409" MSW handler is for the app as a whole, and the pattern endpoints already have real ones.
+
+**The notes migration is `0008`, after Story 6's `0007`.** Notes and Story 6 were built at the same time from the same base, and both first used `0007`. Story 6 reached `main` first, so the notes migration was renumbered to follow it when the branches were merged (2026-10-14). Alternative: an Alembic merge revision joining two `0007` heads. Not taken: neither migration depends on the other, and one straight chain is easier to read and to downgrade.
+
+**The backend does not check `page_number` against the PDF's page count,** for the same reason as clips: there is no PDF parser on the backend. The viewer only offers real pages.
+
+## Backlog item 5, Step 2: the notes sidebar
+
+**The sidebar shows only the notes for the page she is reading** (team, 2026-10-13, on the product owner's "each note is tied to a page"). The page is the viewer's current page: the one crossing the middle of the screen, or the one she jumped to. Alternative: every note in the pattern, grouped by page. Not taken: AT-5.2 asks for the current page's notes, and a long list for the whole pattern would push the page's own notes out of sight.
+
+**A Notes button in the viewer's toolbar opens and closes the sidebar; it starts closed.** The reading column is at most 896 pixels wide (`max-w-4xl`), so a sidebar always beside the pages would make every page about a third smaller. Alternatives: always open; or widen the app's column. Not taken: always open costs reading size on every visit, and widening the column changes every page of the app, which this item does not cover. Whether she wants it open by default is follow-up 24. Notes is in the PDF view only; the Clips view has none.
+
+**On wide screens (1,024 pixels and up) the sidebar sits beside the pages and stays in view as she scrolls; on narrower ones it is a sheet along the bottom of the screen, up to 45% of its height.** An iPad held upright is narrower than 1,024 pixels. A sidebar stacked above the pages would scroll away the moment she starts reading. While the sheet is open, the pages get extra space at the bottom so the last page can scroll up past it. The sticky sidebar starts 9rem from the top to clear the toolbar, which wraps to two or three rows; this is a fixed guess, not measured, and is checked by eye only (jsdom has no layout).
+
+**While she writes, edits or deletes a note, the sidebar stays on that note's page.** If she scrolls on, a line says which page she is reading now, and the sidebar catches up when she saves or cancels. Alternative: follow the current page all the time. Not taken: the list, and the page a new note is saved to, would change under her while she types.
+
+**The sidebar reads one page's notes at a time** (`GET .../notes?page_number=N`, up to 100), each page cached separately by TanStack Query. Scrolling past many pages asks for each one's notes; they are small and cached, so this is cheap. Past 100 notes on one page it says "Showing the first 100 of N". Any change to a note refreshes every page's notes for that pattern.
+
+**Edit and Delete are on every note, described by the note's own text** (`aria-describedby`), so a screen reader knows which note each button is for. Edit opens the same labelled box used to add a note; Delete asks first with the existing in-place confirm, focus on Cancel. Escape cancels both. After saving, editing or deleting, focus moves to a short message ("Note saved.", "Note updated.", "Note deleted."); after a cancel it goes back to the button she started from.
+
+**The Notes button sits before "Clip an area" in the toolbar.** Placed after it, it broke the clip tool's keyboard path: with the tool on, the next Tab must reach page 1 (two existing tests caught this).
+
+**There is no 409 handler for notes,** because no note endpoint can answer 409 (see Step 1). The MSW handlers return the real API's 404s and 422s for notes.
+
+**Not run in this session:** the Playwright smoke test (Docker was not running on this machine). It now adds a note and finds it after a reload; run `docker compose up --build --wait` and `pnpm e2e` before merging. `pnpm format:check` also fails locally on files this change did not touch, because this checkout has `core.autocrlf=true` and Prettier wants LF; CI checks out LF.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -475,7 +521,7 @@ Alternative: keep a separate position per device or session. Not taken because A
 6. **Upload progress:** is "Uploading…" enough, or does she want a percentage for large files?
 7. *(Answered 2026-10-09: a separate display name.)* **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
 8. **Notes on the laptop:** can a laptop-only user create, edit and delete notes, or only read them? We assumed full use on both.
-9. *(Partly answered 2026-10-09: tied to a page. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
+9. *(Partly answered 2026-10-09: tied to a page; the team confirmed on 2026-10-13 that the sidebar shows only the current page's notes. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
 10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
 12. *(Answered 2026-10-09: free arrangement on a whiteboard, no groups or folders.)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
@@ -488,6 +534,9 @@ Alternative: keep a separate position per device or session. Not taken because A
 19. **Many clips:** the whiteboard shows the first 100 clips of a pattern. Is that enough?
 20. **Resizing clips:** does she want to make clips bigger or smaller on the whiteboard, or only move them? *Built on 2026-10-12 as a team call (see Step 2); confirm she wants it.*
 21. **Deleting patterns:** is a Recently Deleted folder that keeps patterns for 30 days what she wants? Should a deleted pattern's title be free to use again, and should she be able to delete forever without waiting? *Built on 2026-10-13 as a team call (see the Recently Deleted patch); confirm all three.*
+22. **Note length:** is 2,000 characters enough for one note?
+23. **Moving a note:** does she ever need to move a note to a different page, or is deleting and writing it again enough?
+24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
 
 ## Open decisions for the team
 
