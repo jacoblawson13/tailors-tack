@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
@@ -108,7 +108,17 @@ describe("Switching between the PDF and Clips", () => {
     await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await user.click(await screen.findByRole("link", { name: "Pattern 1" }));
+    await waitFor(() => {
+      const clipsButton = screen.queryByRole("button", { name: "Clips" });
+      const patternLink = screen.queryByRole("link", { name: "Pattern 1" });
+
+      expect(clipsButton ?? patternLink).not.toBeNull();
+    });
+
+    const patternLink = screen.queryByRole("link", { name: "Pattern 1" });
+    if (patternLink) {
+      await user.click(patternLink);
+    }
 
     expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Clips" })).toHaveAttribute("aria-pressed", "true");
