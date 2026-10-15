@@ -8,6 +8,11 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Markup backend: drawing on the PDF (backlog item 5, AT-5.6 to 5.8). The drawing tool in the viewer comes next.
+  - `/api/v1/patterns/{id}/strokes` with list (`page_number`, `sort`, `page`, `page_size`), create, erase (`DELETE`, soft) and `POST .../{stroke_id}/restore` to undo an erase (409 `stroke_not_erased` if it was never erased).
+  - Each line stores its points as fractions of the page, its colour (`#rrggbb`) and its thickness, so it stays in place at any zoom. The uploaded PDF is never changed.
+  - Migration `0009` adds the `strokes` table. Lines are hidden while their pattern is in Recently Deleted, come back with it, and are removed when it is deleted forever.
+  - Tests for every endpoint and its errors, ownership, the page filter, sorting and paging boundaries, the limits on points, colour and thickness, and erase and restore.
 - Notes in a sidebar (backlog item 5).
   - A Notes button in the PDF viewer opens a sidebar with the notes for the page she is reading. It follows her as she scrolls or jumps to a page. On narrow screens, such as an iPad held upright, it is a sheet along the bottom.
   - Add a note to the current page, edit its text, or delete it (asks first). Each note holds up to 2,000 characters, and line breaks are kept. While she writes, the sidebar stays on that note's page.

@@ -511,6 +511,39 @@ Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing
 
 **Not run in this session:** the Playwright smoke test (Docker was not running on this machine). It now adds a note and finds it after a reload; run `docker compose up --build --wait` and `pnpm e2e` before merging. `pnpm format:check` also fails locally on files this change did not touch, because this checkout has `core.autocrlf=true` and Prettier wants LF; CI checks out LF.
 
+## Backlog item 5, Step 3: markup backend (drawing on the PDF)
+
+Covers the backend for AT-5.6, 5.7 and the drawing half of 5.8. The drawing tool in the viewer is the next step. The plan was agreed with the team on 2026-10-15 before any code was written.
+
+**Team answers from Jacob, 2026-10-15** (the product owner had left these open in follow-up 10):
+
+| Question | Answer |
+|---|---|
+| Finger or Apple Pencil on the iPad? | Both draw while draw mode is on. A scroll bar along the side scrolls the pages. |
+| Erasing | An eraser tool, plus an Undo button. |
+| Colours | Chosen from a colour wheel. |
+| Printing drawings | A later follow-up; not built now. |
+
+**A drawing is a layer over the page; the uploaded PDF is never changed.** Each pen line (a "stroke") is saved as its own row: the page number, its points, its colour and its thickness. Alternative: write the marks into the PDF file. Not taken: it needs a PDF-editing library that is not in the locked stack, it risks damaging her original, and erasing or undoing one line would mean rewriting the whole file.
+
+**Points are fractions of the page (0 to 1, from the top-left corner),** like a clip's box. A line drawn at 100% zoom on a laptop lands in the same place at 250% on an iPad (AT-5.7). Thickness is a fraction of the page's width for the same reason, so a line gets thicker as she zooms in, as ink on paper would.
+
+**The points are one JSON column, not a row per point.** A line is always read and written whole, and SQLAlchemy's `JSON` type works on both SQLite and PostgreSQL. Alternative: a `stroke_points` table. Not taken: thousands of rows per page for no query that needs them.
+
+**Limits are our guesses** (follow-up 25): up to 10,000 points per line (about 40 seconds of slow Apple Pencil drawing), thickness from 0.05% to 5% of the page's width, and a colour as `#rrggbb`, stored lowercase. A single point is allowed: a tap makes a dot. Points outside the page are refused (422); the browser keeps them inside.
+
+**Erase is a soft delete (`DELETE .../strokes/{id}`, 204), and undoing an erase is `POST .../strokes/{id}/restore`** (200). Undoing a line just drawn is the same `DELETE`. Restoring a line that was never erased is refused with 409 `stroke_not_erased`, a state-transition rule like `pattern_not_deleted`. Alternative: hard delete, with undo re-creating the line as a new row. Not taken: the constitution prefers soft deletes, and a re-created line would get a new id and a new place in drawing order.
+
+**No edit endpoint.** A line is never changed after it is drawn: she erases it and draws again. Moving or recolouring lines was not asked for.
+
+**The list has no `q`.** The constitution asks every list for free-text search over named fields, but a line has no text to search. The `page_number` filter, `sort` (`created_at` either way) and paging are there. Oldest first is drawing order, so a later line is painted over an earlier one.
+
+**A page with more than 100 lines is read in several requests.** The constitution caps `page_size` at 100, and a well-marked page can pass that. The viewer will ask for page 2, 3 and so on until it has `total`. Alternative: a larger cap for this one endpoint. Not taken: it would break the convention every list shares.
+
+**Lines go with their pattern,** as notes do: they are hidden (404) while the pattern is in Recently Deleted, back when it is restored, and removed when it is deleted forever (`ON DELETE CASCADE`). Another user's lines answer 404 (AT-5.8).
+
+**Migration `0009` creates the `strokes` table** with an index on `(pattern_id, page_number)`, because the viewer reads one page at a time.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -522,7 +555,7 @@ Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing
 7. *(Answered 2026-10-09: a separate display name.)* **Name at sign-up:** she asked for "name and email". Does "name" mean the existing username, or a separate display name (such as "Jane Smith") to add alongside it?
 8. **Notes on the laptop:** can a laptop-only user create, edit and delete notes, or only read them? We assumed full use on both.
 9. *(Partly answered 2026-10-09: tied to a page; the team confirmed on 2026-10-13 that the sidebar shows only the current page's notes. Attaching to a clip is still open.)* **Sidebar notes:** is each note tied to a page or step (so the sidebar shows the current page's notes), or does the sidebar list every note for the pattern? Can a note still be attached to a clip (AT-5.3)?
-10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo are still open.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
+10. *(Partly answered 2026-10-09: on both devices, and drawings print. Erase, colours and undo answered by the team on 2026-10-15: an eraser tool, an Undo button, and a colour wheel. Confirm with her. Printing drawings is not built yet.)* **Drawing:** is drawing iPad only, or on the laptop too? Can she erase, choose colours, or undo? Should drawings show when she prints the PDF?
 11. **Clipper shape:** rectangle only, or does she also want freeform (lasso) snips?
 12. *(Answered 2026-10-09: free arrangement on a whiteboard, no groups or folders.)* **Organizing clips:** what does "organize" mean beyond placing them on the whiteboard: groups, folders, tags (backlog item 4), or colour?
 13. *(Answered 2026-10-09: as many whiteboards as she needs. Still to settle: can one whiteboard hold clips from several patterns, can one clip sit on several boards, and which board does a new clip go on? One board per pattern is built for now.)* **Whiteboard scope:** is there one whiteboard per pattern, or one for her whole library?
@@ -537,9 +570,11 @@ Covers the backend for AT-5.1 to 5.5 and 5.8 (typed notes in a sidebar). Drawing
 22. **Note length:** is 2,000 characters enough for one note?
 23. **Moving a note:** does she ever need to move a note to a different page, or is deleting and writing it again enough?
 24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
+25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
 
 ## Open decisions for the team
 
 1. **Where to host,** and how HTTPS is provided. *(On hold by the team, 2026-10-09.)* Required before she can use it on her iPad away from home.
 2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.
 3. **Six acceptance tests from the older draft are not in the revised one:** failed upload recovery, Large Pattern within time T, search with no matches, attaching a note to a clip, position kept after signing out and in, and direct-URL privacy for a clip. Restore them, or confirm they were cut on purpose.
+4. **Printing drawings** (team, 2026-10-15: a later follow-up). The product owner said drawings should show when she prints, but the app has no print button, and the browser's own print does not include the drawn pages. Needs its own backlog item.
