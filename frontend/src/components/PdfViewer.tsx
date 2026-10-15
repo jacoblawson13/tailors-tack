@@ -25,7 +25,6 @@ import { ClipsBoard } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
 import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
 import { NotesSidebar } from "./NotesSidebar";
-import { SideScrollBar } from "./SideScrollBar";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -44,6 +43,11 @@ const FIT_WIDTH = 2; // Index of 1 in ZOOM_LEVELS.
 
 // The pen's colour until she picks another, and its thickness as a share of the page's
 // width: about 3 pixels on a page that fills an iPad held upright.
+// Draw mode's Next and Previous: how much of a tall page stays on screen between steps,
+// and the gap left above a page brought to the top.
+const PAGE_STEP_OVERLAP_PX = 48;
+const PAGE_STEP_GAP_PX = 8;
+
 const DEFAULT_PEN_COLOR = "#d81b60";
 const PEN_WIDTH = 0.004;
 
@@ -314,8 +318,10 @@ function PdfPages({
   const eraseStroke = useEraseStroke(patternId);
   const restoreStroke = useRestoreStroke(patternId);
   const drawHintId = useId();
+  const moreId = useId();
+  // Phones only: whether Go to page and zoom are unfolded.
+  const [showMore, setShowMore] = useState(false);
   const colorId = useId();
-  const pagesId = useId();
   const undoing = eraseStroke.isPending || restoreStroke.isPending;
 
   const onDrawn = useCallback((stroke: Stroke) => {
@@ -422,6 +428,43 @@ function PdfPages({
     figures.current.get(pageNumber)?.scrollIntoView({ block: "start" });
   }, []);
 
+  /**
+   * Draw mode's Previous and Next. A page taller than the room below the toolbar is
+   * shown in screenfuls first: Next brings up the rest of the page before moving on,
+   * and Previous goes back to its top before the page before it.
+   */
+  function stepPage(direction: 1 | -1) {
+    const figure = figures.current.get(current);
+    if (!figure) return;
+    // Where the toolbar's bottom edge is once it has stuck to the top of the screen. At
+    // the very top of the pattern it still sits lower, under the title.
+    const toolbar = toolbarRef.current;
+    const visibleTop = toolbar
+      ? (Number.parseFloat(getComputedStyle(toolbar).top) || 0) + toolbar.offsetHeight
+      : 0;
+    const visibleBottom = window.innerHeight;
+    const screenful = Math.max(visibleBottom - visibleTop - PAGE_STEP_OVERLAP_PX, 1);
+    const { top, bottom } = figure.getBoundingClientRect();
+    const below = top - visibleTop - PAGE_STEP_GAP_PX;
+    if (direction === 1 && below > 1 && bottom > visibleBottom + 1) {
+      // The page starts lower down the screen: bring its top up first.
+      window.scrollBy({ top: below });
+      return;
+    }
+    if (direction === 1 && bottom > visibleBottom + 1) {
+      window.scrollBy({ top: Math.min(bottom - visibleBottom, screenful) });
+      return;
+    }
+    if (direction === -1 && top < visibleTop - 1) {
+      window.scrollBy({ top: -Math.min(visibleTop - top, screenful) });
+      return;
+    }
+    const next = figures.current.get(current + direction);
+    if (!next) return;
+    // Its top just below the toolbar, whatever the toolbar's height on this screen.
+    window.scrollBy({ top: next.getBoundingClientRect().top - visibleTop - PAGE_STEP_GAP_PX });
+  }
+
   useLayoutEffect(() => {
     if (startingPage !== 1) {
       scrollToPage(startingPage);
@@ -501,17 +544,46 @@ function PdfPages({
     >
       <div
         ref={toolbarRef}
-        // In draw mode the side scroll bar runs down the right edge, over this toolbar too,
-        // so the toolbar makes room for it.
-        className={`sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2 backdrop-blur ${
-          drawing ? "pr-12" : ""
-        }`}
+        className="sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-2 gap-y-2 border-b sm:gap-x-6 border-ink/10 bg-paper/95 py-2 backdrop-blur"
       >
         <div className="basis-full" aria-label={`PDF progress: ${String(progress)}%`}>
-          <div className="mb-1 flex items-center justify-between text-sm">
-            <span>
-              Page {current} of {doc.pageCount}
-            </span>
+          <div className="mb-1 flex items-center justify-between gap-2 text-sm">
+            {drawing ? (
+              // In draw mode a finger on a page draws, so these move through the pattern.
+              <div
+                role="group"
+                aria-label="Move through the pattern"
+                className="flex items-center gap-2"
+              >
+                <Button
+                  variant="secondary"
+                  className="px-3 text-lg"
+                  aria-label="Previous page"
+                  onClick={() => {
+                    stepPage(-1);
+                  }}
+                >
+                  <span aria-hidden="true">‹</span>
+                </Button>
+                <span>
+                  Page {current} of {doc.pageCount}
+                </span>
+                <Button
+                  variant="secondary"
+                  className="px-3 text-lg"
+                  aria-label="Next page"
+                  onClick={() => {
+                    stepPage(1);
+                  }}
+                >
+                  <span aria-hidden="true">›</span>
+                </Button>
+              </div>
+            ) : (
+              <span>
+                Page {current} of {doc.pageCount}
+              </span>
+            )}
             <span>{progress}%</span>
           </div>
 
@@ -529,55 +601,73 @@ function PdfPages({
             />
           </div>
         </div>
-        <PageJump
-          pageCount={doc.pageCount}
-          onJump={(pageNumber) => {
-            setCurrent(pageNumber);
-            scrollToPage(pageNumber);
+        <Button
+          variant="secondary"
+          className="max-sm:px-3 sm:hidden"
+          aria-expanded={showMore}
+          aria-controls={moreId}
+          onClick={() => {
+            setShowMore(!showMore);
           }}
-        />
-        <div role="group" aria-label="Zoom" className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            className="px-3"
-            aria-label="Zoom out"
-            disabled={zoomLevel === 0}
-            onClick={() => {
-              changeZoom(zoomLevel - 1);
+        >
+          More
+        </Button>
+        {/* On a phone, Go to page and zoom fold away behind More, so the toolbar leaves
+          room for the pattern. From tablet width up they are always shown. */}
+        <div
+          id={moreId}
+          className={`${showMore ? "flex" : "hidden"} basis-full flex-wrap items-center gap-x-6 gap-y-2 sm:contents`}
+        >
+          <PageJump
+            pageCount={doc.pageCount}
+            onJump={(pageNumber) => {
+              setCurrent(pageNumber);
+              scrollToPage(pageNumber);
             }}
-          >
-            <span aria-hidden="true">−</span>
-          </Button>
-          <p aria-live="polite" className="w-14 text-center text-sm">
-            <span className="sr-only">Zoom </span>
-            {Math.round(zoom * 100)}%
-          </p>
-          <Button
-            variant="secondary"
-            className="px-3"
-            aria-label="Zoom in"
-            disabled={zoomLevel === ZOOM_LEVELS.length - 1}
-            onClick={() => {
-              changeZoom(zoomLevel + 1);
-            }}
-          >
-            <span aria-hidden="true">+</span>
-          </Button>
-          <Button
-            variant="secondary"
-            className="px-3"
-            disabled={zoomLevel === FIT_WIDTH}
-            onClick={() => {
-              changeZoom(FIT_WIDTH);
-            }}
-          >
-            Fit width
-          </Button>
+          />
+          <div role="group" aria-label="Zoom" className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              className="px-3"
+              aria-label="Zoom out"
+              disabled={zoomLevel === 0}
+              onClick={() => {
+                changeZoom(zoomLevel - 1);
+              }}
+            >
+              <span aria-hidden="true">−</span>
+            </Button>
+            <p aria-live="polite" className="w-14 text-center text-sm">
+              <span className="sr-only">Zoom </span>
+              {Math.round(zoom * 100)}%
+            </p>
+            <Button
+              variant="secondary"
+              className="px-3"
+              aria-label="Zoom in"
+              disabled={zoomLevel === ZOOM_LEVELS.length - 1}
+              onClick={() => {
+                changeZoom(zoomLevel + 1);
+              }}
+            >
+              <span aria-hidden="true">+</span>
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-3"
+              disabled={zoomLevel === FIT_WIDTH}
+              onClick={() => {
+                changeZoom(FIT_WIDTH);
+              }}
+            >
+              Fit width
+            </Button>
+          </div>
         </div>
         <Button
           variant={showNotes ? "primary" : "secondary"}
           aria-pressed={showNotes}
-          className={showNotes ? "underline decoration-2 underline-offset-4" : ""}
+          className={`max-sm:px-3 ${showNotes ? "underline decoration-2 underline-offset-4" : ""}`}
           onClick={() => {
             setShowNotes(!showNotes);
           }}
@@ -587,7 +677,7 @@ function PdfPages({
         <Button
           variant={drawing ? "primary" : "secondary"}
           aria-pressed={drawing}
-          className={drawing ? "underline decoration-2 underline-offset-4" : ""}
+          className={`max-sm:px-3 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
           onClick={toggleDrawing}
         >
           Draw
@@ -596,7 +686,7 @@ function PdfPages({
         <Button
           variant={clipping ? "primary" : "secondary"}
           aria-pressed={clipping}
-          className={clipping ? "underline decoration-2 underline-offset-4" : ""}
+          className={`max-sm:px-3 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
           onClick={() => {
             if (!clipping) setDrawing(false);
             setClipping(!clipping);
@@ -608,13 +698,13 @@ function PdfPages({
           Clip an area
         </Button>
         {clipping && (
-          <p id={clipHintId} className="basis-full text-sm text-muted">
+          <p id={clipHintId} className="basis-full text-sm text-muted max-lg:sr-only">
             Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
             Enter, move the box with the arrow keys, and resize it with Shift and the arrow keys.
           </p>
         )}
         {drawing && (
-          <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
             <div role="group" aria-label="Drawing tool" className="flex gap-2">
               <ViewButton
                 pressed={tool === "pen"}
@@ -634,7 +724,7 @@ function PdfPages({
               </ViewButton>
             </div>
             <div className="flex items-center gap-2">
-              <label htmlFor={colorId} className="text-sm font-medium">
+              <label htmlFor={colorId} className="text-sm font-medium max-sm:sr-only">
                 Colour
               </label>
               {/* The browser's own picker: a colour wheel on the iPad and the Mac. */}
@@ -652,11 +742,11 @@ function PdfPages({
             <Button variant="secondary" disabled={history.length === 0 || undoing} onClick={undo}>
               Undo
             </Button>
-            <p id={drawHintId} className="basis-full text-sm text-muted">
+            <p id={drawHintId} className="basis-full text-sm text-muted max-lg:sr-only">
               {tool === "pen"
                 ? "Draw on a page with a finger, an Apple Pencil, or the mouse."
                 : "Rub over a line to erase it."}{" "}
-              Scroll with the bar on the right.
+              Move through the pattern with the arrows beside the page number.
             </p>
           </div>
         )}
@@ -678,10 +768,7 @@ function PdfPages({
         {/* Pages zoomed wider than the column scroll sideways inside this box. While the
           bottom sheet is open, extra space lets the last page scroll up past it. */}
         <div
-          id={pagesId}
-          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"} ${
-            drawing ? "pr-12" : ""
-          }`}
+          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
         >
           {pageNumbers.map((pageNumber) => (
             <PdfPageView
@@ -744,9 +831,6 @@ function PdfPages({
             </PdfPageView>
           ))}
         </div>
-        {drawing && (
-          <SideScrollBar controls={pagesId} currentPage={current} pageCount={doc.pageCount} />
-        )}
         {showNotes && (
           <NotesSidebar
             patternId={patternId}

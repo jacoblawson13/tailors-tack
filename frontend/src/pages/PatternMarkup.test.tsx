@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { http } from "msw";
 
@@ -93,14 +93,14 @@ describe("Seeing her drawings", () => {
 });
 
 describe("Draw mode", () => {
-  it("is off at first; Draw turns on the tools and the side scroll bar, and off again", async () => {
+  it("is off at first; Draw turns on the tools and the page arrows, and off again", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
     openPattern(user);
 
     const draw = await screen.findByRole("button", { name: "Draw" });
     expect(draw).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("scrollbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
 
     await user.click(draw);
 
@@ -109,15 +109,16 @@ describe("Draw mode", () => {
     expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByLabelText("Colour")).toHaveValue("#d81b60");
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
-    expect(screen.getByRole("scrollbar", { name: "Scroll the pattern" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeVisible();
     expect(screen.getByRole("application", { name: "Draw on page 1" })).toHaveAccessibleDescription(
-      /Draw on a page with a finger, an Apple Pencil, or the mouse\. Scroll with the bar on the right\./,
+      /Draw on a page with a finger, an Apple Pencil, or the mouse\. Move through the pattern with the arrows beside the page number\./,
     );
 
     await user.click(draw);
 
     expect(screen.queryByRole("application")).not.toBeInTheDocument();
-    expect(screen.queryByRole("scrollbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pen" })).not.toBeInTheDocument();
   });
 
@@ -432,137 +433,74 @@ describe("Undo", () => {
   });
 });
 
-describe("The side scroll bar", () => {
-  it("scrolls a screen at a time with Page Up and Page Down, and to the ends with Home and End", async () => {
-    seedOwnPattern();
-    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-
-    screen.getByRole("scrollbar", { name: "Scroll the pattern" }).focus();
-    await user.keyboard("{PageDown}");
-    await user.keyboard("{ArrowUp}");
-    await user.keyboard("{Home}");
-
-    expect(scrollBy.mock.calls).toEqual([[{ top: window.innerHeight }], [{ top: -40 }]]);
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
-    scrollBy.mockRestore();
-    scrollTo.mockRestore();
-  });
-
-  /** Give the page and the bar a size: the pattern is four screens tall. */
-  function layOut(bar: HTMLElement) {
-    Object.defineProperty(bar, "clientHeight", { configurable: true, value: 768 });
-    Object.defineProperty(document.documentElement, "scrollHeight", {
-      configurable: true,
-      value: window.innerHeight * 4,
+describe("Moving through the pattern in draw mode", () => {
+  /** Lay page 1 out at `top`, `height` pixels tall, with page 2 just below it. */
+  function layOutPages(top: number, height: number) {
+    placeOnScreen(screen.getByRole("figure", { name: "Page 1 of 3" }), {
+      left: 0,
+      top,
+      width: 500,
+      height,
     });
-    fireEvent(window, new Event("resize"));
+    placeOnScreen(screen.getByRole("figure", { name: "Page 2 of 3" }), {
+      left: 0,
+      top: top + height + 16,
+      width: 500,
+      height,
+    });
   }
 
-  afterEach(() => {
-    // Undo layOut's override so other tests see jsdom's own value again.
-    Reflect.deleteProperty(document.documentElement, "scrollHeight");
-  });
-
-  it("moves the thumb with her finger, scrolling the same share of the pattern and naming the page", async () => {
-    seedOwnPattern();
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-    layOut(bar);
-    const thumb = bar.firstElementChild;
-    if (!(thumb instanceof HTMLElement)) throw new Error("Expected the scroll bar's thumb.");
-
-    // The thumb is a quarter of the bar (one screen of four), so it travels 576 of 768
-    // pixels. Dragging it a quarter of that travel scrolls a quarter of the pattern.
-    await user.pointer([
-      { keys: "[TouchA>]", target: thumb, coords: { clientY: 100 } },
-      { pointerName: "TouchA", target: thumb, coords: { clientY: 244 } },
-    ]);
-
-    expect(scrollTo).toHaveBeenLastCalledWith({ top: (window.innerHeight * 3) / 4 });
-    expect(thumb).toHaveStyle({ top: "144px" });
-    expect(within(bar).getByText(/^Page \d+ of \d+$/)).toBeVisible();
-
-    await user.pointer({ keys: "[/TouchA]", target: thumb, coords: { clientY: 244 } });
-
-    expect(within(bar).queryByText(/^Page \d+ of \d+$/)).not.toBeInTheDocument();
-    scrollTo.mockRestore();
-  });
-
-  it("keeps to the bar's measure from the start of a drag when the window changes height", async () => {
-    seedOwnPattern();
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-    layOut(bar);
-    const thumb = bar.firstElementChild;
-    if (!(thumb instanceof HTMLElement)) throw new Error("Expected the scroll bar's thumb.");
-
-    await user.pointer({ keys: "[TouchA>]", target: thumb, coords: { clientY: 100 } });
-    // Mid-drag the pattern doubles in height, as when Safari's toolbar or a page's
-    // size changes. The thumb must not leap: the drag keeps its starting measure.
-    Object.defineProperty(document.documentElement, "scrollHeight", {
-      configurable: true,
-      value: window.innerHeight * 8,
-    });
-    fireEvent(window, new Event("resize"));
-    await user.pointer({ pointerName: "TouchA", target: thumb, coords: { clientY: 244 } });
-
-    expect(scrollTo).toHaveBeenLastCalledWith({ top: (window.innerHeight * 3) / 4 });
-    expect(thumb).toHaveStyle({ top: "144px" });
-    scrollTo.mockRestore();
-  });
-
-  it("does not move the pattern when she taps the bar outside the thumb", async () => {
+  it("brings the next page's top up to the toolbar when this page fits on screen", async () => {
     seedOwnPattern();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     const user = userEvent.setup();
     await turnOnDrawing(user);
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-    layOut(bar);
-    placeOnScreen(bar, { left: 980, top: 0, width: 44, height: 768 });
+    layOutPages(8, 700);
 
-    await user.pointer({ keys: "[TouchA]", target: bar, coords: { clientY: 700 } });
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    // Page 2 starts at 8 + 700 + 16 = 724; it stops 8 pixels below the toolbar.
+    expect(scrollBy).toHaveBeenCalledWith({ top: 716 });
+    scrollBy.mockRestore();
+  });
+
+  it("shows the rest of a page taller than the screen before moving on, a screenful at most", async () => {
+    seedOwnPattern();
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    layOutPages(8, 2000);
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+
+    // A screenful less a little overlap, so she keeps her place.
+    expect(scrollBy).toHaveBeenCalledWith({ top: window.innerHeight - 48 });
+    scrollBy.mockRestore();
+  });
+
+  it("goes back to the top of this page before the page before it", async () => {
+    seedOwnPattern();
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    layOutPages(-300, 2000);
+
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+
+    expect(scrollBy).toHaveBeenCalledWith({ top: -300 });
+    scrollBy.mockRestore();
+  });
+
+  it("stays put on Previous at the top of the first page", async () => {
+    seedOwnPattern();
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    layOutPages(8, 700);
+
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
 
     expect(scrollBy).not.toHaveBeenCalled();
-    expect(scrollTo).not.toHaveBeenCalled();
     scrollBy.mockRestore();
-    scrollTo.mockRestore();
-  });
-
-  it("stops the browser's own scrolling from starting on the bar", async () => {
-    seedOwnPattern();
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-    const thumb = bar.firstElementChild;
-    if (!thumb) throw new Error("Expected the scroll bar's thumb.");
-
-    // fireEvent returns false when a listener cancelled the event's default action:
-    // here, Safari scrolling the page under the finger.
-    expect(fireEvent.touchStart(thumb, { cancelable: true, touches: [{ clientY: 100 }] })).toBe(
-      false,
-    );
-    expect(fireEvent.touchMove(thumb, { cancelable: true, touches: [{ clientY: 140 }] })).toBe(
-      false,
-    );
-  });
-
-  it("is reached with Tab like any other control", async () => {
-    seedOwnPattern();
-    const user = userEvent.setup();
-    await turnOnDrawing(user);
-
-    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
-
-    expect(bar).toHaveAttribute("tabindex", "0");
-    expect(bar).toHaveAttribute("aria-valuenow", "0");
-    expect(bar).toHaveAttribute("aria-valuetext", expect.stringMatching(/^Page 1 of \d+$/));
   });
 });

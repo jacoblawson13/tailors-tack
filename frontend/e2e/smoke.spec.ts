@@ -131,7 +131,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
   await test.step("draw a line on the page and find it there after a reload", async () => {
     await page.getByRole("link", { name: title }).click();
     await page.getByRole("button", { name: "Draw" }).click();
-    await expect(page.getByRole("scrollbar", { name: "Scroll the pattern" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next page" })).toBeVisible();
     const surface = page.getByRole("application", { name: "Draw on page 1" });
     await surface.scrollIntoViewIfNeeded();
     const box = await surface.boundingBox();

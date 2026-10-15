@@ -433,6 +433,26 @@ describe("Pattern page", () => {
     });
   });
 
+  describe("more, on a phone", () => {
+    it("folds Go to page and zoom behind More, which says whether they are open", async () => {
+      const url = seedOwnPattern();
+      const user = userEvent.setup();
+      renderRoute(url);
+      const more = await screen.findByRole("button", { name: "More" });
+
+      // The fold itself is CSS (hidden below tablet width), which jsdom does not apply,
+      // so this checks what assistive technology is told about it.
+      expect(more).toHaveAttribute("aria-expanded", "false");
+      const folded = document.getElementById(more.getAttribute("aria-controls") ?? "");
+      expect(folded).toContainElement(screen.getByLabelText("Go to page"));
+      expect(folded).toContainElement(screen.getByRole("button", { name: "Zoom in" }));
+
+      await user.click(more);
+
+      expect(more).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
   describe("go to page", () => {
     it("jumps to the page she types", async () => {
       const url = seedOwnPattern();
