@@ -536,6 +536,24 @@ describe("The side scroll bar", () => {
     scrollTo.mockRestore();
   });
 
+  it("stops the browser's own scrolling from starting on the bar", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const bar = screen.getByRole("scrollbar", { name: "Scroll the pattern" });
+    const thumb = bar.firstElementChild;
+    if (!thumb) throw new Error("Expected the scroll bar's thumb.");
+
+    // fireEvent returns false when a listener cancelled the event's default action:
+    // here, Safari scrolling the page under the finger.
+    expect(fireEvent.touchStart(thumb, { cancelable: true, touches: [{ clientY: 100 }] })).toBe(
+      false,
+    );
+    expect(fireEvent.touchMove(thumb, { cancelable: true, touches: [{ clientY: 140 }] })).toBe(
+      false,
+    );
+  });
+
   it("is reached with Tab like any other control", async () => {
     seedOwnPattern();
     const user = userEvent.setup();

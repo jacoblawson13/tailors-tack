@@ -88,6 +88,26 @@ export function SideScrollBar({ controls, currentPage, pageCount }: SideScrollBa
     };
   }, []);
 
+  // Safari on the iPhone and iPad does not always honour `touch-none` on a fixed
+  // element: it can start its own scroll of the page as the finger moves, which then
+  // fights the scroll the thumb asks for and bounces the pattern up and down. Cancelling
+  // the touch's default action stops Safari's scroll (and its long-press menu) while
+  // leaving the pointer events the thumb listens to. React's own touch listeners are
+  // passive and cannot cancel, so these are added directly.
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const block = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    track.addEventListener("touchstart", block, { passive: false });
+    track.addEventListener("touchmove", block, { passive: false });
+    return () => {
+      track.removeEventListener("touchstart", block);
+      track.removeEventListener("touchmove", block);
+    };
+  }, []);
+
   const { scrollMax, viewport } = metrics;
   const thumb = thumbFor(metrics, trackHeight);
   const thumbTop = heldTop ?? thumb.top;
@@ -161,7 +181,7 @@ export function SideScrollBar({ controls, currentPage, pageCount }: SideScrollBa
       // the toolbar until the page scrolled, and on a phone, where the toolbar wraps
       // onto many rows, it left a bar only a few finger-widths long for the whole
       // pattern, so the smallest move skipped pages.
-      className="fixed right-0 bottom-0 z-50 w-11 touch-none border-l border-ink/20 bg-paper/90 select-none focus-visible:outline-4 focus-visible:outline-thread"
+      className="fixed right-0 bottom-0 z-50 w-11 touch-none border-l border-ink/20 bg-paper/90 select-none [-webkit-touch-callout:none] focus-visible:outline-4 focus-visible:outline-thread"
       style={{ top: "var(--app-header-height)" }}
       onKeyDown={onKeyDown}
     >
