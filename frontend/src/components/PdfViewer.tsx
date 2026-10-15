@@ -501,7 +501,11 @@ function PdfPages({
     >
       <div
         ref={toolbarRef}
-        className="sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2 backdrop-blur"
+        // In draw mode the side scroll bar runs down the right edge, over this toolbar too,
+        // so the toolbar makes room for it.
+        className={`sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2 backdrop-blur ${
+          drawing ? "pr-12" : ""
+        }`}
       >
         <div className="basis-full" aria-label={`PDF progress: ${String(progress)}%`}>
           <div className="mb-1 flex items-center justify-between text-sm">

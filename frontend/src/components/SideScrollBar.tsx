@@ -156,9 +156,13 @@ export function SideScrollBar({ controls, currentPage, pageCount }: SideScrollBa
       aria-valuenow={percent}
       aria-valuetext={pageLabel}
       tabIndex={0}
-      // Below the header and the PDF toolbar, along the right edge of the window.
-      className="fixed right-0 bottom-0 z-30 w-11 touch-none border-l border-ink/20 bg-paper/90 select-none focus-visible:outline-4 focus-visible:outline-thread"
-      style={{ top: "calc(var(--app-header-height) + var(--pdf-toolbar-height))" }}
+      // Along the right edge, from just below the app header to the bottom of the window,
+      // layered over the PDF toolbar. Starting below the toolbar left it hidden behind
+      // the toolbar until the page scrolled, and on a phone, where the toolbar wraps
+      // onto many rows, it left a bar only a few finger-widths long for the whole
+      // pattern, so the smallest move skipped pages.
+      className="fixed right-0 bottom-0 z-50 w-11 touch-none border-l border-ink/20 bg-paper/90 select-none focus-visible:outline-4 focus-visible:outline-thread"
+      style={{ top: "var(--app-header-height)" }}
       onKeyDown={onKeyDown}
     >
       <div
