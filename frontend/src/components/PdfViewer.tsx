@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -44,10 +45,12 @@ export function PdfViewer({
   file,
   patternId,
   initialPage,
+  onPageChange,
 }: {
   file: Blob;
   patternId: number;
   initialPage: number;
+  onPageChange: (page: number) => void;
 }) {
   // A new key starts a fresh attempt at opening the file.
   const [attempt, setAttempt] = useState(0);
@@ -57,6 +60,7 @@ export function PdfViewer({
       file={file}
       patternId={patternId}
       initialPage={initialPage}
+      onPageChange={onPageChange}
       onRetry={() => {
         setAttempt((n) => n + 1);
       }}
@@ -68,11 +72,13 @@ function OpenedPdf({
   file,
   patternId,
   initialPage,
+  onPageChange,
   onRetry,
 }: {
   file: Blob;
   patternId: number;
   initialPage: number;
+  onPageChange: (page: number) => void;
   onRetry: () => void;
 }) {
   const [opened, setOpened] = useState<Opened>({ status: "opening" });
@@ -117,7 +123,14 @@ function OpenedPdf({
       </div>
     );
   }
-  return <Workspace doc={opened.doc} patternId={patternId} initialPage={initialPage} />;
+  return (
+    <Workspace
+      doc={opened.doc}
+      patternId={patternId}
+      initialPage={initialPage}
+      onPageChange={onPageChange}
+    />
+  );
 }
 
 /** The PDF and the Clips view take turns: the product owner wants one at a time. */
@@ -125,12 +138,19 @@ function Workspace({
   doc,
   patternId,
   initialPage,
+  onPageChange,
 }: {
   doc: PdfDocument;
   patternId: number;
   initialPage: number;
+  onPageChange: (page: number) => void;
 }) {
-  const [view, setView] = useState<"pdf" | "clips">("pdf");
+  const [view, setView] = useState<"pdf" | "clips">(() => readViewerView(patternId));
+
+  useEffect(() => {
+    saveViewerView(patternId, view);
+  }, [patternId, view]);
+
   return (
     <div>
       <div role="group" aria-label="View" className="mb-4 flex gap-2">
@@ -152,7 +172,12 @@ function Workspace({
         </ViewButton>
       </div>
       {view === "pdf" ? (
-        <PdfPages doc={doc} patternId={patternId} initialPage={initialPage} />
+        <PdfPages
+          doc={doc}
+          patternId={patternId}
+          initialPage={initialPage}
+          onPageChange={onPageChange}
+        />
       ) : (
         <ClipsBoard doc={doc} patternId={patternId} />
       )}
@@ -187,18 +212,64 @@ interface Selection {
   region: PdfRegion;
 }
 
+function viewerPreferenceKey(patternId: number, preference: "notes" | "clipping") {
+  return `pattern-clipper:pattern:${String(patternId)}:${preference}`;
+}
+
+function readViewerPreference(key: string) {
+  try {
+    return window.localStorage.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveViewerPreference(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // The viewer still works if browser storage is unavailable.
+  }
+}
+
+function viewerViewKey(patternId: number) {
+  return `pattern-clipper:pattern:${String(patternId)}:view`;
+}
+
+function readViewerView(patternId: number): "pdf" | "clips" {
+  try {
+    return window.localStorage.getItem(viewerViewKey(patternId)) === "clips" ? "clips" : "pdf";
+  } catch {
+    return "pdf";
+  }
+}
+
+function saveViewerView(patternId: number, view: "pdf" | "clips") {
+  try {
+    window.localStorage.setItem(viewerViewKey(patternId), view);
+  } catch {
+    // The viewer still works if browser storage is unavailable.
+  }
+}
+
 function PdfPages({
   doc,
   patternId,
   initialPage,
+  onPageChange,
 }: {
   doc: PdfDocument;
   patternId: number;
   initialPage: number;
+  onPageChange: (page: number) => void;
 }) {
   const [startingPage] = useState(() => Math.min(Math.max(initialPage, 1), doc.pageCount));
+  const notesPreferenceKey = viewerPreferenceKey(patternId, "notes");
+  const clippingPreferenceKey = viewerPreferenceKey(patternId, "clipping");
   const [aspect, setAspect] = useState(LETTER_ASPECT);
   const [current, setCurrent] = useState(startingPage);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
   const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
@@ -209,7 +280,7 @@ function PdfPages({
   const keepInView = useRef<number | null>(null);
 
   // The clip tool: whether it is on, the box she has drawn, and the last save.
-  const [clipping, setClipping] = useState(false);
+  const [clipping, setClipping] = useState(() => readViewerPreference(clippingPreferenceKey));
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focusForm, setFocusForm] = useState(0);
   const [saved, setSaved] = useState(false);
@@ -219,7 +290,15 @@ function PdfPages({
   const clipHintId = useId();
 
   // The notes sidebar starts closed, so the pages keep the column's full width.
-  const [showNotes, setShowNotes] = useState(false);
+  const [showNotes, setShowNotes] = useState(() => readViewerPreference(notesPreferenceKey));
+
+  useEffect(() => {
+    saveViewerPreference(clippingPreferenceKey, clipping);
+  }, [clipping, clippingPreferenceKey]);
+
+  useEffect(() => {
+    saveViewerPreference(notesPreferenceKey, showNotes);
+  }, [notesPreferenceKey, showNotes]);
 
   function select(pageNumber: number, region: PdfRegion, focusTitle: boolean) {
     setSelection({ pageNumber, region });
@@ -278,11 +357,13 @@ function PdfPages({
   }, [startingPage, scrollToPage]);
 
   useEffect(() => {
+    onPageChange(current);
+
     if (current === lastSavedPage.current) return;
 
     lastSavedPage.current = current;
     saveReadingPosition.mutate(current);
-  }, [current, saveReadingPosition]);
+  }, [current, onPageChange, saveReadingPosition]);
 
   function changeZoom(level: number) {
     keepInView.current = current;
@@ -310,14 +391,68 @@ function PdfPages({
     };
   }, [doc]);
 
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+
+    const updateToolbarHeight = () => {
+      setToolbarHeight(toolbar.offsetHeight);
+    };
+
+    updateToolbarHeight();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateToolbarHeight);
+      return () => {
+        window.removeEventListener("resize", updateToolbarHeight);
+      };
+    }
+
+    const observer = new ResizeObserver(updateToolbarHeight);
+    observer.observe(toolbar);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   const pageNumbers = Array.from({ length: doc.pageCount }, (_, i) => i + 1);
+  const progress = Math.round((current / doc.pageCount) * 100);
 
   return (
-    <div>
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2">
-        <p className="text-sm">
-          Page {current} of {doc.pageCount}
-        </p>
+    <div
+      style={
+        {
+          "--pdf-toolbar-height": `${String(toolbarHeight)}px`,
+        } as CSSProperties
+      }
+    >
+      <div
+        ref={toolbarRef}
+        className="sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 bg-paper/95 py-2 backdrop-blur"
+      >
+        <div className="basis-full" aria-label={`PDF progress: ${String(progress)}%`}>
+          <div className="mb-1 flex items-center justify-between text-sm">
+            <span>
+              Page {current} of {doc.pageCount}
+            </span>
+            <span>{progress}%</span>
+          </div>
+
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            aria-label="PDF reading progress"
+            className="h-2 w-full overflow-hidden rounded-full bg-ink/10"
+          >
+            <div
+              className="h-full rounded-full bg-thread transition-[width] duration-200"
+              style={{ width: `${String(progress)}%` }}
+            />
+          </div>
+        </div>
         <PageJump
           pageCount={doc.pageCount}
           onJump={(pageNumber) => {
@@ -458,7 +593,7 @@ function PdfPages({
           <NotesSidebar
             patternId={patternId}
             currentPage={current}
-            className="fixed inset-x-0 bottom-0 z-20 max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-36 lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-10rem)] lg:rounded-md lg:border lg:shadow-none"
+            className="fixed inset-x-0 bottom-0 z-20 max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:shadow-none"
           />
         )}
       </div>

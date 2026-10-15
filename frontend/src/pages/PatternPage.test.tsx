@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
 import { fakePdf } from "../test/fakePdf";
-import { error, fake, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedPatterns, seedUser, TEST_PASSWORD } from "../test/handlers";
 import { scrollMiddleTo } from "../test/intersectionObserver";
 import { renderRoute } from "../test/render";
 import { scrollIntoView } from "../test/scroll";
@@ -65,6 +65,92 @@ describe("Pattern page", () => {
     scrollMiddleTo(third);
 
     expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("updates the reading progress as she scrolls", async () => {
+    const url = seedOwnPattern();
+    renderRoute(url);
+
+    const progress = await screen.findByRole("progressbar", {
+      name: "PDF reading progress",
+    });
+
+    expect(progress).toHaveAttribute("aria-valuenow", "33");
+    expect(screen.getByText("33%")).toBeVisible();
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    scrollMiddleTo(third);
+
+    await waitFor(() => {
+      expect(progress).toHaveAttribute("aria-valuenow", "100");
+    });
+
+    expect(screen.getByLabelText("PDF progress: 100%").textContent).toContain("100%");
+  });
+
+  it("asks to save her place before signing out", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    scrollMiddleTo(third);
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    expect(within(dialog).getByText(/page 3/i)).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Keep reading" }));
+
+    expect(screen.queryByRole("dialog", { name: "Save your place?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    const reopenedDialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(reopenedDialog).getByRole("button", { name: "Save & leave" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+
+    await waitFor(() => {
+      expect(seededPattern(0).last_viewed_page).toBe(3);
+    });
+  });
+
+  it("remembers Notes and Clip mode after signing out and back in", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const notes = await screen.findByRole("button", { name: "Notes" });
+    const clipping = screen.getByRole("button", { name: "Clip an area" });
+
+    await user.click(notes);
+    await user.click(clipping);
+
+    expect(notes).toHaveAttribute("aria-pressed", "true");
+    expect(clipping).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+
+    await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
+    await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await user.click(await screen.findByRole("link", { name: "Pattern 1" }));
+
+    const reopenedNotes = await screen.findByRole("button", { name: "Notes" });
+    const reopenedClipping = screen.getByRole("button", { name: "Clip an area" });
+
+    expect(reopenedNotes).toHaveAttribute("aria-pressed", "true");
+    expect(reopenedClipping).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("complementary", { name: /^Notes for page/ })).toBeVisible();
   });
 
   it("opens a pattern on its saved reading page", async () => {

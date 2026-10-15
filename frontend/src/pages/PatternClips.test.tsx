@@ -1,9 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
 import { fakePdf } from "../test/fakePdf";
-import { error, fake, seedClip, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedClip, seedPatterns, seedUser, TEST_PASSWORD } from "../test/handlers";
 import { placeOnScreen } from "../test/pointer";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
@@ -85,6 +85,44 @@ describe("Switching between the PDF and Clips", () => {
 
     expect(await screen.findAllByRole("figure")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
+  });
+
+  it("remembers the Clips tab after signing out and back in", async () => {
+    seedOwnPatterns();
+    seedClip(PATTERN_A, { title: "Yardage" });
+    const user = userEvent.setup();
+
+    renderRoute(`/patterns/${String(PATTERN_A)}`);
+
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+    expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+
+    await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
+    await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => {
+      const clipsButton = screen.queryByRole("button", { name: "Clips" });
+      const patternLink = screen.queryByRole("link", { name: "Pattern 1" });
+
+      expect(clipsButton ?? patternLink).not.toBeNull();
+    });
+
+    const patternLink = screen.queryByRole("link", { name: "Pattern 1" });
+    if (patternLink) {
+      await user.click(patternLink);
+    }
+
+    expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clips" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
   });
 });
 
