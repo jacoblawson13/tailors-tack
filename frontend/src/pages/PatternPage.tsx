@@ -6,6 +6,7 @@ import { usePattern, usePatternFile, useSaveReadingPosition } from "../api/queri
 import { Button } from "../components/Button";
 import { PdfViewer } from "../components/PdfViewer";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
+import { forgetUnsavedPage, readUnsavedPage, rememberUnsavedPage } from "../lib/unsavedPage";
 
 function readId(raw: string | undefined): number | null {
   const id = Number(raw);
@@ -57,6 +58,8 @@ function Pattern({ id }: { id: number }) {
   }, [registerSignOutHandler]);
 
   function leave() {
+    // She has answered for this visit, so there is nothing to offer next time.
+    forgetUnsavedPage(id);
     if (blocker.state === "blocked") {
       blocker.proceed();
       return;
@@ -76,6 +79,55 @@ function Pattern({ id }: { id: number }) {
 
   const savedPage = pattern.data?.last_viewed_page ?? 1;
   const pageShown = currentPage ?? savedPage;
+
+  // The page she was on when the app last closed without her saving. Asked about before
+  // the pages open, so she starts on whichever page she picks.
+  const [unsavedPage, setUnsavedPage] = useState(() => readUnsavedPage(id));
+  const askToResume = pattern.isSuccess && unsavedPage !== null && unsavedPage !== savedPage;
+  const viewerOpen = viewerShown && !askToResume;
+
+  function answerResume(page: number) {
+    forgetUnsavedPage(id);
+    setUnsavedPage(null);
+    setCurrentPage(page);
+  }
+
+  // Closing the tab, quitting the browser or reloading never shows the prompt above:
+  // browsers don't allow it. So the page she is on is kept on this device as she goes,
+  // and offered the next time she opens the pattern here.
+  useEffect(() => {
+    if (!viewerOpen) return;
+
+    const remember = () => {
+      if (pageShown === savedPage) forgetUnsavedPage(id);
+      else rememberUnsavedPage(id, pageShown);
+    };
+    // Safari on the iPad may close a backgrounded tab without any later event.
+    const rememberWhenHidden = () => {
+      if (document.visibilityState === "hidden") remember();
+    };
+
+    window.addEventListener("pagehide", remember);
+    document.addEventListener("visibilitychange", rememberWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", remember);
+      document.removeEventListener("visibilitychange", rememberWhenHidden);
+    };
+  }, [id, viewerOpen, pageShown, savedPage]);
+
+  // On a computer the browser can at least ask its own "Leave site?" question when her
+  // place is not saved. It cannot save, and iPad and iPhone Safari never show it.
+  const unsaved = viewerOpen && pageShown !== savedPage;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [unsaved]);
 
   // Another user's pattern answers 404 too, exactly like one that never existed.
   if (isNotFound(pattern.error) || isNotFound(file.error)) return <PatternNotFound />;
@@ -126,7 +178,7 @@ function Pattern({ id }: { id: number }) {
             retrying={file.isRefetching}
             onRetry={() => void file.refetch()}
           />
-        ) : (
+        ) : askToResume ? null : (
           <PdfViewer
             file={file.data}
             patternId={id}
@@ -136,6 +188,43 @@ function Pattern({ id }: { id: number }) {
           />
         )}
       </div>
+      {askToResume && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="resume-heading"
+            className="w-full max-w-md rounded-md bg-paper p-6 shadow-lg"
+          >
+            <h2 id="resume-heading" className="text-xl font-semibold">
+              Pick up where you left off?
+            </h2>
+
+            <p className="mt-2">
+              You were on page {unsavedPage} when the app closed, but that page wasn’t saved. Your
+              saved page is {savedPage}.
+            </p>
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button
+                onClick={() => {
+                  answerResume(unsavedPage);
+                }}
+              >
+                Go to page {unsavedPage}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  answerResume(savedPage);
+                }}
+              >
+                Stay on page {savedPage}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       {showExitPrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <div

@@ -11,6 +11,7 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Reading position: closing the tab, Safari or the app on an unsaved page is no longer lost. The next time she opens that pattern on that device, "Pick up where you left off?" offers the page she was on or her saved page. On a computer, the browser also asks its own "Leave site?" question first.
 - Drawing on the PDF (backlog item 5, AT-5.6 and 5.7).
   - A Draw button in the PDF viewer turns on draw mode: Pen, Eraser, a Colour picker (the system colour wheel on the iPad and Mac) and Undo. A finger, an Apple Pencil or a mouse draws.
   - Her lines show over each page whenever she opens the pattern, sharp and in place at every zoom level. Each line saves when the pen lifts.

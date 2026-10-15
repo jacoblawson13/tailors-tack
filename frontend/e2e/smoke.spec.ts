@@ -16,6 +16,9 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
   const username = `smoke_${runId}`;
   const password = "knit2purl2!";
   const title = `Smoke Test Sweater ${runId}`;
+  // Reloading an open pattern whose page isn't saved makes the browser ask "Reload
+  // site?"; answer it the way she would.
+  page.on("dialog", (dialog) => void dialog.accept());
 
   await test.step("a signed-out visitor is sent to sign in", async () => {
     await page.goto("/");

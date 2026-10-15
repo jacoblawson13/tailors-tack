@@ -121,7 +121,7 @@ describe("Pattern page", () => {
   it("remembers Notes and Clip mode after signing out and back in", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();
-    renderRoute(url);
+    const { router } = renderRoute(url);
 
     const notes = await screen.findByRole("button", { name: "Notes" });
     const clipping = screen.getByRole("button", { name: "Clip an area" });
@@ -142,8 +142,11 @@ describe("Pattern page", () => {
     await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
     await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/Signed in as/)).toBeVisible();
 
-    await user.click(await screen.findByRole("link", { name: "Pattern 1" }));
+    // Signing in lands on the library or, if the sign-in guard noticed the sign-out
+    // first, back on the pattern; which one is a race (DECISIONS.md). Open it directly.
+    await act(() => router.navigate(url));
 
     const reopenedNotes = await screen.findByRole("button", { name: "Notes" });
     const reopenedClipping = screen.getByRole("button", { name: "Clip an area" });
@@ -280,6 +283,131 @@ describe("Pattern page", () => {
     });
     expect(screen.queryByRole("dialog", { name: "Save your place?" })).not.toBeInTheDocument();
     expect(seededPattern(0).last_viewed_page).toBeNull();
+  });
+
+  describe("when the app closes without saving", () => {
+    function closeTab() {
+      window.dispatchEvent(new Event("pagehide"));
+    }
+
+    async function readToPage3() {
+      scrollMiddleTo(await screen.findByRole("figure", { name: "Page 3 of 3" }));
+      expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+      // Let the pattern page take in the new page before the app "closes".
+      await act(async () => {});
+    }
+
+    it("offers the page she was on next time, and goes there without saving it", async () => {
+      const url = seedOwnPattern();
+      const user = userEvent.setup();
+      const firstView = renderRoute(url);
+      await readToPage3();
+      closeTab();
+      firstView.unmount();
+      scrollIntoView.mockClear();
+
+      renderRoute(url);
+
+      const dialog = await screen.findByRole("dialog", { name: "Pick up where you left off?" });
+      expect(within(dialog).getByText(/You were on page 3/)).toBeVisible();
+      expect(screen.queryByRole("figure", { name: "Page 1 of 3" })).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Go to page 3" }));
+
+      const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+      await waitFor(() => {
+        expect(scrollIntoView.mock.contexts).toContain(third);
+      });
+      expect(screen.getByText("Page 3 of 3")).toBeVisible();
+      expect(seededPattern(0).last_viewed_page).toBeNull();
+    });
+
+    it("stays on the saved page when she says so, and doesn't ask again", async () => {
+      const url = seedOwnPattern();
+      seededPattern(0).last_viewed_page = 2;
+      const user = userEvent.setup();
+      const firstView = renderRoute(url);
+      await readToPage3();
+      closeTab();
+      firstView.unmount();
+
+      const secondView = renderRoute(url);
+      const dialog = await screen.findByRole("dialog", { name: "Pick up where you left off?" });
+      await user.click(within(dialog).getByRole("button", { name: "Stay on page 2" }));
+      expect(await screen.findByText("Page 2 of 3")).toBeVisible();
+      secondView.unmount();
+
+      renderRoute(url);
+      expect(await screen.findByText("Page 2 of 3")).toBeVisible();
+      expect(
+        screen.queryByRole("dialog", { name: "Pick up where you left off?" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("remembers the page when the tab is hidden, as Safari on the iPad may close it", async () => {
+      const url = seedOwnPattern();
+      const firstView = renderRoute(url);
+      await readToPage3();
+
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      visibility.mockRestore();
+      firstView.unmount();
+
+      renderRoute(url);
+      expect(
+        await screen.findByRole("dialog", { name: "Pick up where you left off?" }),
+      ).toBeVisible();
+    });
+
+    it("doesn't ask when she closed the app on her saved page", async () => {
+      const url = seedOwnPattern();
+      seededPattern(0).last_viewed_page = 2;
+      const firstView = renderRoute(url);
+      expect(await screen.findByText("Page 2 of 3")).toBeVisible();
+      closeTab();
+      firstView.unmount();
+
+      renderRoute(url);
+      expect(await screen.findByText("Page 2 of 3")).toBeVisible();
+      expect(
+        screen.queryByRole("dialog", { name: "Pick up where you left off?" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("forgets the page once she answers the leave prompt", async () => {
+      const url = seedOwnPattern();
+      const user = userEvent.setup();
+      const firstView = renderRoute(url);
+      await readToPage3();
+      // She switches apps, comes back, and then leaves properly.
+      closeTab();
+      await user.click(screen.getByRole("button", { name: "My patterns" }));
+      const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+      await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+      expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+      firstView.unmount();
+
+      renderRoute(url);
+      expect(await screen.findByText("Page 1 of 3")).toBeVisible();
+      expect(
+        screen.queryByRole("dialog", { name: "Pick up where you left off?" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("has the browser warn before closing only while her page is unsaved", async () => {
+      const url = seedOwnPattern();
+      renderRoute(url);
+      expect(await screen.findByText("Page 1 of 3")).toBeVisible();
+
+      const onSavedPage = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(onSavedPage);
+      expect(onSavedPage.defaultPrevented).toBe(false);
+
+      await readToPage3();
+      const onUnsavedPage = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(onUnsavedPage);
+      expect(onUnsavedPage.defaultPrevented).toBe(true);
+    });
   });
 
   it("keeps reading positions separate for different patterns", async () => {

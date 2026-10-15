@@ -463,7 +463,14 @@ Alternative: a separate reading-position table. Not taken because each pattern b
 
 **Her place is saved only when she says so** (team, Jacob, 2026-10-15; replaces "every page change is saved"). Every way out of an open pattern asks "Save your place?" first, with Save & leave, Leave and Keep reading: the back link, each link in the app header (Pattern Clipper, My patterns, Add pattern), Sign out, and the browser's own Back and Forward. Scrolling, jumping to a page and switching to Clips and back never save. The prompt uses React Router's `useBlocker`, so a link added to the header later is asked about too. Alternative: keep saving on every page change and also ask on leaving. Not taken: Jacob reported the silent saves as a bug, since they overwrite the saved page while she only browses ahead.
 
-Closing the tab, reloading, or quitting Safari does not ask and does not save. The browser only offers its own generic "Leave site?" box there, which cannot run a save. This is a risk for AT-6.1 and AT-6.3 on the iPad, where closing the tab is the usual way to stop reading (follow-up 27).
+**Closing the tab or the app asks on the next visit instead** (team, Jacob, 2026-10-15). A web page cannot show its own question when the tab, the browser or the app closes. On a computer the browser can show only its own generic "Leave site?" box, which cannot save; iPad and iPhone Safari show nothing at all. So:
+- While her page differs from her saved page, the browser's own "Leave site?" (or "Reload site?") box is turned on (`beforeunload`). Mac only, in practice.
+- When the tab is hidden or closed (`visibilitychange` to hidden, and `pagehide`), the page she was on is kept in this browser's storage, never sent to the server. Hidden counts because Safari on the iPad can close a background tab without any later event.
+- The next time she opens that pattern on that device, "Pick up where you left off?" offers that page or her saved page. Either answer forgets it, as does answering the leave prompt. Going to that page does not save it; she is asked as usual when she leaves.
+
+Alternatives: save to the server on close (`fetch` with `keepalive` or `sendBeacon`). Not taken: that is the silent save Jacob asked to remove, and from the second device it would overwrite a position saved on the other one. Keeping the unsaved page on the server instead of in the browser would let another device offer it too; not taken, as nothing asks for it and it needs a migration (follow-up 27).
+
+**A test opens the pattern directly after signing back in.** After Sign out, the sign-in guard can see her signed out while she is still on the pattern and send her back there after signing in, instead of to the library. Which one happens is a timing race that predates this change; the extra listeners above made the library-or-pattern test flaky under coverage. The test now opens the pattern by its URL. Whether signing back in should return her to the pattern is not decided.
 
 Alternative: keep a separate position per device or session. Not taken because AT-6.2 requires the reading position to carry across devices.
 
@@ -608,7 +615,7 @@ Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team
 24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
 25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
-27. **Saving her place:** her place is now saved only when she chooses Save & leave as she leaves a pattern (team, 2026-10-15). If she just closes the tab or Safari on her iPad, the pattern reopens where she last saved. Is that what she wants for AT-6.1 and AT-6.3, or should closing the tab keep her place too?
+27. **Saving her place:** her place is saved only when she chooses Save & leave as she leaves a pattern (team, 2026-10-15). If she closes the tab or Safari instead, the pattern asks "Pick up where you left off?" the next time she opens it on that same device. Is that enough for AT-6.1 and AT-6.3, and should the other device offer it too?
 
 ## Open decisions for the team
 
