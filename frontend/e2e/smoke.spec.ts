@@ -105,6 +105,10 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("button", { name: "Clips" }).click();
     await expect(spot).toHaveCSS("left", "200px");
     await page.getByRole("link", { name: "My patterns" }).first().click();
+    await page
+      .getByRole("dialog", { name: "Save your place?" })
+      .getByRole("button", { name: "Leave" })
+      .click();
   });
 
   await test.step("add a note to the page and find it in the sidebar after a reload", async () => {
@@ -126,6 +130,10 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     );
     await expect(notes.getByText("Used a 1 cm seam allowance")).toBeVisible();
     await page.getByRole("link", { name: "My patterns" }).first().click();
+    await page
+      .getByRole("dialog", { name: "Save your place?" })
+      .getByRole("button", { name: "Leave" })
+      .click();
   });
 
   await test.step("draw a line on the page and find it there after a reload", async () => {
@@ -149,6 +157,10 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await expect(drawings).toBeVisible();
     await expect(drawings.locator("polyline")).toHaveCount(1);
     await page.getByRole("link", { name: "My patterns" }).first().click();
+    await page
+      .getByRole("dialog", { name: "Save your place?" })
+      .getByRole("button", { name: "Leave" })
+      .click();
   });
 
   await test.step("sign out", async () => {

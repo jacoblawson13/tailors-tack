@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
@@ -168,16 +168,25 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 2 of 3")).toBeVisible();
   });
 
-  it("saves the page she reaches and reopens there later", async () => {
+  it("saves her place only when she says so, and reopens there later", async () => {
     const url = seedOwnPattern();
+    const user = userEvent.setup();
     const firstView = renderRoute(url);
 
     const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
     scrollMiddleTo(third);
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
-    await waitFor(() => {
-      expect(seededPattern(0).last_viewed_page).toBe(3);
-    });
+    // Reading on is not saving.
+    expect(seededPattern(0).last_viewed_page).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "My patterns" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    expect(within(dialog).getByText(/page 3/i)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Save & leave" }));
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(seededPattern(0).last_viewed_page).toBe(3);
 
     firstView.unmount();
     scrollIntoView.mockClear();
@@ -191,6 +200,86 @@ describe("Pattern page", () => {
     });
 
     expect(screen.getByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("leaves without saving when she chooses Leave", async () => {
+    const url = seedOwnPattern();
+    seededPattern(0).last_viewed_page = 2;
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    scrollMiddleTo(await screen.findByRole("figure", { name: "Page 3 of 3" }));
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "My patterns" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(seededPattern(0).last_viewed_page).toBe(2);
+  });
+
+  it.each([
+    { name: "the back link", control: () => screen.getByRole("button", { name: "My patterns" }) },
+    { name: "My patterns", control: () => screen.getByRole("link", { name: "My patterns" }) },
+    { name: "Add pattern", control: () => screen.getByRole("link", { name: "Add pattern" }) },
+    {
+      name: "Pattern Clipper",
+      control: () => screen.getByRole("link", { name: "Pattern Clipper" }),
+    },
+  ])("asks to save her place before leaving through $name", async ({ control }) => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    const { router } = renderRoute(url);
+
+    await screen.findByRole("figure", { name: "Page 1 of 3" });
+    await user.click(control());
+
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(dialog).getByRole("button", { name: "Keep reading" }));
+
+    expect(screen.queryByRole("dialog", { name: "Save your place?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(url);
+    expect(seededPattern(0).last_viewed_page).toBeNull();
+  });
+
+  it("asks to save her place before the browser's back button leaves", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    const { router } = renderRoute("/patterns");
+
+    await user.click(await screen.findByRole("link", { name: "Pattern 1" }));
+    scrollMiddleTo(await screen.findByRole("figure", { name: "Page 2 of 3" }));
+
+    await act(() => router.navigate(-1));
+
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    expect(router.state.location.pathname).toBe(url);
+    await user.click(within(dialog).getByRole("button", { name: "Save & leave" }));
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(seededPattern(0).last_viewed_page).toBe(2);
+  });
+
+  it("keeps her page when she switches to Clips and back, without saving it", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    scrollMiddleTo(await screen.findByRole("figure", { name: "Page 3 of 3" }));
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Clips" }));
+    scrollIntoView.mockClear();
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(third);
+    });
+    expect(screen.queryByRole("dialog", { name: "Save your place?" })).not.toBeInTheDocument();
+    expect(seededPattern(0).last_viewed_page).toBeNull();
   });
 
   it("keeps reading positions separate for different patterns", async () => {
@@ -259,16 +348,6 @@ describe("Pattern page", () => {
     });
 
     expect(screen.getByText("Page 2 of 3")).toBeVisible();
-  });
-
-  it("links back to the library", async () => {
-    const url = seedOwnPattern();
-    const user = userEvent.setup();
-    renderRoute(url);
-
-    await user.click(await screen.findByRole("link", { name: "My patterns" }));
-
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
   });
 
   it("says another user's pattern is not found, and never shows it", async () => {
