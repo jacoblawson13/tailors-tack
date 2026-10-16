@@ -654,3 +654,12 @@ The optional Codespaces Compose override shares the frontend/backend network nam
 
 
 Sign-out navigation belongs to the mutation hook rather than a per-call button callback: guard-driven unmounting can suppress the latter. Saved tags are removed together with pattern data on sign-out to prevent cross-account cached suggestions. The deployment check restarts namespace owners before dependents and matches health states exactly.
+
+
+## 2026-10-16 — Backlog 4 tags and whole-library search
+
+Clip kinds are freeform tags (`yardage`, `instructions`, etc.), matching AT-4.6; a new fixed kind enum was not introduced. Clip tags use an ordered JSON list, consistent with Designer Tags on patterns. Migration 0011 defaults existing clips to empty tags without replacing their geometry or user files. Designer Tags remain named and edited as before.
+
+The library’s Patterns search matches title, designer, pattern tags, and tags on non-deleted clips. All clips searches those fields plus clip title; its optional tag filter is an exact clip-tag match. Search and filter are ANDed. SQL uses JSON element values rather than serialized JSON to preserve literal quotes, slashes, `%`, and `_`; owner and soft-delete filters are applied before counts and pagination. SQLite JSON functions and PostgreSQL JSON array functions stay in the repository layer. SQLite’s lower() follows existing ASCII case-insensitive title search; no database collation/dependency change was added for Unicode case folding.
+
+Filters live in the URL and reset pagination when changed. Clip tag edits invalidate the shared patterns query prefix, including global clip results and pattern search. The whiteboard loads all clip pages; global search remains server-paginated. Cropped previews load nearby source PDFs on demand, and link back to the source pattern’s Clips view. No unrelated backlog features or dependencies were introduced.

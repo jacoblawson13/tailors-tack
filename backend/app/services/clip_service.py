@@ -3,6 +3,8 @@
 No HTTP here.
 """
 
+from collections.abc import Sequence
+
 from sqlalchemy.orm import Session
 
 from app.core.errors import ClipNotFoundError, PatternNotFoundError
@@ -34,6 +36,7 @@ class ClipService:
         width: float,
         height: float,
         title: str | None,
+        tags: list[str] | None = None,
     ) -> Clip:
         self._require_pattern(owner, pattern_id)
         clip = self._clips.add(
@@ -45,6 +48,7 @@ class ClipService:
                 width=width,
                 height=height,
                 title=title,
+                tags=tags or [],
             )
         )
         self._db.commit()
@@ -64,6 +68,26 @@ class ClipService:
         return self._clips.list_for_owner(
             owner.id, pattern_id, q=q, sort=sort, page=page, page_size=page_size
         )
+
+    def library(
+        self,
+        owner: User,
+        *,
+        q: str | None,
+        tag: str | None,
+        sort: ClipSort,
+        page: int,
+        page_size: int,
+    ) -> ClipPage:
+        return self._clips.list_for_owner(
+            owner.id, None, q=q, tag=tag, sort=sort, page=page, page_size=page_size
+        )
+
+    def update_tags(self, owner: User, pattern_id: int, clip_id: int, tags: Sequence[str]) -> Clip:
+        clip = self.get(owner, pattern_id, clip_id)
+        clip.tags = list(tags)
+        self._db.commit()
+        return clip
 
     def get(self, owner: User, pattern_id: int, clip_id: int) -> Clip:
         self._require_pattern(owner, pattern_id)

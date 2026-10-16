@@ -10,6 +10,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.pattern import DesignerTags
+
 
 def _blank_to_none(value: str | None) -> str | None:
     """A title is optional (AT-3.3); an empty box means 'untitled'."""
@@ -39,6 +41,8 @@ class ClipCreate(BaseModel):
     height: Annotated[Extent, Field(examples=[0.25])]
     title: Annotated[ClipTitle, Field(examples=["Yardage"])] = None
 
+    tags: DesignerTags = Field(default_factory=list)
+
     @model_validator(mode="after")
     def _inside_the_page(self) -> Self:
         if self.x + self.width > 1 + _EDGE_TOLERANCE:
@@ -52,6 +56,10 @@ class ClipRename(BaseModel):
     title: Annotated[ClipTitle, Field(examples=["Yardage"])] = None
 
 
+class ClipTags(BaseModel):
+    tags: DesignerTags
+
+
 class ClipRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -63,4 +71,5 @@ class ClipRead(BaseModel):
     width: float
     height: float
     title: str | None
+    tags: list[str]
     created_at: datetime

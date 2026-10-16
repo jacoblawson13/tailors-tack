@@ -251,6 +251,7 @@ function viewerViewKey(patternId: number) {
 }
 
 function readViewerView(patternId: number): "pdf" | "clips" {
+  if (new URLSearchParams(window.location.search).get("view") === "clips") return "clips";
   try {
     return window.localStorage.getItem(viewerViewKey(patternId)) === "clips" ? "clips" : "pdf";
   } catch {

@@ -193,3 +193,44 @@ def test_legacy_designer_tags_0007_keeps_tags_and_gains_reading_position(tmp_pat
         assert tags == '["Handmade"]'
         assert position is None
     engine.dispose()
+
+
+def test_clip_tags_upgrade_preserves_existing_pattern_tags_and_clip_geometry(
+    tmp_path: Path,
+) -> None:
+    url = f"sqlite:///{tmp_path / 'clip-tags.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0010")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, designer_tags, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '[\"Casual\"]', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO clips (id, pattern_id, page_number, x, y, width, height, "
+                "title, is_deleted, created_at) VALUES "
+                "(9, 7, 1, 0.1, 0.2, 0.5, 0.25, 'Yardage', 0, '2026-01-01 00:00:00')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        saved = connection.execute(
+            text("SELECT title, x, y, width, height, tags FROM clips WHERE id=9")
+        ).one()
+        assert tuple(saved) == ("Yardage", 0.1, 0.2, 0.5, 0.25, "[]")
+        assert (
+            connection.execute(text("SELECT designer_tags FROM patterns WHERE id=7")).scalar_one()
+            == '["Casual"]'
+        )
+    engine.dispose()

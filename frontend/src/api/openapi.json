@@ -75,6 +75,14 @@
             "title": "Page Number",
             "type": "integer"
           },
+          "tags": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "title": {
             "anyOf": [
               {
@@ -151,6 +159,13 @@
             "title": "Pattern Id",
             "type": "integer"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "title": {
             "anyOf": [
               {
@@ -184,6 +199,7 @@
           "width",
           "height",
           "title",
+          "tags",
           "created_at"
         ],
         "title": "ClipRead",
@@ -222,6 +238,23 @@
         ],
         "title": "ClipSort",
         "type": "string"
+      },
+      "ClipTags": {
+        "properties": {
+          "tags": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "title": "ClipTags",
+        "type": "object"
       },
       "DesignerTagRead": {
         "properties": {
@@ -1124,6 +1157,119 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/clips": {
+      "get": {
+        "description": "Clips across all of the signed-in user's active patterns.",
+        "operationId": "list_library_clips_api_v1_clips_get",
+        "parameters": [
+          {
+            "description": "Search clip or pattern title, designer and tags.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search clip or pattern title, designer and tags.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Exact clip tag, ignoring case and surrounding whitespace.",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact clip tag, ignoring case and surrounding whitespace.",
+              "title": "Tag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ClipSort",
+              "default": "-created_at"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ClipRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Library Clips",
+        "tags": [
+          "clips"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "description": "Liveness and database check. Docker Compose's healthcheck calls this.",
@@ -1162,7 +1308,7 @@
         "operationId": "list_patterns_api_v1_patterns_get",
         "parameters": [
           {
-            "description": "Search title and designer.",
+            "description": "Search title, designer, Designer Tags and clip tags.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -1176,7 +1322,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search title and designer.",
+              "description": "Search title, designer, Designer Tags and clip tags.",
               "title": "Q"
             }
           },
@@ -1939,6 +2085,88 @@
           }
         },
         "summary": "Rename Clip",
+        "tags": [
+          "clips"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags": {
+      "put": {
+        "description": "Replace a clip's tags. An empty list removes all its tags.",
+        "operationId": "update_clip_tags_api_v1_patterns__pattern_id__clips__clip_id__tags_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "title": "Clip Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipTags"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or clip in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Update Clip Tags",
         "tags": [
           "clips"
         ]

@@ -24,6 +24,7 @@ import { validateClipTitle } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { TextField } from "./TextField";
+import { ClipTagsEditor } from "./ClipTagsEditor";
 
 // Draw a clip once it is within one screen of being visible.
 const NEAR_SCREEN = "100% 0px";
@@ -529,8 +530,9 @@ function ClipToolbar({
   onResetSize?: () => void;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<"view" | "rename" | "delete">("view");
+  const [mode, setMode] = useState<"view" | "rename" | "delete" | "tags">("view");
   const renameButton = useRef<HTMLButtonElement>(null);
+  const tagsButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   // The button to put focus back on once the toolbar's buttons are showing again.
   const returnFocus = useRef<RefObject<HTMLButtonElement | null>>(null);
@@ -565,8 +567,27 @@ function ClipToolbar({
     >
       <h3 className="font-semibold break-words">{name}</h3>
       <p className="text-sm text-muted">Page {clip.page_number}</p>
+      <p className="text-sm">Clip tags: {clip.tags.length ? clip.tags.join(", ") : "None"}</p>
+      {mode === "tags" && (
+        <ClipTagsEditor
+          clip={clip}
+          onDone={() => {
+            backToView(tagsButton);
+          }}
+        />
+      )}
       {mode === "view" && (
         <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            ref={tagsButton}
+            variant="secondary"
+            className="text-sm"
+            onClick={() => {
+              setMode("tags");
+            }}
+          >
+            Edit tags
+          </Button>
           <Button
             ref={renameButton}
             variant="secondary"

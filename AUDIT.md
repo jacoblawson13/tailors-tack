@@ -48,3 +48,22 @@ Deployment: all 29 checks passed, including security headers, upload limits, non
 ## Documentation follow-up — 2026-10-16
 
 README.md now reflects Tailors Tac branding and the complete application, with Designer Tags behavior, architecture, Codespaces startup, private port forwarding, and non-destructive database upgrades. CHANGELOG.md records the tag pagination, account-cache, router navigation, migration, and deployment-check fixes.
+
+
+## Backlog 4 — 2026-10-16
+
+Implemented persisted tags on patterns and clips, whole-library title/designer/tag search, and exact clip-tag filtering across all active owned patterns. Pattern Designer Tags remain available during upload and in the detail editor. Clips can be tagged from the whiteboard or from All clips. Search results preserve filters across pagination and reload; cropped previews link to their source pattern. Migration 0011 preserves existing files, pattern tags, rectangles and whiteboard data.
+
+| Acceptance | Implementation and regression evidence |
+| --- | --- |
+| AT-4.1 Pattern tags persist | Existing Designer Tags API/UI tests and `e2e/designer-tags.spec.ts`; new Backlog 4 E2E uploads and searches preset tags. |
+| AT-4.2 Clip tags persist | `test_clip_tags_persist_on_create_edit_remove`, `Backlog4.test.tsx` edit/remount flow, and `e2e/backlog4.spec.ts` save/reload. |
+| AT-4.3 Search title | Parameterized API and UI search tests; Backlog 4 E2E. |
+| AT-4.4 Search designer | Same tests with designer queries and unrelated exclusion. |
+| AT-4.5 Search tag | Search covers Designer Tags and clip tags; literal JSON-value API cases cover `%`, `_`, quotes, backslashes and brackets. |
+| AT-4.6 Cross-pattern clip filter | API exact-match/pagination/AND-search test, UI 2-pattern filtering and paging, Backlog 4 E2E. |
+| AT-4.7 Privacy | API tests for another owner’s live and deleted clips, pattern privacy, authentication; E2E uses a second isolated cookie jar. |
+
+Additional checks reject blank and duplicate clip tags after whitespace trimming, keep rectangle coordinates unchanged, exclude deleted records, preserve filters while paging beyond 25 results, and migrate a pre-existing tagged pattern/clip without data loss. Backend supports SQLite and generates PostgreSQL JSON-array queries; PostgreSQL execution is not part of this SQLite deployment validation.
+
+Validation status: local targeted API and UI checks passed; final full-suite and Docker/browser results are recorded below after integration validation. Browser smoke emulates an iPad with Chromium; no external production URL was supplied.

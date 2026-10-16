@@ -7,11 +7,23 @@ A private library and workspace for sewing and knitting pattern PDFs. The applic
 - Create an account, sign in, and manage your own PDF library.
 - Upload PDFs up to 100 MB with a title, optional designer, and Designer Tags.
 - Select preset tags or add custom tags; edit them on a pattern and reuse saved tags across your account. Surrounding whitespace is trimmed, case-insensitive duplicates are rejected, and saved tags load across all API pages rather than stopping at 100.
+- Tag saved clips with freeform kinds such as yardage, sizing, and instructions. Edit or remove tags in the Clips whiteboard or the library’s **All clips** view.
+- Search the entire library by pattern title, designer, Designer Tags, or clip tags. **All clips** also searches clip titles and filters an exact clip tag across every active pattern; search and filter work together and stay in the URL when paging or reloading.
 - Open PDFs, navigate and zoom pages, and clip selected areas into a whiteboard where clips can be moved and resized.
 - Add page notes and freehand drawing, and choose whether to save your reading position when leaving a pattern.
 - Restore patterns from Recently Deleted during the 30-day retention period.
 
 Saved tags and pattern data are cleared from the client cache on sign-out. Each account's library and reusable tags remain private.
+
+## Backlog 4 demo checklist
+
+1. Upload two sample PDFs with different titles and designers. Choose a preset Designer Tag and add a custom tag. Open a pattern, edit its Designer Tags, save, and reload.
+2. On each pattern, use **Clip an area**, save a clip, switch to **Clips**, select the clip, choose **Edit tags**, enter `yardage`, and save. Tag another clip `instructions`.
+3. Return to **My patterns**. Search by a title, a designer, and a Designer Tag separately. Confirm that unrelated patterns disappear; use **Clear search** between examples.
+4. Choose **All clips**, enter `yardage` in **Filter by clip tag**, and press **Search**. Both patterns’ yardage clips appear with source links and previews; the instructions clip does not. Search can further narrow this list.
+5. Reload. The filter and saved tags remain. Edit or remove a clip tag from this view and save. A second account must not see the first account’s patterns or clips.
+
+Tag entry trims surrounding whitespace and rejects blanks and duplicates ignoring case. Search is a literal substring match (including `%`, `_`, quotes and backslashes); the clip-tag filter is an exact match ignoring ASCII case and surrounding whitespace. Deleted clips and patterns never appear in the active library. Pagination retains search and filter parameters. SQLite’s built-in case conversion handles ASCII case; non-ASCII text still matches literally.
 
 ## Architecture
 
@@ -55,6 +67,8 @@ Do not use docker compose down --volumes when preserving existing patterns.
 ## Database upgrades
 
 The backend applies Alembic migrations on container startup. Designer Tags uses migration **0010**, after the notes, drawing, and reading-position migrations already on main. It also preserves databases created by the older tags branch that used revision 0007, adding the missing reading-position column without resetting saved tags or PDFs.
+
+Migration **0011** adds a non-null JSON tag list to existing clips, defaulting to `[]`. Existing pattern Designer Tags, files, clips, and whiteboard geometry are retained. No data reset is required.
 
 ## Develop without Docker
 
