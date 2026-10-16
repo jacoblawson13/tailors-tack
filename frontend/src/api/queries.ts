@@ -24,7 +24,9 @@ import {
 export const queryKeys = {
   currentUser: ["current-user"] as const,
   patterns: ["patterns"] as const,
-  patternPage: (page: number) => ["patterns", { page }] as const,
+  patternPage: (page: number, q = "") => ["patterns", { page, q }] as const,
+  libraryClips: (page: number, q: string, tag: string) =>
+    ["patterns", "library-clips", { page, q, tag }] as const,
   deletedPage: (page: number) => ["patterns", "deleted", { page }] as const,
   pattern: (id: number) => ["patterns", id] as const,
   designerTags: ["designer-tags"] as const,
@@ -113,13 +115,13 @@ export function useSignOut() {
   });
 }
 
-export function usePatterns(page: number) {
+export function usePatterns(page: number, q = "") {
   return useQuery({
-    queryKey: queryKeys.patternPage(page),
+    queryKey: queryKeys.patternPage(page, q),
     queryFn: async () =>
       unwrap(
         await api.GET("/api/v1/patterns", {
-          params: { query: { page, page_size: PAGE_SIZE, sort: "-created_at" } },
+          params: { query: { page, q, page_size: PAGE_SIZE, sort: "-created_at" } },
         }),
       ),
   });
@@ -245,9 +247,10 @@ export function useSaveReadingPosition(patternId: number) {
 }
 
 /** The pattern's PDF file itself. */
-export function usePatternFile(id: number) {
+export function usePatternFile(id: number, enabled = true) {
   return useQuery({
     queryKey: queryKeys.patternFile(id),
+    enabled,
     queryFn: async () =>
       unwrap(
         await api.GET("/api/v1/patterns/{pattern_id}/file", {
@@ -324,15 +327,58 @@ export function useUpdateDesignerTags(patternId: number) {
 export function useClips(patternId: number) {
   return useQuery({
     queryKey: queryKeys.clips(patternId),
-    queryFn: async () =>
-      unwrap(
+    queryFn: async () => {
+      const first = unwrap(
         await api.GET("/api/v1/patterns/{pattern_id}/clips", {
           params: {
             path: { pattern_id: patternId },
-            query: { page_size: CLIPS_PAGE_SIZE, sort: "created_at" },
+            query: { page: 1, page_size: CLIPS_PAGE_SIZE, sort: "created_at" },
           },
         }),
+      );
+      const items = [...first.items];
+      for (let page = 2; items.length < first.total; page++) {
+        const next = unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/clips", {
+            params: {
+              path: { pattern_id: patternId },
+              query: { page, page_size: CLIPS_PAGE_SIZE, sort: "created_at" },
+            },
+          }),
+        );
+        items.push(...next.items);
+        if (!next.items.length) break;
+      }
+      return { ...first, items };
+    },
+  });
+}
+
+export function useLibraryClips(page: number, q: string, tag: string) {
+  return useQuery({
+    queryKey: queryKeys.libraryClips(page, q, tag),
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/clips", {
+          params: { query: { page, page_size: PAGE_SIZE, q, tag, sort: "-created_at" } },
+        }),
       ),
+  });
+}
+
+export function useUpdateClipTags(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ clipId, tags }: { clipId: number; tags: string[] }): Promise<Clip> =>
+      unwrap(
+        await api.PUT("/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+          body: { tags },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+    },
   });
 }
 

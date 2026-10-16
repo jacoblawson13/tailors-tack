@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  "/api/v1/clips": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Library Clips
+     * @description Clips across all of the signed-in user's active patterns.
+     */
+    get: operations["list_library_clips_api_v1_clips_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/health": {
     parameters: {
       query?: never;
@@ -133,6 +153,26 @@ export interface paths {
      * @description Change the title. An empty title makes the clip untitled.
      */
     patch: operations["rename_clip_api_v1_patterns__pattern_id__clips__clip_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Update Clip Tags
+     * @description Replace a clip's tags. An empty list removes all its tags.
+     */
+    put: operations["update_clip_tags_api_v1_patterns__pattern_id__clips__clip_id__tags_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/patterns/{pattern_id}/delete-forever": {
@@ -523,6 +563,8 @@ export interface components {
        * @example 3
        */
       page_number: number;
+      /** Tags */
+      tags?: string[];
       /**
        * Title
        * @example Yardage
@@ -559,6 +601,8 @@ export interface components {
       page_number: number;
       /** Pattern Id */
       pattern_id: number;
+      /** Tags */
+      tags: string[];
       /** Title */
       title: string | null;
       /** Width */
@@ -582,6 +626,11 @@ export interface components {
      * @enum {string}
      */
     ClipSort: "created_at" | "-created_at" | "title" | "-title" | "page_number" | "-page_number";
+    /** ClipTags */
+    ClipTags: {
+      /** Tags */
+      tags: string[];
+    };
     /** DesignerTagRead */
     DesignerTagRead: {
       /** Tag */
@@ -973,6 +1022,52 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  list_library_clips_api_v1_clips_get: {
+    parameters: {
+      query?: {
+        /** @description Search clip or pattern title, designer and tags. */
+        q?: string | null;
+        /** @description Exact clip tag, ignoring case and surrounding whitespace. */
+        tag?: string | null;
+        sort?: components["schemas"]["ClipSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ClipRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   health_api_v1_health_get: {
     parameters: {
       query?: never;
@@ -1005,7 +1100,7 @@ export interface operations {
   list_patterns_api_v1_patterns_get: {
     parameters: {
       query?: {
-        /** @description Search title and designer. */
+        /** @description Search title, designer, Designer Tags and clip tags. */
         q?: string | null;
         sort?: components["schemas"]["PatternSort"];
         page?: number;
@@ -1467,6 +1562,60 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ClipRename"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_clip_tags_api_v1_patterns__pattern_id__clips__clip_id__tags_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClipTags"];
       };
     };
     responses: {

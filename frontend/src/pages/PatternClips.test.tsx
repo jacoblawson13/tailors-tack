@@ -202,14 +202,15 @@ describe("Clips view", () => {
     );
   });
 
-  it("says when only the first 100 clips are shown", async () => {
+  it("loads every clip page so clips after the first100 remain available", async () => {
     seedOwnPatterns();
-    for (let i = 0; i < 101; i++) seedClip(PATTERN_A);
+    for (let i = 0; i < 101; i++) seedClip(PATTERN_A, { title: `Clip ${String(i + 1)}` });
     const user = userEvent.setup();
     await openClipsView(user);
 
-    expect(await screen.findByText("Showing the first 100 of 101 clips.")).toBeVisible();
-    expect(screen.getAllByRole("listitem")).toHaveLength(100);
+    expect(await screen.findByRole("button", { name: "Clip 101, page 1" })).toBeVisible();
+    expect(screen.getAllByRole("listitem")).toHaveLength(101);
+    expect(screen.queryByText("Showing the first 100 of 101 clips.")).not.toBeInTheDocument();
   });
 
   it("shows only the open pattern's clips", async () => {

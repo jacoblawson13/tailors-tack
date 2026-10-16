@@ -81,7 +81,8 @@ def list_patterns(
     user: CurrentUser,
     service: PatternServiceDep,
     q: Annotated[
-        str | None, Query(max_length=200, description="Search title and designer.")
+        str | None,
+        Query(max_length=200, description="Search title, designer, Designer Tags and clip tags."),
     ] = None,
     sort: PatternSort = PatternSort.CREATED_AT_DESC,
     page: Annotated[int, Query(ge=1)] = 1,

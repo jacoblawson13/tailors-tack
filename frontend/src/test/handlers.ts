@@ -124,6 +124,7 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
   const clip = {
     id: fake.nextId++,
     pattern_id: patternId,
+    tags: [],
     page_number: 1,
     x: 0.1,
     y: 0.2,
@@ -143,6 +144,7 @@ export function seedNote(patternId: number, changes: Partial<Note> = {}): Note {
   const note = {
     id: fake.nextId++,
     pattern_id: patternId,
+    tags: [],
     page_number: 1,
     body: "Ease the sleeve cap",
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
@@ -168,6 +170,7 @@ export function seedStroke(patternId: number, changes: Partial<Stroke> = {}): St
   const stroke = {
     id: fake.nextId++,
     pattern_id: patternId,
+    tags: [],
     page_number: 1,
     points: [
       [0.1, 0.1],
@@ -234,6 +237,7 @@ function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
     width: clip.width,
     height: clip.height,
     title: clip.title,
+    tags: clip.tags,
     created_at: clip.created_at,
   };
 }
@@ -405,9 +409,22 @@ export const handlers: RequestHandler[] = [
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     const deleted = url.searchParams.get("deleted") === "true";
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
     // Library: newest added first. Recently Deleted: newest deletion first.
     const mine = fake.patterns
       .filter((p) => p.ownerId === user.id && (deleted ? inRecentlyDeleted(p) : !p.deleted_at))
+      .filter(
+        (p) =>
+          !q ||
+          [
+            p.title,
+            p.designer ?? "",
+            ...p.designer_tags,
+            ...fake.clips
+              .filter((c) => c.pattern_id === p.id && !c.isDeleted)
+              .flatMap((c) => c.tags),
+          ].some((text) => text.toLowerCase().includes(q)),
+      )
       .sort((a, b) =>
         deleted
           ? (b.deleted_at ?? "").localeCompare(a.deleted_at ?? "") || b.id - a.id
@@ -530,6 +547,52 @@ export const handlers: RequestHandler[] = [
     return new HttpResponse(null, { status: 204 });
   }),
 
+  http.get(`${API}/clips`, ({ request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const tag = (url.searchParams.get("tag") ?? "").trim().toLowerCase();
+    const items = fake.clips
+      .filter((clip) => {
+        const pattern = ownPattern(user, clip.pattern_id);
+        return (
+          pattern &&
+          !clip.isDeleted &&
+          (!tag || clip.tags.some((t) => t.toLowerCase() === tag)) &&
+          (!q ||
+            [
+              clip.title ?? "",
+              pattern.title,
+              pattern.designer ?? "",
+              ...pattern.designer_tags,
+              ...clip.tags,
+            ].some((text) => text.toLowerCase().includes(q)))
+        );
+      })
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    return HttpResponse.json({
+      items: items.slice((page - 1) * pageSize, page * pageSize).map(publicClip),
+      total: items.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.put(`${API}/patterns/:id/clips/:clipId/tags`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    const body = (await request.json()) as { tags: string[] };
+    clip.tags = body.tags.map((tag) => tag.trim());
+    return HttpResponse.json(publicClip(clip));
+  }),
+
   http.get(`${API}/patterns/:id/clips`, ({ params, request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
@@ -557,6 +620,7 @@ export const handlers: RequestHandler[] = [
     const body = (await request.json()) as ClipCreate;
     const clip = {
       ...body,
+      tags: body.tags ?? [],
       id: fake.nextId++,
       pattern_id: pattern.id,
       title: cleanTitle(body.title),

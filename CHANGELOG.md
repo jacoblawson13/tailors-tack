@@ -14,6 +14,8 @@
   - Error messages have a red "!" icon and a soft red background; confirm panels are rounded white cards with a light shadow.
 
 ### Fixed
+- The clips whiteboard fetches every API page instead of silently omitting clips after the first 100.
+- Library pagination preserves search and clip filters; search navigation uses the DOM router’s synchronous update path.
 - Signing out no longer races authentication guards and unexpectedly returns to the prior protected page after the next sign-in.
 - Saved Designer Tags are cleared from the client cache between accounts.
 - Reusable tags beyond the first 100 remain available by fetching every API page.
@@ -29,6 +31,10 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Backlog 4: persisted clip tags with accessible add/remove/save editors on the whiteboard and the whole-library Clips view; migration 0011 preserves existing data.
+- Search the whole library by title, designer, Designer Tags, or clip tags. The All clips view searches clip titles too and supports an exact clip-tag filter across patterns, combined with search and pagination.
+- Lazy cropped PDF previews and source-pattern links for library-wide clip results.
+- API, UI, migration, and end-to-end regressions for tag persistence, whitespace, literal tag search, cross-pattern filtering, paging, and ownership privacy.
 - Optional Codespaces Docker Compose override for inter-container bridge timeouts, with the API port still unpublished.
 - Designer Tags for PDFs.
   - Select preset tags or add custom tags while uploading, then edit them on a pattern's detail page.

@@ -1,9 +1,15 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { PAGE_SIZE } from "../api/queries";
 
 /** Previous and next links for a list page. Hidden when everything fits on one page. */
 export function Pagination({ path, page, total }: { path: string; page: number; total: number }) {
+  const [params] = useSearchParams();
+  const pageLink = (next: number) => {
+    const query = new URLSearchParams(params);
+    query.set("page", String(next));
+    return `${path}?${query.toString()}`;
+  };
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   if (pageCount === 1) return null;
   const linkClass =
@@ -11,7 +17,7 @@ export function Pagination({ path, page, total }: { path: string; page: number; 
   return (
     <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-4">
       {page > 1 ? (
-        <Link to={`${path}?page=${String(page - 1)}`} className={linkClass}>
+        <Link to={pageLink(page - 1)} className={linkClass}>
           Previous page
         </Link>
       ) : (
@@ -21,7 +27,7 @@ export function Pagination({ path, page, total }: { path: string; page: number; 
         Page {page} of {pageCount}
       </p>
       {page < pageCount ? (
-        <Link to={`${path}?page=${String(page + 1)}`} className={linkClass}>
+        <Link to={pageLink(page + 1)} className={linkClass}>
           Next page
         </Link>
       ) : (

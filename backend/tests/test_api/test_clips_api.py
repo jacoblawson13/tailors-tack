@@ -17,6 +17,7 @@ CLIP_FIELDS = {
     "width",
     "height",
     "title",
+    "tags",
     "created_at",
 }
 

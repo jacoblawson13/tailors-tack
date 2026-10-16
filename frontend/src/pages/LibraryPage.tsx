@@ -6,6 +6,7 @@ import { useDeletePattern, usePatterns } from "../api/queries";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
+import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
 
 export interface AddedState {
@@ -13,11 +14,14 @@ export interface AddedState {
 }
 
 export function LibraryPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const tag = params.get("tag") ?? "";
+  const clipsView = params.get("view") === "clips";
   const page = readPage(params);
   const location = useLocation();
   const added = (location.state as AddedState | null)?.added;
-  const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page);
+  const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const deletedRef = useRef<HTMLParagraphElement>(null);
 
@@ -45,6 +49,77 @@ export function LibraryPage() {
         </div>
       </div>
 
+      <nav aria-label="Library view" className="mt-6 flex gap-4">
+        <Link
+          className="text-thread underline"
+          aria-current={!clipsView ? "page" : undefined}
+          to={`/patterns?${new URLSearchParams(q ? { q } : {}).toString()}`}
+        >
+          Patterns
+        </Link>
+        <Link
+          className="text-thread underline"
+          aria-current={clipsView ? "page" : undefined}
+          to={`/patterns?${new URLSearchParams({ view: "clips", ...(q ? { q } : {}) }).toString()}`}
+        >
+          All clips
+        </Link>
+      </nav>
+      <form
+        key={`${q}|${tag}|${String(clipsView)}`}
+        role="search"
+        className="mt-4 flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const next = new URLSearchParams();
+          if (clipsView) next.set("view", "clips");
+          const search = (form.elements.namedItem("q") as HTMLInputElement).value.trim();
+          const filter =
+            (form.elements.namedItem("tag") as HTMLInputElement | null)?.value.trim() ?? "";
+          if (search) next.set("q", search);
+          if (clipsView && filter) next.set("tag", filter);
+          setParams(next, { flushSync: true });
+        }}
+      >
+        <div className="min-w-48 flex-1">
+          <label htmlFor="library-search" className="mb-1 block font-medium">
+            Search library
+          </label>
+          <input
+            id="library-search"
+            name="q"
+            defaultValue={q}
+            maxLength={200}
+            placeholder="Title, designer or tag"
+            className="min-h-11 w-full rounded-md border border-ink/30 bg-white px-3"
+          />
+        </div>
+        {clipsView && (
+          <div>
+            <label htmlFor="clip-tag-filter" className="mb-1 block font-medium">
+              Filter by clip tag
+            </label>
+            <input
+              id="clip-tag-filter"
+              name="tag"
+              defaultValue={tag}
+              placeholder="For example, yardage"
+              className="min-h-11 rounded-md border border-ink/30 bg-white px-3"
+            />
+          </div>
+        )}
+        <Button>Search</Button>
+        {(q || tag) && (
+          <Link
+            className="text-thread underline"
+            to={clipsView ? "/patterns?view=clips" : "/patterns"}
+          >
+            Clear search
+          </Link>
+        )}
+      </form>
+
       {added && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
           <span aria-hidden="true">✓ </span>Added “{added}” to your library.
@@ -67,7 +142,9 @@ export function LibraryPage() {
       )}
 
       <div className="mt-6">
-        {isPending ? (
+        {clipsView ? (
+          <LibraryClips page={page} q={q} tag={tag} />
+        ) : isPending ? (
           <p role="status" className="text-muted">
             Loading your patterns…
           </p>
@@ -80,8 +157,14 @@ export function LibraryPage() {
           </div>
         ) : data.total === 0 ? (
           <div className="rounded-lg border border-dashed border-ink/30 p-8 text-center">
-            <h2 className="text-lg font-semibold">No patterns yet</h2>
-            <p className="mt-2 text-muted">Upload a PDF pattern and it will appear here.</p>
+            <h2 className="text-lg font-semibold">
+              {q ? "No matching patterns" : "No patterns yet"}
+            </h2>
+            <p className="mt-2 text-muted">
+              {q
+                ? "Try another title, designer or tag, or clear your search."
+                : "Upload a PDF pattern and it will appear here."}
+            </p>
             <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
               Add your first pattern
             </Link>

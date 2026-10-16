@@ -17,7 +17,9 @@ from typing import Any
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.models.clip import Clip
 from app.models.pattern import Pattern, PatternSort
+from app.repositories.tag_search import tag_matches
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,7 @@ class PatternRepository:
             filters.append(Pattern.deleted_at.is_(None))
         else:
             filters.append(Pattern.deleted_at > deleted_after)
+        q = q.strip() if q else None
         if q:
             # Case-insensitive "contains". autoescape stops % and _ in her search
             # from acting as SQL wildcards ("50% wool" means 50% wool).
@@ -134,6 +137,14 @@ class PatternRepository:
                 or_(
                     func.lower(Pattern.title).contains(needle, autoescape=True),
                     func.lower(Pattern.designer).contains(needle, autoescape=True),
+                    tag_matches(self._db, Pattern.designer_tags, q),
+                    select(Clip.id)
+                    .where(
+                        Clip.pattern_id == Pattern.id,
+                        Clip.is_deleted.is_(False),
+                        tag_matches(self._db, Clip.tags, q),
+                    )
+                    .exists(),
                 )
             )
 
