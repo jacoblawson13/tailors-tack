@@ -15,7 +15,7 @@ export function TextField({ label, error, hint, className, ...inputProps }: Text
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="block font-medium">
+      <label htmlFor={id} className="block font-semibold">
         {label}
       </label>
       {hint && (
@@ -27,14 +27,19 @@ export function TextField({ label, error, hint, className, ...inputProps }: Text
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className={`mt-1 block min-h-11 w-full rounded-md border bg-white px-3 py-2 text-base ${
-          error ? "border-2 border-danger" : "border-ink/30"
-        }`}
+        className={`mt-1 block min-h-11 ${fieldClasses(error)}`}
         {...inputProps}
       />
       {error && <FieldError id={errorId} message={error} />}
     </div>
   );
+}
+
+/** The box of a text input or textarea: a thicker red border while it has an error. */
+export function fieldClasses(error: string | undefined): string {
+  return `w-full rounded-control border bg-surface px-3 py-2 text-base text-ink focus:border-thread focus:ring-4 focus:ring-sky/30 ${
+    error ? "border-2 border-danger" : "border-field"
+  }`;
 }
 
 /** Error text starts with "Error:" so the meaning never depends on its red color. */

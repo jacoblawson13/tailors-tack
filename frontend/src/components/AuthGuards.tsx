@@ -18,7 +18,7 @@ function CheckingSignIn() {
 function CouldNotCheck({ retry }: { retry: () => void }) {
   return (
     <div role="alert" className="space-y-3">
-      <p>We couldn’t reach Pattern Clipper. Check your connection and try again.</p>
+      <p>We couldn’t reach Tailors Tac. Check your connection and try again.</p>
       <Button variant="secondary" onClick={retry}>
         Try again
       </Button>

@@ -228,7 +228,7 @@ describe("Upload page", () => {
     await fillAndSubmit({});
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn’t reach Pattern Clipper. Check your connection and try again.",
+      "We couldn’t reach Tailors Tac. Check your connection and try again.",
     );
   });
 });

@@ -593,7 +593,9 @@ export function useWhiteboard(patternId: number) {
 export function useMoveClip(patternId: number, whiteboardId: number) {
   const queryClient = useQueryClient();
   const key = queryKeys.whiteboard(patternId);
+  const mutationKey = ["moveClip", patternId];
   return useMutation({
+    mutationKey,
     // A PUT replaces the whole spot, so a move sends the clip's width (null: printed size) too.
     mutationFn: async ({
       clipId,
@@ -637,7 +639,12 @@ export function useMoveClip(patternId: number, whiteboardId: number) {
       if (context?.before) queryClient.setQueryData(key, context.before);
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: key });
+      // Reload the board only once the last of several quick moves has saved. A reload
+      // started after an earlier one can come back before a later one is saved, and would
+      // put the clip back where it was a move ago.
+      if (queryClient.isMutating({ mutationKey }) === 1) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
     },
   });
 }

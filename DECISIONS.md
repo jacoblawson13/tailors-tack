@@ -421,7 +421,7 @@ Covers AT-3.5 and AT-3.6. The team chose (2026-10-12) to build one whiteboard pe
 
 **Only clips from the board's own pattern can go on it, never a deleted one (404 `clip_not_found`).** Deleting a clip takes it off the board.
 
-**Dragging is built with pointer events, with no library.** The clip itself is the handle: dragging it moves it; on the iPad, dragging empty board space scrolls. A press that moves less than 4 pixels is a click, not a move. A drag or resize only follows the pointer while the button is held: if the browser never delivers the release (seen on a Mac on 2026-10-12, where hovering the corner afterwards kept resizing), the next movement with no button down ends it without saving. After she lets go, the clip holds its new spot and size until the board's data catches up (or the save is refused), because the cache update lands a moment after the release and the old spot or size used to flash for a frame. The move shows at once and is put back, with a message, if the save fails.
+**Dragging is built with pointer events, with no library.** The clip itself is the handle: dragging it moves it; on the iPad, dragging empty board space scrolls. A press that moves less than 4 pixels is a click, not a move. A drag or resize only follows the pointer while the button is held: if the browser never delivers the release (seen on a Mac on 2026-10-12, where hovering the corner afterwards kept resizing), the next movement with no button down, or a lost pointer capture, ends it. *Changed 2026-10-16:* it used to end without saving, so on Jacob's Mac a moved or resized clip jumped back to its old spot or size after she let go; it now keeps the spot or size it was last pulled to, as if the release had arrived there. A pointer cancel (the system taking over the gesture) still puts the clip back. After she lets go, the clip holds its new spot and size until the board's data catches up (or the save is refused), because the cache update lands a moment after the release and the old spot or size used to flash for a frame. The move shows at once and is put back, with a message, if the save fails.
 
 **Keyboard alternative** (accessibility floor): each clip is a button. With it focused, the arrow keys move the clip 16 pixels, and 64 with Shift; each press is saved. Enter opens its options.
 
@@ -580,6 +580,32 @@ Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team
 
 **Not changed: one existing test is flaky on `main`.** "remembers Notes and Clip mode after signing out and back in" (`PatternPage.test.tsx`) failed 6 of 8 runs on its own on unchanged `main` code, and occasionally in the full suite. After signing in, the app sometimes returns to the pattern instead of the library, so the "Pattern 1" link it waits for is not there. The sibling test in `PatternClips.test.tsx` already accepts either. Left alone because it is outside this item; worth the same fix.
 
+## Visual refresh, Step 1: brand colours, fonts and name
+
+Outside the backlog: a team request (Jacob, 2026-10-15) to give the app a consistent look built from the new Tailors Tac logo. No feature or behaviour changes. Logged here so the product owner sees it (follow-up 28). The design proposal, with three directions and mockups, is kept in the project's shared design folder.
+
+**Direction B, "Stitch & Grid", was chosen** (Jacob, 2026-10-15). Alternatives: A, "Soft Studio" (rounded, sky-blue pill buttons, one rounded font) and C, "Navy Atelier" (navy header, dark workspace around the PDF). Not taken: A looked generic, and C's dark areas are heavy for long reading on the iPad. B uses the logo's dashed stitch line as its signature detail and turns the whiteboard into a cutting mat with a 1-inch grid; those come in later steps.
+
+**The app is called Tailors Tac** (Jacob, 2026-10-15). The header, browser tab, loading message, "couldn't reach" messages and nginx's "restarting" message say Tailors Tac instead of Pattern Clipper. The repository, package names, README title and the API's OpenAPI title are not renamed here; that is a separate, wider change.
+
+**Brand colours are the logo's exact colours** (Jacob, 2026-10-15: "match the color palette from the logo"): navy `#07466A`, sky `#4AB7EA`, coral `#FD5B6A` and wash `#EAF8FE`, sampled from the logo file. Sky and coral are too light to read as text on white (2.3:1 and 3.0:1; the floor is 4.5:1), so they are used only as fills and lines, and text on them is ink (`#0B2E45`, a darker step of the logo navy; 6.2:1 on sky, 4.6:1 on coral). Alternative: darker shades of sky and coral for text. Not taken: Jacob asked for the logo's colours, and keeping them off text gives the same readability. The header wordmark shows "TAC" in sky like the logo; a logotype has no contrast requirement under WCAG, and the link's name still reads "Tailors Tac".
+
+**Existing token names keep their meaning, with new values,** so every screen changes at once and no component needs editing: `ink` (body text), `paper` (page background), `thread` (links, focus and primary buttons, now navy instead of brick red), `muted`, `danger`. New tokens fill the gaps: `navy`, `sky`, `coral`, `wash`, `surface`, `line`, `success`, `warning`, and `font-display`. `danger` stays a red (`#B91C3C`) separate from coral so Delete never looks like a selected item. Later steps move hard-coded `bg-white` and `border-ink/20` onto `surface` and `line`.
+
+**Fonts: Lexend for headings, Figtree for everything else, stored in the repo** as latin-subset `woff2` files with their SIL Open Font License texts. Alternatives: the `@fontsource` packages, or loading from Google Fonts. Not taken: the first adds dependencies the stack contract says to ask about; the second makes every visit call Google and fails offline on a local network.
+
+**Favicon and iPad home-screen icon** are the round logo mark as PNGs, replacing the ✂ SVG.
+
+## Visual refresh, Step 2: shared components
+
+Same team request as Step 1; no feature or behaviour changes. Restyles the shared Button, TextField, FileField, notes textarea, Alert and ConfirmPanel, so every screen that uses them changes together.
+
+**Field borders use a new `field` colour (`#6F8CA2`, 3.5:1 on white)** instead of `ink/20` (about 1.85:1). WCAG asks for 3:1 for the edge of a control a user has to find. Alternative: the softer `line` colour. Not taken: it is below 3:1. Focus adds a sky ring around the existing navy outline; an error makes the border 2px red, so the error is not shown by colour alone (the message text and `aria-describedby` are unchanged).
+
+**One `fieldClasses()` helper in `TextField.tsx`** gives text inputs, the notes textarea and the file picker the same look. Alternative: copy the class string into each. Not taken: three copies drift apart.
+
+**New tokens `radius-control` (10px), `radius-card` (12px) and `shadow-card`,** so later steps round and lift cards the same way. Buttons are 44px tall (Apple's minimum touch size) with a slightly darker bottom edge, like a pressed seam. Primary is navy, Secondary is white with a field border, Danger stays red.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?
@@ -609,6 +635,7 @@ Covers the viewer side of AT-5.6 and 5.7, built on Step 3's backend and the team
 25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 27. **Saving her place:** her place is now saved only when she chooses Save & leave as she leaves a pattern (team, 2026-10-15). If she just closes the tab or Safari on her iPad, the pattern reopens where she last saved. Is that what she wants for AT-6.1 and AT-6.3, or should closing the tab keep her place too?
+28. **New look and name:** the app is now called Tailors Tac and uses the new logo's colours (team, 2026-10-15; see Visual refresh). Is she happy with the name and the look?
 
 ## Open decisions for the team
 

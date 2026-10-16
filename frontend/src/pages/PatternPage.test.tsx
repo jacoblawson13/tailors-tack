@@ -242,8 +242,8 @@ describe("Pattern page", () => {
     { name: "My patterns", control: () => screen.getByRole("link", { name: "My patterns" }) },
     { name: "Add pattern", control: () => screen.getByRole("link", { name: "Add pattern" }) },
     {
-      name: "Pattern Clipper",
-      control: () => screen.getByRole("link", { name: "Pattern Clipper" }),
+      name: "Tailors Tac",
+      control: () => screen.getByRole("link", { name: "Tailors Tac" }),
     },
   ])("asks to save her place before leaving through $name", async ({ control }) => {
     const url = seedOwnPattern();

@@ -2,7 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+- Visual refresh, step 1: the app is now called Tailors Tac, with the new logo in the header, as the browser tab icon and as the iPad home-screen icon.
+  - Colours come from the logo: navy links, focus outlines and primary buttons (instead of brick red), deep navy text and a pale sky page background. Sky, coral and wash are available as tokens for later steps.
+  - Headings use Lexend and body text uses Figtree, both stored in the repo.
+- Visual refresh, step 2: shared buttons, fields, alerts and confirm panels.
+  - Buttons are taller (44px), more rounded and bolder; Primary is navy, Secondary is white with a border.
+  - Text boxes, the notes box and the file picker share one look, with darker borders that are easier to see (3.5:1), a sky focus ring, and a thicker red border on an error.
+  - Error messages have a red "!" icon and a soft red background; confirm panels are rounded white cards with a light shadow.
+
 ### Fixed
+- Whiteboard: a clip moved or resized in Safari on a Mac no longer jumps back to its old spot or size after she lets go. When the browser never reports the release, the clip now stays where it was last pulled to, instead of the move being thrown away.
+- Whiteboard: a clip dragged twice in quick succession no longer jumps back to where it was one move ago. The board now reloads only after the last of several quick moves has saved, so an early reload can't undo a later move.
 - Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
 - Reading position: every way out of an open pattern now asks "Save your place?" first, including the header's Pattern Clipper, My patterns and Add pattern links and the browser's Back button. Before, only the back link and Sign out asked.
 - Switching to Clips and back to the PDF keeps her on the page she was reading.

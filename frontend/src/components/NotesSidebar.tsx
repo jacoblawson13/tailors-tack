@@ -6,7 +6,7 @@ import { validateNoteBody } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { ConfirmPanel } from "./ConfirmPanel";
-import { FieldError } from "./TextField";
+import { FieldError, fieldClasses } from "./TextField";
 
 /** What she is doing in the sidebar. Every step but browsing belongs to one page. */
 type Mode =
@@ -322,7 +322,7 @@ function NoteForm({
       }}
     >
       <div>
-        <label htmlFor={id} className="block font-medium">
+        <label htmlFor={id} className="block font-semibold">
           {label}
         </label>
         <textarea
@@ -335,9 +335,7 @@ function NoteForm({
           }}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-base ${
-            error ? "border-2 border-danger" : "border-ink/30"
-          }`}
+          className={`mt-1 block ${fieldClasses(error)}`}
         />
         {error && <FieldError id={errorId} message={error} />}
       </div>

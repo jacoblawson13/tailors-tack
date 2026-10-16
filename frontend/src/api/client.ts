@@ -72,5 +72,5 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
 /** A sentence to show her for any error: the server's own message, or a connection hint. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
-  return "We couldn’t reach Pattern Clipper. Check your connection and try again.";
+  return "We couldn’t reach Tailors Tac. Check your connection and try again.";
 }
