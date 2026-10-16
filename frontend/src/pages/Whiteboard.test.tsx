@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
@@ -273,6 +273,66 @@ describe("Clips whiteboard", () => {
 
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "0px", top: "0px" });
     expect(savedSpots()).toEqual([]);
+  });
+
+  it("keeps a clip where she dropped it when the browser misses the release", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    const target = await clipButton("Yardage, page 1");
+
+    // She drags the clip, and lets go somewhere the clip never hears about.
+    await user.pointer([
+      { keys: "[MouseLeft>]", target, coords: { clientX: 100, clientY: 100 } },
+      { target, coords: { clientX: 200, clientY: 150 } },
+      { target, coords: { clientX: 300, clientY: 250 } },
+      { keys: "[/MouseLeft]", target: document.body, coords: { clientX: 300, clientY: 250 } },
+    ]);
+    // The pointer then moves on with no button down.
+    await user.pointer([{ target, coords: { clientX: 500, clientY: 400 } }]);
+
+    expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "200px", top: "150px" });
+    expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 200, y: 150 }]);
+  });
+
+  it("keeps a clip where she dropped it when the browser drops the capture before the release", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    const target = await clipButton("Yardage, page 1");
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target, coords: { clientX: 100, clientY: 100 } },
+      { target, coords: { clientX: 300, clientY: 250 } },
+    ]);
+    fireEvent.lostPointerCapture(target);
+    await user.pointer([{ keys: "[/MouseLeft]", target, coords: { clientX: 300, clientY: 250 } }]);
+
+    expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "200px", top: "150px" });
+    expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 200, y: 150 }]);
+    // Letting go after a drag still isn't a click.
+    expect(target).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps a clip at the size she pulled it to when the browser misses the release", async () => {
+    seedOwnPattern();
+    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+    await user.click(await clipButton("Yardage, page 1"));
+    const corner = within(await spotOf("Yardage, page 1")).getByTitle("Drag to resize");
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: corner, coords: { clientX: 100, clientY: 100 } },
+      { target: corner, coords: { clientX: 304, clientY: 100 } },
+      { keys: "[/MouseLeft]", target: document.body, coords: { clientX: 304, clientY: 100 } },
+    ]);
+    await user.pointer([{ target: corner, coords: { clientX: 500, clientY: 500 } }]);
+
+    expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "612px", height: "396px" });
+    expect(savedSizes()).toEqual([{ clip_id: clip.id, x: 0, y: 0, width: 612 }]);
   });
 
   it("never flashes back to the old size or spot when she lets go", async () => {

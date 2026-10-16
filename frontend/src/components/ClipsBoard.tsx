@@ -285,12 +285,16 @@ function BoardClip({
   // Where the pointer went down, while she is pressing on this clip.
   const grab = useRef<{ x: number; y: number } | null>(null);
   const [dragOffset, setDragOffset] = useState<Spot | null>(null);
+  // How far the clip had been dragged when the pointer last moved with the button held.
+  const lastOffset = useRef<Spot>({ x: 0, y: 0 });
   // Set when a press turned into a drag, so letting go doesn't also count as a click.
   const dragged = useRef(false);
   const clipButton = useRef<HTMLButtonElement>(null);
   // Where the pointer went down on the corner handle, and the size then, while resizing.
   const resizeGrab = useRef<{ x: number; y: number; size: Size } | null>(null);
   const [resizing, setResizing] = useState<Size | null>(null);
+  // The size it had been pulled to when the pointer last moved with the button held.
+  const lastSize = useRef<Size | null>(null);
   // After she lets go, the clip holds where and how big she left it until the board's
   // own data catches up, so it never flashes back for a frame. A hold only counts while
   // the saved spot or size is still the one it started from.
@@ -329,13 +333,31 @@ function BoardClip({
     setResizing(null);
   }
 
+  // Safari on a Mac sometimes never delivers the release to the clip. The next sign
+  // that the button is up (a lost capture, or movement with no button held) ends the
+  // gesture where the clip was last pulled to, as if she had let go there.
+  function releaseMissed() {
+    if (grab.current) finishDrag(lastOffset.current);
+    if (resizeGrab.current) finishResize();
+  }
+
+  function finishResize() {
+    const final = lastSize.current;
+    resizeGrab.current = null;
+    lastSize.current = null;
+    setResizing(null);
+    if (final) onResize(final.width);
+  }
+
   function endDrag(event: PointerEvent<HTMLButtonElement>) {
     const start = grab.current;
+    if (!start) return;
+    finishDrag({ x: event.clientX - start.x, y: event.clientY - start.y });
+  }
+
+  function finishDrag({ x: dx, y: dy }: Spot) {
     grab.current = null;
     setDragOffset(null);
-    if (!start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
     dragged.current = Math.hypot(dx, dy) >= DRAG_THRESHOLD;
     if (!dragged.current) return;
     const to = { x: clampSpot(spot.x + dx), y: clampSpot(spot.y + dy) };
@@ -404,21 +426,23 @@ function BoardClip({
           event.currentTarget.setPointerCapture(event.pointerId);
           grab.current = { x: event.clientX, y: event.clientY };
           dragged.current = false;
+          lastOffset.current = { x: 0, y: 0 };
           setDragOffset({ x: 0, y: 0 });
         }}
         onPointerMove={(event) => {
           const start = grab.current;
           if (!start) return;
-          // The button is up but we never heard it let go: stop, and save nothing.
+          // The button is up but we never heard it let go.
           if (!isPressed(event)) {
-            cancelDrag();
+            releaseMissed();
             return;
           }
-          setDragOffset({ x: event.clientX - start.x, y: event.clientY - start.y });
+          lastOffset.current = { x: event.clientX - start.x, y: event.clientY - start.y };
+          setDragOffset(lastOffset.current);
         }}
         onPointerUp={endDrag}
         onPointerCancel={cancelDrag}
-        onLostPointerCapture={cancelDrag}
+        onLostPointerCapture={releaseMissed}
         onClick={() => {
           if (dragged.current) {
             dragged.current = false;
@@ -442,13 +466,14 @@ function BoardClip({
           event.stopPropagation();
           event.currentTarget.setPointerCapture(event.pointerId);
           resizeGrab.current = { x: event.clientX, y: event.clientY, size: savedSize };
+          lastSize.current = savedSize;
           setResizing(savedSize);
         }}
         onPointerMove={(event) => {
           const start = resizeGrab.current;
           if (!start) return;
           if (!isPressed(event)) {
-            cancelResize();
+            releaseMissed();
             return;
           }
           // Follow whichever edge she pulled further; the clip keeps its shape.
@@ -456,16 +481,14 @@ function BoardClip({
             (start.size.width + event.clientX - start.x) / start.size.width,
             (start.size.height + event.clientY - start.y) / start.size.height,
           );
-          setResizing(resizeTo(natural, start.size.width * scale));
+          lastSize.current = resizeTo(natural, start.size.width * scale);
+          setResizing(lastSize.current);
         }}
         onPointerUp={() => {
-          const final = resizing;
-          resizeGrab.current = null;
-          setResizing(null);
-          if (final) onResize(final.width);
+          if (resizeGrab.current) finishResize();
         }}
         onPointerCancel={cancelResize}
-        onLostPointerCapture={cancelResize}
+        onLostPointerCapture={releaseMissed}
       />
       {selected && (
         <ClipToolbar
