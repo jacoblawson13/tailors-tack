@@ -596,6 +596,16 @@ Outside the backlog: a team request (Jacob, 2026-10-15) to give the app a consis
 
 **Favicon and iPad home-screen icon** are the round logo mark as PNGs, replacing the ✂ SVG.
 
+## Visual refresh, Step 2: shared components
+
+Same team request as Step 1; no feature or behaviour changes. Restyles the shared Button, TextField, FileField, notes textarea, Alert and ConfirmPanel, so every screen that uses them changes together.
+
+**Field borders use a new `field` colour (`#6F8CA2`, 3.5:1 on white)** instead of `ink/20` (about 1.85:1). WCAG asks for 3:1 for the edge of a control a user has to find. Alternative: the softer `line` colour. Not taken: it is below 3:1. Focus adds a sky ring around the existing navy outline; an error makes the border 2px red, so the error is not shown by colour alone (the message text and `aria-describedby` are unchanged).
+
+**One `fieldClasses()` helper in `TextField.tsx`** gives text inputs, the notes textarea and the file picker the same look. Alternative: copy the class string into each. Not taken: three copies drift apart.
+
+**New tokens `radius-control` (10px), `radius-card` (12px) and `shadow-card`,** so later steps round and lift cards the same way. Buttons are 44px tall (Apple's minimum touch size) with a slightly darker bottom edge, like a pressed seam. Primary is navy, Secondary is white with a field border, Danger stays red.
+
 ## Open follow-ups for the product owner
 
 1. **Usernames:** are 3–30 characters of letters, numbers, `_`, `.`, and `-` acceptable?

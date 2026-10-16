@@ -38,7 +38,7 @@ export function ConfirmPanel({
     <div
       role="group"
       aria-labelledby={messageId}
-      className="mt-3 space-y-3 rounded-md border border-ink/20 bg-paper p-3"
+      className="mt-3 space-y-3 rounded-card border border-line bg-surface p-4 shadow-card"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !isPending) onCancel();
       }}

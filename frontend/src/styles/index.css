@@ -40,6 +40,8 @@
   --color-paper: #f6fbfe;
   --color-surface: #ffffff;
   --color-line: #d7e7f0;
+  /* Borders of inputs and secondary buttons: 3.5:1 on white, so the edge is visible. */
+  --color-field: #6f8ca2;
   --color-thread: #07466a;
   --color-muted: #4d6e86;
   --color-danger: #b91c3c;
@@ -48,6 +50,11 @@
 
   --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Lexend", ui-sans-serif, system-ui, sans-serif;
+
+  /* rounded-control for buttons and inputs, rounded-card for panels and cards */
+  --radius-control: 10px;
+  --radius-card: 12px;
+  --shadow-card: 0 1px 2px rgb(7 70 106 / 0.06), 0 6px 16px rgb(7 70 106 / 0.06);
 }
 
 @layer base {

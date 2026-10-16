@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { FieldError } from "./TextField";
+import { FieldError, fieldClasses } from "./TextField";
 
 interface FileFieldProps {
   label: string;
@@ -17,7 +17,7 @@ export function FileField({ label, error, hint, onChange }: FileFieldProps) {
 
   return (
     <div>
-      <label htmlFor={id} className="block font-medium">
+      <label htmlFor={id} className="block font-semibold">
         {label}
       </label>
       {hint && (
@@ -34,9 +34,7 @@ export function FileField({ label, error, hint, onChange }: FileFieldProps) {
         onChange={(event) => {
           onChange(event.target.files?.[0] ?? null);
         }}
-        className={`mt-1 block w-full rounded-md border bg-white p-2 text-base file:mr-3 file:min-h-10 file:rounded-md file:border-0 file:bg-ink file:px-4 file:text-paper ${
-          error ? "border-2 border-danger" : "border-ink/30"
-        }`}
+        className={`mt-1 block ${fieldClasses(error)} p-2 file:mr-3 file:min-h-10 file:rounded-control file:border-0 file:bg-thread file:px-4 file:font-semibold file:text-white`}
       />
       {error && <FieldError id={errorId} message={error} />}
     </div>
