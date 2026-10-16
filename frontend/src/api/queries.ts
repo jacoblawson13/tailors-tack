@@ -108,7 +108,7 @@ export function useSignOut() {
       queryClient.removeQueries({ queryKey: queryKeys.designerTags });
       queryClient.setQueryData(queryKeys.currentUser, null);
       // Hook callbacks still run if the auth guard unmounts the sign-out button.
-      void navigate("/sign-in", { replace: true });
+      void navigate("/sign-in", { replace: true, flushSync: true });
     },
   });
 }
