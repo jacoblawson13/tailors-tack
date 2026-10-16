@@ -67,3 +67,11 @@ Implemented persisted tags on patterns and clips, whole-library title/designer/t
 Additional checks reject blank and duplicate clip tags after whitespace trimming, keep rectangle coordinates unchanged, exclude deleted records, preserve filters while paging beyond 25 results, and migrate a pre-existing tagged pattern/clip without data loss. Backend supports SQLite and generates PostgreSQL JSON-array queries; PostgreSQL execution is not part of this SQLite deployment validation.
 
 Validation status: local targeted API and UI checks passed; final full-suite and Docker/browser results are recorded below after integration validation. Browser smoke emulates an iPad with Chromium; no external production URL was supplied.
+
+### Integrated verification
+
+- Backend: Ruff lint/format and strict mypy passed; 479 tests passed with 99.07% coverage. Fresh migrations through 0011 and committed OpenAPI comparison passed.
+- GitHub CI backend and frontend checks passed for implementation commit b607a10, including frontend lint, TypeScript, formatting, coverage and production build.
+- Codespace Docker rebuild/start passed with both services healthy. All three iPad-sized Chromium tests passed: Backlog 4 (19.2 s), Designer Tags (7.0 s), and the full upload/PDF/clips/notes/drawing/authentication smoke flow (20.7 s).
+- All 29 deployment checks passed, including restart persistence, private backend port, non-root containers, headers and upload limits. Existing persistent volumes were retained.
+- Manual website check confirmed the yardage filter returns two clips from two different patterns and excludes the unrelated clip; source links and tag editors are available.
