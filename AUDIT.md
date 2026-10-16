@@ -2,7 +2,7 @@
 
 ## Scope and source
 
-Audit branch: audit/designer-tags-2026-10-15. Combines the existing local Designer Tags implementation (7611029) with main (0d54b5c), including notes, drawing, and reading-position persistence. No production deployment or main-branch merge was performed.
+Audit branch: audit/designer-tags-2026-10-15. Combines the existing local Designer Tags implementation (7611029) with main (0d54b5c), including notes, drawing, and reading-position persistence. Designer Tags was merged into main through PR #18. No external production deployment was performed.
 
 The application uses React, TypeScript, Vite, Tailwind, TanStack Query, and generated OpenAPI types. FastAPI/Pydantic, SQLAlchemy, Alembic, and SQLite support the API. nginx serves the built website and proxies same-origin API requests.
 
@@ -18,7 +18,7 @@ The application uses React, TypeScript, Vite, Tailwind, TanStack Query, and gene
 
 Backend: 458 tests passed, 99.04% coverage; Ruff lint/format and strict mypy passed. Includes API ownership, validation, pagination, migrations, PDF operations, notes, strokes, and existing library features.
 
-Frontend and browser final results: pending final verification below.
+Frontend audit verification: 231 tests passed with 93.89% coverage, and the production build passed. Follow-up on 2026-10-16: main commit 9b09978 passed all three CI jobs: backend lint/typecheck/tests, frontend lint/typecheck/tests/build, and Docker build/deployment checks/Playwright smoke tests.
 
 Manual browser checks: account creation, preset selection, trimmed custom tags, and selected-tag chips worked through the private Codespaces development URL. Audit data was isolated from existing Docker volumes.
 
@@ -44,3 +44,7 @@ Sign-out now navigates from the mutation hook so navigation still runs when auth
 The deployment check restarts the backend before nginx, waiting for the namespace owner first. Health matching now requires the exact word healthy, rather than also accepting unhealthy.
 
 Deployment: all 29 checks passed, including security headers, upload limits, non-root containers, private API port, and session/PDF persistence after restart. Targeted authentication and pattern-viewer tests: 48 passed.
+
+## Documentation follow-up — 2026-10-16
+
+README.md now reflects Tailors Tac branding and the complete application, with Designer Tags behavior, architecture, Codespaces startup, private port forwarding, and non-destructive database upgrades. CHANGELOG.md records the tag pagination, account-cache, router navigation, migration, and deployment-check fixes.

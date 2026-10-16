@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Changed
+- README now documents the Tailors Tac branding, complete feature set, architecture, Designer Tags behavior, Codespaces startup, and data-preserving migrations.
+- Use React Router's DOM provider so synchronous sign-out navigation is supported consistently in the application and tests.
 - Visual refresh, step 1: the app is now called Tailors Tac, with the new logo in the header, as the browser tab icon and as the iPad home-screen icon.
   - Colours come from the logo: navy links, focus outlines and primary buttons (instead of brick red), deep navy text and a pale sky page background. Sky, coral and wash are available as tokens for later steps.
   - Headings use Lexend and body text uses Figtree, both stored in the repo.
@@ -12,6 +14,11 @@
   - Error messages have a red "!" icon and a soft red background; confirm panels are rounded white cards with a light shadow.
 
 ### Fixed
+- Signing out no longer races authentication guards and unexpectedly returns to the prior protected page after the next sign-in.
+- Saved Designer Tags are cleared from the client cache between accounts.
+- Reusable tags beyond the first 100 remain available by fetching every API page.
+- Designer Tags migration 0010 resolves the old competing 0007 revision and preserves existing tags during upgrades.
+- Deployment checks restart the backend before nginx and match the exact healthy state instead of also accepting unhealthy.
 - Whiteboard: a clip moved or resized in Safari on a Mac no longer jumps back to its old spot or size after she lets go. When the browser never reports the release, the clip now stays where it was last pulled to, instead of the move being thrown away.
 - Whiteboard: a clip dragged twice in quick succession no longer jumps back to where it was one move ago. The board now reloads only after the last of several quick moves has saved, so an early reload can't undo a later move.
 - Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
@@ -22,6 +29,7 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Optional Codespaces Docker Compose override for inter-container bridge timeouts, with the API port still unpublished.
 - Designer Tags for PDFs.
   - Select preset tags or add custom tags while uploading, then edit them on a pattern's detail page.
   - Tags are visible in the library and can be reused on other patterns in the same account.

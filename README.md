@@ -1,10 +1,28 @@
-# Pattern Clipper
+# Tailors Tac (Pattern Clipper)
 
-A private library for sewing and knitting pattern PDFs.
+A private library and workspace for sewing and knitting pattern PDFs. The application is branded **Tailors Tac**; the GitHub repository and Docker project are named Pattern Clipper.
 
-**Status:** Story 1 complete: sign up, sign in, upload PDFs, and see your own library. Designer Tags are available on uploaded patterns. Runs with Docker Compose.
+## Available features
 
-Designer Tags can be selected from the built-in presets or entered as custom tags. They can be edited on a pattern's detail page and reused on other patterns in the same account.
+- Create an account, sign in, and manage your own PDF library.
+- Upload PDFs up to 100 MB with a title, optional designer, and Designer Tags.
+- Select preset tags or add custom tags; edit them on a pattern and reuse saved tags across your account. Surrounding whitespace is trimmed, case-insensitive duplicates are rejected, and saved tags load across all API pages rather than stopping at 100.
+- Open PDFs, navigate and zoom pages, and clip selected areas into a whiteboard where clips can be moved and resized.
+- Add page notes and freehand drawing, and choose whether to save your reading position when leaving a pattern.
+- Restore patterns from Recently Deleted during the 30-day retention period.
+
+Saved tags and pattern data are cleared from the client cache on sign-out. Each account's library and reusable tags remain private.
+
+## Architecture
+
+| Layer | Implementation |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query |
+| API | FastAPI, Pydantic, SQLAlchemy |
+| Database and migrations | SQLite by default; Alembic migrations |
+| API contract | Generated OpenAPI schema and TypeScript types |
+| Website | nginx serves the production frontend and proxies same-origin API requests |
+| Runtime | Docker Compose, with an optional Codespaces networking override |
 
 ## Run it with Docker (closest to production)
 
@@ -18,6 +36,25 @@ cd frontend && pnpm install && pnpm exec playwright install chromium && pnpm e2e
 Data lives in two Docker volumes, `pattern-clipper_sqlite-data` and `pattern-clipper_pattern-pdfs`. `docker compose down` keeps them; `docker compose down --volumes` deletes everything.
 
 When using Safari or an iPad over plain HTTP, set `SESSION_COOKIE_SECURE=false` in `.env`. For local Safari testing, open `http://localhost:8080`; on an iPad on the same Wi-Fi, open `http://<your-computer's-IP>:8080`. Never use this setting in production.
+
+## GitHub Codespaces
+
+Use the shared-network override if the normal stack serves the page shell but API requests hang after the Codespace resumes. Stop an existing standard stack first, preserving its database and PDF volumes:
+
+```bash
+docker compose down
+export COMPOSE_FILE=docker-compose.yml:docker-compose.codespaces.yml
+docker compose up --build -d --wait
+bash infra/deploy-check.sh
+```
+
+Open the private forwarded address for port **8080** in the Codespaces Ports panel. Port 8000 stays unpublished. The override shares the backend network namespace with nginx; it does not change the standard deployment configuration. Keep COMPOSE_FILE set for subsequent Compose commands. The deployment check restarts the backend before nginx and verifies that the session and uploaded PDF survive.
+
+Do not use docker compose down --volumes when preserving existing patterns.
+
+## Database upgrades
+
+The backend applies Alembic migrations on container startup. Designer Tags uses migration **0010**, after the notes, drawing, and reading-position migrations already on main. It also preserves databases created by the older tags branch that used revision 0007, adding the missing reading-position column without resetting saved tags or PDFs.
 
 ## Develop without Docker
 
