@@ -10,7 +10,7 @@ A private library and workspace for sewing and knitting pattern PDFs. The applic
 - Tag saved clips with freeform kinds such as yardage, sizing, and instructions. Edit or remove tags in the Clips whiteboard or the library’s **All clips** view.
 - Search the entire library by pattern title, designer, Designer Tags, or clip tags. **All clips** also searches clip titles and filters an exact clip tag across every active pattern; search and filter work together and stay in the URL when paging or reloading.
 - Open PDFs, navigate and zoom pages, and clip selected areas into a whiteboard where clips can be moved and resized.
-- Add page notes and freehand drawing, and choose whether to save your reading position when leaving a pattern.
+- Add page notes and freehand drawing, and choose whether to save your reading position when leaving in the app; closing, reloading, or backgrounding the browser also preserves the current page.
 - Restore patterns from Recently Deleted during the 30-day retention period.
 
 Saved tags and pattern data are cleared from the client cache on sign-out. Each account's library and reusable tags remain private.

@@ -461,9 +461,11 @@ Alternative: a separate reading-position table. Not taken because each pattern b
 
 **The saved position is shared across devices, with the most recent save winning.** The product owner confirmed that the same pattern may be open on the laptop and iPad at the same time.
 
-**Her place is saved only when she says so** (team, Jacob, 2026-10-15; replaces "every page change is saved"). Every way out of an open pattern asks "Save your place?" first, with Save & leave, Leave and Keep reading: the back link, each link in the app header (Pattern Clipper, My patterns, Add pattern), Sign out, and the browser's own Back and Forward. Scrolling, jumping to a page and switching to Clips and back never save. The prompt uses React Router's `useBlocker`, so a link added to the header later is asked about too. Alternative: keep saving on every page change and also ask on leaving. Not taken: Jacob reported the silent saves as a bug, since they overwrite the saved page while she only browses ahead.
+**Scrolling by itself does not save her place** (team, Jacob, 2026-10-15; replaces "every page change is saved"). Every in-app way out of an open pattern asks "Save your place?" first, with Save & leave, Leave and Keep reading: the back link, each link in the app header (Tailors Tac, My patterns, Add pattern), Sign out, and the browser's own Back and Forward. Jumping to a page and switching to Clips and back also do not save. The prompt uses React Router's `useBlocker`, so a link added to the header later is asked about too. Alternative: keep saving on every page change and also ask on leaving. Not taken: Jacob reported the silent saves as a bug, since they overwrite the saved page while she only browses ahead.
 
-Closing the tab, reloading, or quitting Safari does not ask and does not save. The browser only offers its own generic "Leave site?" box there, which cannot run a save. This is a risk for AT-6.1 and AT-6.3 on the iPad, where closing the tab is the usual way to stop reading (follow-up 27).
+**Browser close/reload/background is the exception because no custom prompt can be shown there.** When the document is hidden or receives `pagehide`, the frontend sends the current page with a keepalive request so Safari can finish it while the tab reloads, closes, or the iPad app is backgrounded. This preserves the user's choice during ordinary in-app browsing while covering AT-6.1 and AT-6.3, whose normal iPad workflow may end by closing or backgrounding Safari.
+
+**The current page uses a narrow band around the viewport midpoint, not a zero-height line.** A zero-area `IntersectionObserver` root is unreliable in Safari; a 2% band keeps the same "page at the middle of the screen" behavior while allowing iPad Safari to report intersections consistently.
 
 Alternative: keep a separate position per device or session. Not taken because AT-6.2 requires the reading position to carry across devices.
 
@@ -634,7 +636,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 24. **Notes sidebar open by default?** It starts closed, behind a Notes button, so pages keep their full width. Does she want it open whenever she opens a pattern?
 25. **Drawing limits:** is one line of up to 10,000 points (about 40 seconds of slow drawing) enough, and is a thickness from 0.05% to 5% of the page's width the right range?
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
-27. **Saving her place:** her place is now saved only when she chooses Save & leave as she leaves a pattern (team, 2026-10-15). If she just closes the tab or Safari on her iPad, the pattern reopens where she last saved. Is that what she wants for AT-6.1 and AT-6.3, or should closing the tab keep her place too?
+27. *(Resolved 2026-10-19 from AT-6.1 and AT-6.3: browser close/reload/background keeps the current page automatically; ordinary in-app navigation still asks.)* **Saving her place:** her place is not silently updated just because she scrolls, but a browser lifecycle exit must preserve the current page because Safari cannot show the app's custom save prompt then.
 28. **New look and name:** the app is now called Tailors Tac and uses the new logo's colours (team, 2026-10-15; see Visual refresh). Is she happy with the name and the look?
 
 ## Open decisions for the team

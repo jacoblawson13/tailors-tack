@@ -24,8 +24,9 @@ import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
 const NEAR_SCREEN = "100% 0px";
-// ...and call it the current page while it crosses the middle of the screen.
-const MIDDLE_LINE = "-50% 0px -50% 0px";
+// ...and call it the current page while it crosses a narrow band around the middle.
+// A zero-height IntersectionObserver root is unreliable in Safari on iPad.
+const MIDDLE_LINE = "-49% 0px -49% 0px";
 
 // Until a page has loaded we only know page 1's shape; US Letter is the guess before that.
 const LETTER_ASPECT = { width: 612, height: 792 };

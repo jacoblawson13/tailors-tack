@@ -5,6 +5,7 @@ import { type BlockerFunction, Link, useBlocker, useNavigate, useParams } from "
 
 import { ApiError, errorMessage, type Pattern as PatternData } from "../api/client";
 import {
+  saveReadingPositionForBrowserExit,
   useDesignerTags,
   useUpdateDesignerTags,
   usePattern,
@@ -84,6 +85,30 @@ function Pattern({ id }: { id: number }) {
 
   const savedPage = pattern.data?.last_viewed_page ?? 1;
   const pageShown = currentPage ?? savedPage;
+
+  // React Router can ask before in-app navigation, but Safari cannot show our custom
+  // prompt when the tab reloads, closes, or the app is backgrounded. Save the current
+  // page at those browser lifecycle boundaries instead. This is deliberately not an
+  // autosave on every scroll: browsing ahead while the pattern stays open changes
+  // nothing on the server.
+  useEffect(() => {
+    if (!viewerShown) return;
+
+    const saveForBrowserExit = () => {
+      saveReadingPositionForBrowserExit(id, pageShown);
+    };
+    const saveWhenHidden = () => {
+      if (document.visibilityState === "hidden") saveForBrowserExit();
+    };
+
+    window.addEventListener("pagehide", saveForBrowserExit);
+    document.addEventListener("visibilitychange", saveWhenHidden);
+
+    return () => {
+      window.removeEventListener("pagehide", saveForBrowserExit);
+      document.removeEventListener("visibilitychange", saveWhenHidden);
+    };
+  }, [id, pageShown, viewerShown]);
 
   // Another user's pattern answers 404 too, exactly like one that never existed.
   if (isNotFound(pattern.error) || isNotFound(file.error)) return <PatternNotFound />;

@@ -171,6 +171,40 @@ describe("Following the page she is reading", () => {
   });
 });
 
+describe("Cross-device notes (AT-5.3)", () => {
+  it("shows a note created on one device when the same account opens the pattern on another", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+
+    const firstDevice = renderRoute(`/patterns/${String(PATTERN)}`);
+
+    await user.click(await screen.findByRole("button", { name: "Notes" }));
+    const firstNotes = screen.getByRole("complementary", { name: /^Notes for page/ });
+
+    await user.click(within(firstNotes).getByRole("button", { name: "Add a note" }));
+    await user.type(within(firstNotes).getByLabelText("New note for page 1"), "Made on the laptop");
+    await user.click(within(firstNotes).getByRole("button", { name: "Save note" }));
+
+    expect(await within(firstNotes).findByText("Made on the laptop")).toBeVisible();
+
+    firstDevice.unmount();
+    window.localStorage.clear();
+
+    renderRoute(`/patterns/${String(PATTERN)}`);
+
+    const secondDeviceNotesButton = await screen.findByRole("button", { name: "Notes" });
+    expect(secondDeviceNotesButton).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(secondDeviceNotesButton);
+
+    const secondNotes = screen.getByRole("complementary", {
+      name: /^Notes for page/,
+    });
+
+    expect(await within(secondNotes).findByText("Made on the laptop")).toBeVisible();
+  });
+});
+
 describe("Adding a note (AT-5.1)", () => {
   it("saves a note for the current page and shows it in the sidebar", async () => {
     seedOwnPattern();

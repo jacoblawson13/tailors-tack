@@ -23,9 +23,10 @@
 - Deployment checks restart the backend before nginx and match the exact healthy state instead of also accepting unhealthy.
 - Whiteboard: a clip moved or resized in Safari on a Mac no longer jumps back to its old spot or size after she lets go. When the browser never reports the release, the clip now stays where it was last pulled to, instead of the move being thrown away.
 - Whiteboard: a clip dragged twice in quick succession no longer jumps back to where it was one move ago. The board now reloads only after the last of several quick moves has saved, so an early reload can't undo a later move.
-- Reading position: an open pattern no longer saves her place on its own while she scrolls. It is saved only when she chooses Save & leave.
+- Reading position: an open pattern no longer saves her place on every scroll. In-app navigation saves only when she chooses Save & leave; closing, reloading, or backgrounding the browser also saves the current page so the iPad can resume reliably.
 - Reading position: every way out of an open pattern now asks "Save your place?" first, including the header's Pattern Clipper, My patterns and Add pattern links and the browser's Back button. Before, only the back link and Sign out asked.
 - Switching to Clips and back to the PDF keeps her on the page she was reading.
+- Reading position: Safari/iPad current-page detection uses a narrow center band instead of a zero-height observer line, which is more reliable while scrolling.
 - Whiteboard: a clip no longer flashes back to its old size or spot for a moment after it is resized or moved.
 - Whiteboard: a clip no longer keeps moving or resizing when the pointer passes over it after a release the browser missed.
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
