@@ -246,6 +246,21 @@ export function useSaveReadingPosition(patternId: number) {
   });
 }
 
+/**
+ * Best-effort save when the browser is hiding or unloading the page. `keepalive` lets
+ * the request finish after Safari starts closing or reloading the document. There is
+ * no UI to report an error at that point, so failures are intentionally ignored.
+ */
+export function saveReadingPositionForBrowserExit(patternId: number, page: number): void {
+  void api
+    .PUT("/api/v1/patterns/{pattern_id}/reading-position", {
+      params: { path: { pattern_id: patternId } },
+      body: { page },
+      keepalive: true,
+    })
+    .catch(() => undefined);
+}
+
 /** The pattern's PDF file itself. */
 export function usePatternFile(id: number, enabled = true) {
   return useQuery({

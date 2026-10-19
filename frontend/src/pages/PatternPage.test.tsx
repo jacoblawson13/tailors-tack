@@ -186,6 +186,59 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 2 of 3")).toBeVisible();
   });
 
+  it("saves the current page when the browser closes or reloads", async () => {
+    const url = seedOwnPattern();
+    const firstView = renderRoute(url);
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    scrollMiddleTo(third);
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    await waitFor(() => {
+      expect(seededPattern(0).last_viewed_page).toBe(3);
+    });
+
+    firstView.unmount();
+    scrollIntoView.mockClear();
+    renderRoute(url);
+
+    const reopenedThird = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(reopenedThird);
+    });
+  });
+
+  it("replaces an older saved page when the browser closes on a later page", async () => {
+    const url = seedOwnPattern();
+    seededPattern(0).last_viewed_page = 2;
+    const firstView = renderRoute(url);
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    scrollMiddleTo(third);
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    await waitFor(() => {
+      expect(seededPattern(0).last_viewed_page).toBe(3);
+    });
+
+    firstView.unmount();
+    scrollIntoView.mockClear();
+    renderRoute(url);
+
+    const reopenedThird = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(reopenedThird);
+    });
+  });
+
   it("saves her place only when she says so, and reopens there later", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();
