@@ -353,6 +353,91 @@ describe("Pattern page", () => {
     expect(seededPattern(0).last_viewed_page).toBeNull();
   });
 
+  describe("Cross-device reading position (AT-6.2 and AT-6.3)", () => {
+    it("opens another device on the page saved by the first device", async () => {
+      const url = seedOwnPattern();
+      seededPattern(0).last_viewed_page = 2;
+
+      const firstDevice = renderRoute(url);
+
+      const firstDevicePage = await screen.findByRole("figure", {
+        name: "Page 2 of 3",
+      });
+
+      await waitFor(() => {
+        expect(scrollIntoView.mock.contexts).toContain(firstDevicePage);
+      });
+
+      firstDevice.unmount();
+      window.localStorage.clear();
+      scrollIntoView.mockClear();
+
+      renderRoute(url);
+
+      const secondDevicePage = await screen.findByRole("figure", {
+        name: "Page 2 of 3",
+      });
+
+      await waitFor(() => {
+        expect(scrollIntoView.mock.contexts).toContain(secondDevicePage);
+      });
+
+      expect(screen.getByText("Page 2 of 3")).toBeVisible();
+    });
+
+    it("uses a newer reading position saved from the second device", async () => {
+      const url = seedOwnPattern();
+      seededPattern(0).last_viewed_page = 2;
+
+      const firstDevice = renderRoute(url);
+
+      const firstDevicePage = await screen.findByRole("figure", {
+        name: "Page 2 of 3",
+      });
+
+      await waitFor(() => {
+        expect(scrollIntoView.mock.contexts).toContain(firstDevicePage);
+      });
+
+      firstDevice.unmount();
+      window.localStorage.clear();
+      scrollIntoView.mockClear();
+
+      const secondDevice = renderRoute(url);
+
+      const thirdPage = await screen.findByRole("figure", {
+        name: "Page 3 of 3",
+      });
+
+      scrollMiddleTo(thirdPage);
+      expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+
+      act(() => {
+        window.dispatchEvent(new Event("pagehide"));
+      });
+
+      await waitFor(() => {
+        expect(seededPattern(0).last_viewed_page).toBe(3);
+      });
+
+      secondDevice.unmount();
+      window.localStorage.clear();
+      scrollIntoView.mockClear();
+
+      renderRoute(url);
+
+      const reopenedThirdPage = await screen.findByRole("figure", {
+        name: "Page 3 of 3",
+      });
+
+      await waitFor(() => {
+        expect(scrollIntoView.mock.contexts).toContain(reopenedThirdPage);
+      });
+
+      expect(screen.getByText("Page 3 of 3")).toBeVisible();
+    });
+  });
+
   it("keeps reading positions separate for different patterns", async () => {
     const owner = seedUser();
     seedPatterns(2, owner.id);
