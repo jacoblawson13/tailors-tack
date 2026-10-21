@@ -80,7 +80,7 @@ Setup, once:
 1. **Supabase:** create a project in the East US (Ohio) region. In Storage, create a **private** bucket named `patterns`. Copy three things: the project URL, a secret key (Project Settings, API Keys), and the **Session pooler** connection string (Connect button). Use the Session pooler, not the direct connection, because Render cannot reach IPv6-only addresses, and not the Transaction pooler, which breaks psycopg's prepared statements.
 2. **Render:** New, Blueprint, pick this repository. Render reads `render.yaml` and asks for `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Paste them.
 3. If Render named the backend anything other than `tailors-tac-api`, change the `/api/*` rewrite in `render.yaml` to its real address.
-4. Check it: `BASE_URL=https://tailors-tac.onrender.com infra/deploy-check.sh --no-docker`.
+4. Check it by hand: `https://tailors-tac.onrender.com/api/v1/health` shows `"database":"ok"`; then sign up, upload a small PDF and open it. (`infra/deploy-check.sh` expects nginx, so it does not fit this setup.)
 
 Both services redeploy on every push to `main` that touches their folder. The secret key gives full access to the bucket: keep it in Render's environment settings only, never in the repo or the frontend.
 
