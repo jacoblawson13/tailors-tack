@@ -15,6 +15,24 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # The hosted app runs on PostgreSQL (Supabase), so the suite and the
+    # migrations run against it as well as against SQLite.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: pattern_clipper
+          POSTGRES_USER: pattern_clipper
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pattern_clipper -d pattern_clipper"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI_POSTGRES_URL: postgresql+psycopg://pattern_clipper:ci-only-password@localhost:5432/pattern_clipper
     steps:
       - uses: actions/checkout@v5
 
@@ -39,6 +57,14 @@ jobs:
 
       - name: Migrations apply to an empty database
         run: DATABASE_URL=sqlite:///./ci-migrate.db uv run alembic upgrade head
+
+      - name: Migrations apply to, and roll back from, an empty PostgreSQL database
+        run: |
+          DATABASE_URL="$CI_POSTGRES_URL" uv run alembic upgrade head
+          DATABASE_URL="$CI_POSTGRES_URL" uv run alembic downgrade base
+
+      - name: pytest against PostgreSQL
+        run: TEST_DATABASE_URL="$CI_POSTGRES_URL" uv run pytest -q
 
       - name: Committed OpenAPI schema matches the code
         run: |

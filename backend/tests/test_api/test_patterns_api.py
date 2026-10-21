@@ -7,9 +7,10 @@ from fastapi import FastAPI
 from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.v1.dependencies import get_max_upload_bytes
+from app.api.v1.dependencies import get_file_store, get_max_upload_bytes
 from app.models.pattern import Pattern
 from app.models.types import utc_now
+from app.repositories.file_store import LocalFileStore, SupabaseFileStore
 from tests.conftest import MINIMAL_PDF, sign_up, stored_files, upload
 
 pytestmark = pytest.mark.anyio
@@ -157,6 +158,30 @@ async def test_upload_over_the_size_limit_returns_413(
     assert response.status_code == 413
     assert response.json() == {"code": "file_too_large", "detail": "PDFs can be at most 2 MB."}
     assert stored_files(storage_dir) == []
+
+
+async def test_upload_the_storage_host_refuses_returns_503_and_keeps_nothing(
+    app: FastAPI, client: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    # Supabase's free plan refuses files over 50 MB with a 413, below our 100 MB limit.
+    refusing = httpx.Client(
+        base_url="https://project.supabase.co",
+        transport=httpx.MockTransport(lambda _request: httpx.Response(413)),
+    )
+    app.dependency_overrides[get_file_store] = lambda: SupabaseFileStore(
+        refusing, "patterns", LocalFileStore(storage_dir)
+    )
+    await sign_up(client)
+
+    response = await upload(client)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "code": "file_storage_unavailable",
+        "detail": "The PDF could not be saved or opened right now. Try again in a minute.",
+    }
+    assert stored_files(storage_dir) == []
+    assert (await client.get("/api/v1/patterns")).json()["total"] == 0
 
 
 # --- GET /api/v1/patterns ------------------------------------------------------

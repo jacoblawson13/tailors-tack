@@ -1,0 +1,89 @@
+# Render Blueprint: hosts Tailors Tac on Render's free plan.
+# Step-by-step setup (Supabase first, then this file): README.md, "Hosting on Render".
+#
+#   tailors-tac      static site, free. Serves the built React app and forwards
+#                    /api/* to the backend, so the browser sees one site and the
+#                    HttpOnly, SameSite=Lax session cookie keeps working.
+#   tailors-tac-api  web service, free, from the same Dockerfile as Docker Compose.
+#                    Sleeps after 15 idle minutes; the next visit takes about a minute.
+#
+# The free web service's disk is wiped whenever it sleeps, restarts or redeploys,
+# so nothing may live there: the database and the PDFs are in Supabase.
+
+services:
+  - type: web
+    name: tailors-tac-api
+    runtime: docker
+    plan: free
+    # Keep it next to the Supabase project (East US, Ohio) so every query is a short hop.
+    region: ohio
+    dockerfilePath: ./infra/docker/backend.Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    # Free plans get 500 build minutes a month. Only rebuild when the backend changes.
+    buildFilter:
+      paths:
+        - backend/**
+        - infra/docker/backend.Dockerfile
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      # Supabase's Session pooler connection string (IPv4). Render asks for it on first deploy.
+      - key: DATABASE_URL
+        sync: false
+      - key: FILE_STORE
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      # A secret key from Supabase (Project Settings, API Keys). Never commit it.
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: patterns
+
+  - type: web
+    name: tailors-tac
+    runtime: static
+    buildCommand: cd frontend && corepack pnpm install --frozen-lockfile && corepack pnpm build
+    staticPublishPath: ./frontend/dist
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - frontend/**
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Corepack would otherwise stop and ask before downloading pnpm.
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: "0"
+    routes:
+      # If Render gave the backend a different address (the name was taken),
+      # change this URL to match it. Rules run top to bottom, first match wins.
+      - type: rewrite
+        source: /api/*
+        destination: https://tailors-tac-api.onrender.com/api/*
+      # Single-page app: unknown paths (/patterns, /sign-in) get index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    # The same security headers nginx sends in Docker Compose (infra/docker/nginx.conf).
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: same-origin
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      # Built files have content hashes in their names, so they can be cached forever.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

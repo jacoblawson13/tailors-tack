@@ -638,13 +638,14 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 27. *(Resolved 2026-10-19 from AT-6.1 and AT-6.3: browser close/reload/background keeps the current page automatically; ordinary in-app navigation still asks.)* **Saving her place:** her place is not silently updated just because she scrolls, but a browser lifecycle exit must preserve the current page because Safari cannot show the app's custom save prompt then.
 28. **New look and name:** the app is now called Tailors Tac and uses the new logo's colours (team, 2026-10-15; see Visual refresh). Is she happy with the name and the look?
+29. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
 
 ## Open decisions for the team
 
 **Designer Tags are stored as an ordered JSON list on each pattern, not as a separate tag catalog.** Custom tags are suggested from the signed-in user's active patterns and become reusable when first applied; removing a tag from every pattern removes it from suggestions. Alternative: a normalized, permanent per-user tag catalog with pattern associations. Not taken because no independent tag lifecycle was requested; `GET /patterns/designer-tags` derives suggestions from the metadata already attached to patterns. Built-in presets are available on every PDF. Tags are displayed in selection order and compared case-insensitively for duplicates.
 
-1. **Where to host,** and how HTTPS is provided. *(On hold by the team, 2026-10-09.)* Required before she can use it on her iPad away from home.
-2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to.
+1. *(Answered 2026-10-21: Render's free plan, with Supabase for the database and PDFs. See "2026-10-21 — Hosting on Render". Render provides HTTPS.)* **Where to host,** and how HTTPS is provided. Required before she can use it on her iPad away from home.
+2. **Backups** of the `pattern-pdfs` and `sqlite-data` volumes: how often, and where to. When hosted, this means the Supabase database and `patterns` bucket; Supabase's free plan takes no backups we can restore ourselves.
 3. **Six acceptance tests from the older draft are not in the revised one:** failed upload recovery, Large Pattern within time T, search with no matches, attaching a note to a clip, position kept after signing out and in, and direct-URL privacy for a clip. Restore them, or confirm they were cut on purpose.
 4. **Printing drawings** (team, 2026-10-15: a later follow-up). The product owner said drawings should show when she prints, but the app has no print button, and the browser's own print does not include the drawn pages. Needs its own backlog item.
 
@@ -665,3 +666,22 @@ Clip kinds are freeform tags (`yardage`, `instructions`, etc.), matching AT-4.6;
 The library’s Patterns search matches title, designer, pattern tags, and tags on non-deleted clips. All clips searches those fields plus clip title; its optional tag filter is an exact clip-tag match. Search and filter are ANDed. SQL uses JSON element values rather than serialized JSON to preserve literal quotes, slashes, `%`, and `_`; owner and soft-delete filters are applied before counts and pagination. SQLite JSON functions and PostgreSQL JSON array functions stay in the repository layer. SQLite’s lower() follows existing ASCII case-insensitive title search; no database collation/dependency change was added for Unicode case folding.
 
 Filters live in the URL and reset pagination when changed. Clip tag edits invalidate the shared patterns query prefix, including global clip results and pattern search. The whiteboard loads all clip pages; global search remains server-paginated. Cropped previews load nearby source PDFs on demand, and link back to the source pattern’s Clips view. No unrelated backlog features or dependencies were introduced.
+
+
+## 2026-10-21 — Hosting on Render
+
+Jacob's Sprint 2 task: host the app on Render, for free. Jacob chose Supabase for the data (2026-10-21) from three options.
+
+**Supabase for the database and PDFs.** Render's free web service has no persistent disk: its files are wiped when it sleeps after 15 idle minutes, restarts or redeploys, so the SQLite file and the PDF volume cannot stay on it. Alternatives: Render's own free Postgres, not taken because it is deleted 30 days after creation; Neon for the database plus Cloudflare R2 for PDFs, not taken because it is two more accounts and R2 is believed to need a card on file; Render alone with data wiped on every sleep, not taken because every account and PDF would vanish within the hour.
+
+**Two new backend dependencies, approved by Jacob's choice.** `psycopg[binary]`, the PostgreSQL driver the constitution already names (`postgresql+psycopg://`). `httpx` moves from a dev dependency to a runtime one, to call Supabase Storage's REST API. Alternative: `boto3` against Supabase's S3-compatible endpoint, which would also work with other S3 hosts. Not taken because it is a much larger, untyped dependency (mypy strict would need stubs) for three calls: upload, download and delete.
+
+**The Supabase store keeps a local cache and still hands out a file path.** Uploads are written to `STORAGE_DIR` first, so the 100 MB check and the clean-up of half-written files work exactly as before, then sent to the bucket. Downloads are kept there too, so `GET /patterns/{id}/file` still uses `FileResponse` with byte ranges. Alternative: stream every download straight from Supabase. Not taken because it would change the `FileStore` interface, the service and the router for no gain at this scale. The cache has no size limit; it is emptied every time the free server sleeps.
+
+**A storage failure is a 503 `file_storage_unavailable`, not a 500.** This includes Supabase refusing a file over its 50 MB free-plan limit (follow-up 29). The host's own error text is logged, not shown, because it names the bucket and paths.
+
+**The frontend is a Render static site that forwards `/api/*` to the backend.** Same origin is required: `onrender.com` is on the Public Suffix List, so two `*.onrender.com` services are different sites, and the `SameSite=Lax` session cookie would not be sent cross-site (Safari blocks third-party cookies outright). Alternative: run the nginx image as a second free web service. Not taken because it would also sleep, use the shared 750 free hours, and need nginx to proxy to an HTTPS host. *Not verified before the first deploy:* that Render's rewrite passes `Set-Cookie`, POST bodies of up to 50 MB, and the `.mjs` PDF.js worker's content type through. The deploy check and a manual sign-in plus upload test this.
+
+**`PostgreSQL` URLs without a driver are read as psycopg 3,** and PostgreSQL connections are checked before use (`pool_pre_ping`), because the hosted database drops idle connections. The backend uses Supabase's Session pooler: the direct address is IPv6-only, and the Transaction pooler does not support the prepared statements psycopg makes.
+
+**The backend test suite also runs against PostgreSQL in CI** (`TEST_DATABASE_URL`), as do the migrations up and down. All 496 tests passed against PostgreSQL 16 when this was built.

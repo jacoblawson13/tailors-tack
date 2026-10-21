@@ -3,7 +3,6 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import anyio
 from fastapi import FastAPI
@@ -12,7 +11,7 @@ from app.api.v1.exception_handlers import register_exception_handlers
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.database import SessionLocal, engine
-from app.repositories.file_store import LocalFileStore
+from app.repositories.file_store import build_file_store
 from app.schemas.common import ErrorResponse
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
 
@@ -28,7 +27,7 @@ def remove_expired_patterns() -> int:
     """One clean-up pass over every user's Recently Deleted."""
     settings = get_settings()
     with SessionLocal() as db:
-        store = LocalFileStore(Path(settings.storage_dir))
+        store = build_file_store(settings)
         return PatternService(db, store, MAX_UPLOAD_BYTES).remove_expired()
 
 
