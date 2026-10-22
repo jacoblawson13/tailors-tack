@@ -234,3 +234,40 @@ def test_clip_tags_upgrade_preserves_existing_pattern_tags_and_clip_geometry(
             == '["Casual"]'
         )
     engine.dispose()
+
+
+def test_projects_migration_keeps_existing_notes_as_pattern_notes(tmp_path: Path) -> None:
+    """0012 rebuilds the notes table; every note written before it stays a pattern note."""
+    url = f"sqlite:///{tmp_path / 'projects.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0011")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO notes (id, pattern_id, page_number, body, is_deleted, created_at) "
+                "VALUES (4, 7, 3, 'Ease the sleeve cap', 0, '2026-01-01 00:00:00')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        saved = connection.execute(
+            text("SELECT pattern_id, page_number, body, project_id FROM notes WHERE id = 4")
+        ).one()
+    assert tuple(saved) == (7, 3, "Ease the sleeve cap", None)
+    engine.dispose()

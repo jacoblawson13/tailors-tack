@@ -12,7 +12,10 @@ router = APIRouter(
     tags=["notes"],
     responses={
         401: {"model": ErrorResponse, "description": "Not signed in"},
-        404: {"model": ErrorResponse, "description": "No such pattern or note in her library"},
+        404: {
+            "model": ErrorResponse,
+            "description": "No such pattern, note or project in her library",
+        },
     },
 )
 
@@ -29,8 +32,14 @@ def create_note(
     user: CurrentUser,
     service: NoteServiceDep,
 ) -> NoteRead:
-    """Save a typed note for one page of the pattern."""
-    created = service.create(user, pattern_id, page_number=note.page_number, body=note.body)
+    """Save a typed note for one page of the pattern, or of one of its projects."""
+    created = service.create(
+        user,
+        pattern_id,
+        page_number=note.page_number,
+        body=note.body,
+        project_id=note.project_id,
+    )
     response.headers["Location"] = f"/api/v1/patterns/{pattern_id}/notes/{created.id}"
     return NoteRead.model_validate(created)
 
@@ -43,6 +52,9 @@ def list_notes(
     page_number: Annotated[
         int | None, Query(ge=1, description="Only the notes for this page of the PDF.")
     ] = None,
+    project_id: Annotated[
+        int | None, Query(ge=1, description="Only the notes belonging to this project.")
+    ] = None,
     q: Annotated[str | None, Query(max_length=200, description="Search note text.")] = None,
     sort: NoteSort = NoteSort.CREATED_AT,
     page: Annotated[int, Query(ge=1)] = 1,
@@ -53,6 +65,7 @@ def list_notes(
         user,
         pattern_id,
         page_number=page_number,
+        project_id=project_id,
         q=q,
         sort=sort,
         page=page,
