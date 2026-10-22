@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { ApiError } from "./client";
+import { clearOfflinePatterns, revokeOfflineWrites } from "../lib/offlineStorage";
 import { queryKeys } from "./queries";
 
 /**
@@ -15,6 +16,8 @@ import { queryKeys } from "./queries";
 export function createQueryClient(config: QueryClientConfig = {}): QueryClient {
   const handleError = (error: Error) => {
     if (error instanceof ApiError && error.code === "not_authenticated") {
+      revokeOfflineWrites();
+      void clearOfflinePatterns().catch(() => undefined);
       queryClient.setQueryData(queryKeys.currentUser, null);
     }
   };

@@ -7,12 +7,14 @@ import { ApiError, errorMessage, type Pattern as PatternData } from "../api/clie
 import {
   saveReadingPositionForBrowserExit,
   useDesignerTags,
+  useOfflineCopy,
   useUpdateDesignerTags,
   usePattern,
   usePatternFile,
   useSaveReadingPosition,
 } from "../api/queries";
 import { Button } from "../components/Button";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
@@ -30,8 +32,10 @@ export function PatternPage() {
 }
 
 function Pattern({ id }: { id: number }) {
+  const online = useOnlineStatus();
   const pattern = usePattern(id);
   const file = usePatternFile(id);
+  const offlineCopy = useOfflineCopy(id, pattern.data, file.data);
   const navigate = useNavigate();
   const saveReadingPosition = useSaveReadingPosition(id);
   // The page she is on, once the viewer has reported it. Her place is saved only when
@@ -148,7 +152,23 @@ function Pattern({ id }: { id: number }) {
         {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
       </p>
 
-      <DesignerTagsEditor pattern={pattern.data} />
+      {offlineCopy.isSuccess && (
+        <p role="status" className="mt-2 text-sm text-muted">
+          Saved on this device for offline reading.
+        </p>
+      )}
+      {online && typeof indexedDB === "undefined" && (
+        <p role="note" aria-live="polite" className="mt-2 text-sm text-muted">
+          Offline saving is unavailable in this browser. This pattern will not be available to
+          reopen offline.
+        </p>
+      )}
+      {offlineCopy.isError && online && (
+        <p role="alert" className="mt-2 text-sm text-muted">
+          Could not save this pattern for offline reading. It remains readable while open.
+        </p>
+      )}
+      {online && <DesignerTagsEditor pattern={pattern.data} />}
       <div className="mt-6">
         {file.isPending ? (
           <p role="status" className="text-muted">
@@ -193,14 +213,16 @@ function Pattern({ id }: { id: number }) {
             )}
 
             <div className="mt-5 flex flex-wrap gap-2">
-              <Button
-                disabled={saveReadingPosition.isPending}
-                onClick={() => {
-                  saveReadingPosition.mutate(pageShown, { onSuccess: leave });
-                }}
-              >
-                {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
-              </Button>
+              {online && (
+                <Button
+                  disabled={saveReadingPosition.isPending}
+                  onClick={() => {
+                    saveReadingPosition.mutate(pageShown, { onSuccess: leave });
+                  }}
+                >
+                  {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
+                </Button>
+              )}
 
               <Button variant="secondary" disabled={saveReadingPosition.isPending} onClick={leave}>
                 Leave

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { errorMessage, type Note } from "../api/client";
 import { useCreateNote, useDeleteNote, useEditNote, useNotes } from "../api/queries";
 import { validateNoteBody } from "../lib/validation";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { ConfirmPanel } from "./ConfirmPanel";
@@ -33,6 +34,7 @@ export function NotesSidebar({
   currentPage: number;
   className?: string;
 }) {
+  const online = useOnlineStatus();
   const headingId = useId();
   const [mode, setMode] = useState<Mode>({ kind: "browsing" });
   const [message, setMessage] = useState<{ pageNumber: number; text: string } | null>(null);
@@ -122,7 +124,7 @@ export function NotesSidebar({
             <ul className="space-y-3">
               {notes.data.items.map((note) => (
                 <li key={note.id} className="rounded-md border border-ink/20 bg-white p-3">
-                  {mode.kind === "editing" && mode.noteId === note.id ? (
+                  {online && mode.kind === "editing" && mode.noteId === note.id ? (
                     <NoteForm
                       label={`Edit note on page ${String(note.page_number)}`}
                       initialBody={note.body}
@@ -150,6 +152,7 @@ export function NotesSidebar({
                     />
                   ) : (
                     <NoteItem
+                      readOnly={!online}
                       note={note}
                       editRef={(button) => {
                         if (button) editButtons.current.set(note.id, button);
@@ -163,7 +166,7 @@ export function NotesSidebar({
                       }}
                     />
                   )}
-                  {mode.kind === "deleting" && mode.noteId === note.id && (
+                  {online && mode.kind === "deleting" && mode.noteId === note.id && (
                     <ConfirmPanel
                       message="Delete this note? You can’t get it back."
                       confirmLabel="Delete note"
@@ -200,7 +203,9 @@ export function NotesSidebar({
       </div>
 
       <div className="mt-4">
-        {mode.kind === "adding" ? (
+        {!online ? (
+          <p className="text-sm text-muted">Notes are read-only while offline.</p>
+        ) : mode.kind === "adding" ? (
           <NoteForm
             label={`New note for page ${String(mode.pageNumber)}`}
             initialBody=""
@@ -244,11 +249,13 @@ export function NotesSidebar({
 
 function NoteItem({
   note,
+  readOnly,
   editRef,
   onEdit,
   onDelete,
 }: {
   note: Note;
+  readOnly: boolean;
   editRef: (button: HTMLButtonElement | null) => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -260,15 +267,17 @@ function NoteItem({
       <p id={textId} className="break-words whitespace-pre-wrap">
         {note.body}
       </p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {/* The note's text describes each button, so a screen reader knows which note. */}
-        <Button ref={editRef} variant="secondary" aria-describedby={textId} onClick={onEdit}>
-          Edit
-        </Button>
-        <Button variant="secondary" aria-describedby={textId} onClick={onDelete}>
-          Delete
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {/* The note's text describes each button, so a screen reader knows which note. */}
+          <Button ref={editRef} variant="secondary" aria-describedby={textId} onClick={onEdit}>
+            Edit
+          </Button>
+          <Button variant="secondary" aria-describedby={textId} onClick={onDelete}>
+            Delete
+          </Button>
+        </div>
+      )}
     </>
   );
 }
