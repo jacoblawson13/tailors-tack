@@ -8,9 +8,7 @@ const samplePdf = fileURLToPath(new URL("./fixtures/sample-pattern.pdf", import.
  * Backlog item 7's happy path: record a make of a pattern, write a note for the
  * pattern and one for the project, and find both where they belong after a reload.
  */
-test("Story 7: create a project, keep pattern notes and project notes apart", async ({
-  page,
-}) => {
+test("Story 7: create a project, keep pattern notes and project notes apart", async ({ page }) => {
   const run = Date.now().toString(36);
   const title = `Projects ${run}`;
 
