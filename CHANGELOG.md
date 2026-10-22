@@ -14,6 +14,7 @@
   - Error messages have a red "!" icon and a soft red background; confirm panels are rounded white cards with a light shadow.
 
 ### Fixed
+- Notes sheet on iPad-sized screens: the reader toolbar no longer covers the sheet's Add buttons before the page is scrolled (found by CI after projects were added).
 - The clips whiteboard fetches every API page instead of silently omitting clips after the first 100.
 - Library pagination preserves search and clip filters; search navigation uses the DOM router’s synchronous update path.
 - Signing out no longer races authentication guards and unexpectedly returns to the prior protected page after the next sign-in.

@@ -49,11 +49,6 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await notes.getByRole("button", { name: "Save note" }).click();
     await expect(notes.getByText("Note saved.")).toBeVisible();
 
-    // On a one-page PDF the sticky toolbar can sit over the bottom sheet until the
-    // page is scrolled down, as it would be while reading.
-    await page.evaluate(() => {
-      window.scrollTo(0, document.body.scrollHeight);
-    });
     await notes.getByRole("button", { name: "Add a note for Linen dress" }).click();
     await notes.getByLabel("New note for Linen dress, page 1").fill("Lengthened the hem 3 cm");
     await notes.getByRole("button", { name: "Save note" }).click();
@@ -67,9 +62,6 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await expect(card.getByRole("button", { name: "Showing its notes" })).toBeVisible();
 
     const notes = page.getByRole("complementary", { name: "Notes for page 1" });
-    await page.evaluate(() => {
-      window.scrollTo(0, document.body.scrollHeight);
-    });
     await expect(
       notes
         .getByRole("region", { name: "Pattern notes for page 1" })

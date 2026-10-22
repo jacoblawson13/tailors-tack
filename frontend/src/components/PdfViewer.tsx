@@ -877,11 +877,14 @@ function PdfPages({
             </PdfPageView>
           ))}
         </div>
+        {/* The sheet sits above the sticky toolbar (z-40): while the toolbar is still in
+            the page flow it can lie across the sheet, which would hide the sheet's
+            buttons. Scrolling the page brings the toolbar back up to the top. */}
         {showNotes && (
           <NotesSidebar
             patternId={patternId}
             currentPage={current}
-            className="fixed inset-x-0 bottom-0 z-20 max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:shadow-none"
+            className="fixed inset-x-0 bottom-0 z-[45] max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:shadow-none"
           />
         )}
       </div>
