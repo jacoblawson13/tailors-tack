@@ -638,6 +638,10 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 27. *(Resolved 2026-10-19 from AT-6.1 and AT-6.3: browser close/reload/background keeps the current page automatically; ordinary in-app navigation still asks.)* **Saving her place:** her place is not silently updated just because she scrolls, but a browser lifecycle exit must preserve the current page because Safari cannot show the app's custom save prompt then.
 28. **New look and name:** the app is now called Tailors Tac and uses the new logo's colours (team, 2026-10-15; see Visual refresh). Is she happy with the name and the look?
+29. **Project fields:** is a name required, with size and fabric optional? Is free text right for size ("12", "M", "12 graded to 14 at the hip"), or does she want a fixed list? Are 200, 100 and 1,000 characters enough for name, size and fabric?
+30. **Changing a project:** does she need to edit or delete a project, or mark one finished? Only create and read are built (AT-7.1 to AT-7.8 ask for no more).
+31. **Moving a note between scopes:** should a note be movable from the pattern to a project, or between projects? Not built; she deletes it and writes it again.
+32. **Project notes elsewhere:** should a project also list all of its notes across pages in one place, rather than only page by page in the sidebar?
 
 ## Open decisions for the team
 
@@ -764,3 +768,27 @@ Additional application-wide state (unsaved note editors, modal positions, whiteb
 interaction/undo history, transient focus and precise scrolling) must be inventoried
 and individually tested before asserting pixel-perfect sign-out recovery for all pages.
 This is an unresolved acceptance gap, not a completed guarantee.
+
+## Backlog item 7: projects
+
+Covers AT-7.1 to AT-7.8: record each time she makes a pattern (name, size and fabric), and let a typed note belong either to the pattern or to one project. Built 2026-10-22 from the team brief and the acceptance tests; the choices below had real alternatives and are listed for the team and the product owner (follow-ups 29 to 32).
+
+**A project is its own table under a pattern** (`projects`: `pattern_id`, `name`, `size`, `fabric`, `created_at`), reached at `/api/v1/patterns/{id}/projects` (create with 201 and `Location`, list with the standard envelope, `q` over name, size and fabric, `sort` by `created_at` or `name`, and read one). Ownership comes through the pattern, as for clips and notes, so another user's project answers 404 (AT-7.8), and projects follow their pattern into Recently Deleted, back on restore, and away on delete forever (`ON DELETE CASCADE`). Alternative: store makes as a JSON list on the pattern. Not taken: notes need a row to point at.
+
+**Name is required; size and fabric are optional free text.** The story says "a name, size, and fabric description", and AT-7.2 tells makes apart by "a different name, size, or fabric description", so a name is what she sees first. A blank size or fabric is stored as null and shown as "Not recorded", since she may start a project before choosing fabric. Size is free text because sizing differs between designers. Lengths (200, 100, 1,000 characters) are guesses. Alternative: require all three. Not taken because it would block starting a project early; listed as follow-up 29.
+
+**Project names need not be unique.** AT-7.2 allows a second make of Pattern A that differs only in size or fabric. No business rule refuses a project, so no project endpoint answers 409.
+
+**Create and read only: no edit, delete or "finished" state.** AT-7.1 to AT-7.8 ask for none of them, and the constitution forbids widening scope (follow-up 30). Because projects are never deleted there is no soft-delete flag yet; adding one with a named transition endpoint is the constitution's pattern when it is needed.
+
+**A note belongs to a project through a nullable `project_id` on `notes`,** rather than a separate project-notes table. Null means a pattern note (AT-7.4). A project note is still tied to a page (AT-7.5), so the sidebar keeps reading one page at a time. `POST .../notes` takes an optional `project_id`; a project of another pattern answers 404 `project_not_found`. Editing changes only the text, so a note keeps its scope (follow-up 31). `GET .../notes` gains a `project_id` filter for one project's notes (AT-7.6). Migration `0012` adds the column; every existing note stays a pattern note. Alternative: a `scope` enum plus `project_id`. Not taken: the null already says "pattern", and two fields that must agree are a bug waiting to happen.
+
+**The chosen project lives in the URL (`?project=12`)** and is shared by the Projects list and the notes sidebar. A reload or a saved link reopens the same project (AT-7.7); someone else's link shows "Pattern not found", as any other pattern of hers would (AT-7.8). Choosing a project replaces the history entry instead of adding one, so Back still leaves the pattern. Alternatives: React state (lost on reload) or localStorage per pattern (a saved link would not carry it). Not taken.
+
+**The sidebar shows the pattern's notes and the chosen project's, as two labelled lists; another project's notes are never shown as this one's** (AT-7.6). With no project chosen it looks as it did before projects, showing pattern notes only, plus a line saying how many notes on the page belong to projects, so a project note is never silently lost from view. Each list has its own Add button ("Add a pattern note", "Add a note for Linen dress"), so where a new note goes is explicit. Alternative: one Add button with a "for the pattern / for this project" choice. Not taken: one more control in the form for every note, and easy to leave on the wrong setting.
+
+**The Projects list sits on the pattern page above the reader,** with each project's name, size and fabric and a "Show its notes" toggle (pressed state shown in text and underline, not colour alone). A newly saved project is chosen straight away, since the next thing she does is usually write notes for it. Alternative: a separate projects page. Not taken: the product owner works from the pattern, and the notes it controls are on the same page.
+
+**Projects go in the offline copy** with the PDF and notes, so a project note still says which project it belongs to without a connection (Story 10). Copies saved before this change have no projects and read as none until the pattern is opened online again. Projects are read-only offline, as notes are.
+
+**Noticed, not changed:** on a one-page PDF on an iPad-sized screen, the reader's sticky toolbar can sit over the bottom of the notes sheet until the page is scrolled down. It predates this item (the sheet is taller now that it can hold two lists). The Playwright test scrolls first; a layout fix belongs to a separate change.
