@@ -3,7 +3,7 @@
  * Components never call fetch or the API client directly.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import {
   clearOfflinePatterns,
@@ -131,6 +131,7 @@ export function useSignIn() {
 export function useSignOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   return useMutation({
     mutationFn: async () => {
       const { response } = await api.DELETE("/api/v1/sessions/current");
@@ -139,6 +140,14 @@ export function useSignOut() {
       }
     },
     onSuccess: async () => {
+      const previousUser = queryClient.getQueryData<User | null>(queryKeys.currentUser);
+      // Restore whichever authenticated page was open, including an unfinished
+      // upload form. The owner check in PublicOnly prevents cross-account leaks.
+      const protectedPage = /^\/patterns(?:\/(?:new|deleted|[1-9]\d*))?$/.test(location.pathname);
+      const returnState =
+        previousUser && protectedPage
+          ? { from: location.pathname + location.search + location.hash, ownerId: previousUser.id }
+          : undefined;
       revokeOfflineWrites();
       // The server session has ended. Remove the offline copies before leaving the page.
       // Even if device storage is unavailable, never keep the previous user signed in.
@@ -149,7 +158,7 @@ export function useSignOut() {
         queryClient.removeQueries({ queryKey: queryKeys.designerTags });
         queryClient.removeQueries({ queryKey: ["offline-copy"] });
         queryClient.setQueryData(queryKeys.currentUser, null);
-        void navigate("/sign-in", { replace: true, flushSync: true });
+        void navigate("/sign-in", { replace: true, flushSync: true, state: returnState });
       }
     },
   });

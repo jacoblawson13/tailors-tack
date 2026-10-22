@@ -722,3 +722,45 @@ notes, clips, strokes, uploads, and metadata edits still require a server.
 HTTPS (including Render with correct `/api` proxying). A browser smoke test must
 still pass on the actual deployed origin and on iPad Safari before Story 10 is
 called fully accepted.
+
+### Story 10 follow-up: preserve the reader's state across sign-out and sign-in (2026-10-22)
+
+Manual verification found an acceptance regression in the original Story 10 PR: a sign-out
+could discard the active PDF page through the general-purpose "Leave" action, and Draw
+mode was deliberately reset when the reader reopened. Passing the offline tests was not
+sufficient to cover the session-recovery workflow.
+
+- Signing out **from an open pattern** now saves the current page to the existing reading-position
+  API **before** ending the session. A failed page save prevents sign-out and provides a retryable
+  error. This does not change the normal navigation confirmation, where the user can choose
+  whether to save their place.
+- The same verified account returns to the previous pattern after signing back in. A different
+  account is sent to its own library; it is never directed to the previous account's private URL.
+- Device-local reader preferences now preserve Draw on/off, active drawing tool, pen colour, zoom,
+  phone toolbar expansion, and the already-persisted Notes and Clips states. Existing strokes,
+  saved notes and clips remain server-owned; successful sign-out continues clearing confidential
+  offline PDF and note snapshots under AT-10.5.
+- Transient unfinished inputs and per-mount Undo action history remain intentionally non-persistent.
+  These are not saved server-side and must not be presented as restored content.
+- Added regression tests for the full sign-out/sign-in cycle, a server save failure, and cross-account
+  navigation, plus a browser acceptance scenario using a multipage PDF.
+
+### Story 10 follow-up: unfinished Add a Pattern form survives same-tab reauthentication
+
+Manual acceptance feedback also requires that sign-out/sign-in restore the exact page the
+reader was on, including Add a Pattern drafts. The authenticated return route is now
+allowed for the library, recently deleted patterns, Add a Pattern and open PDF readers;
+return navigation is restricted to the same verified account.
+
+While this browser tab is running, the Add a Pattern form retains title, designer,
+selected Designer Tags, the unfinished custom-tag input, validation feedback, and
+selected PDF File in an in-memory, per-user draft. Successful upload discards that draft.
+The PDF is deliberately **not** written to localStorage or IndexedDB, because sign-out
+must not leave an unencrypted, persistent copy of an unpublished file on a shared
+browser. A full browser reload or process restart clears this draft and is **not**
+covered by this behavior; neither are in-progress HTTP uploads.
+
+Additional application-wide state (unsaved note editors, modal positions, whiteboard
+interaction/undo history, transient focus and precise scrolling) must be inventoried
+and individually tested before asserting pixel-perfect sign-out recovery for all pages.
+This is an unresolved acceptance gap, not a completed guarantee.

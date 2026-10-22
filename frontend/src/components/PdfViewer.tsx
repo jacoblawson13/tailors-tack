@@ -233,24 +233,32 @@ interface Selection {
   region: PdfRegion;
 }
 
-function viewerPreferenceKey(patternId: number, preference: "notes" | "clipping") {
+function viewerPreferenceKey(patternId: number, preference: string) {
   return `pattern-clipper:pattern:${String(patternId)}:${preference}`;
 }
 
-function readViewerPreference(key: string) {
+function readViewerValue(key: string): string | null {
   try {
-    return window.localStorage.getItem(key) === "true";
+    return window.localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function readViewerPreference(key: string): boolean {
+  return readViewerValue(key) === "true";
+}
+
+function saveViewerValue(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // The viewer still works if browser storage is unavailable.
   }
 }
 
 function saveViewerPreference(key: string, value: boolean) {
-  try {
-    window.localStorage.setItem(key, String(value));
-  } catch {
-    // The viewer still works if browser storage is unavailable.
-  }
+  saveViewerValue(key, String(value));
 }
 
 function viewerViewKey(patternId: number) {
@@ -293,7 +301,12 @@ function PdfPages({
   const [current, setCurrent] = useState(startingPage);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarHeight, setToolbarHeight] = useState(0);
-  const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
+  const [zoomLevel, setZoomLevel] = useState(() => {
+    const saved = readViewerValue(viewerPreferenceKey(patternId, "zoom"));
+    if (saved === null) return FIT_WIDTH;
+    const value = Number(saved);
+    return Number.isInteger(value) && value >= 0 && value < ZOOM_LEVELS.length ? value : FIT_WIDTH;
+  });
   const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
   // between two pages is there, and then the current page stays what it was.
@@ -310,10 +323,18 @@ function PdfPages({
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
 
-  // Draw mode: off each time a pattern opens, since it stops a finger from scrolling.
-  const [drawing, setDrawing] = useState(false);
-  const [tool, setTool] = useState<MarkupTool>("pen");
-  const [penColor, setPenColor] = useState(DEFAULT_PEN_COLOR);
+  // Reader controls must survive sign-out and sign-in on the same device.
+  // Draw and clip are mutually exclusive; the last selected control is persisted.
+  const [drawing, setDrawing] = useState(() =>
+    readViewerPreference(viewerPreferenceKey(patternId, "drawing")),
+  );
+  const [tool, setTool] = useState<MarkupTool>(() =>
+    readViewerValue(viewerPreferenceKey(patternId, "tool")) === "eraser" ? "eraser" : "pen",
+  );
+  const [penColor, setPenColor] = useState(() => {
+    const saved = readViewerValue(viewerPreferenceKey(patternId, "penColor"));
+    return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : DEFAULT_PEN_COLOR;
+  });
   // What Undo takes back, newest last. It lasts while the pattern is open.
   const [history, setHistory] = useState<MarkupAction[]>([]);
   const [markupError, setMarkupError] = useState<string | null>(null);
@@ -322,7 +343,9 @@ function PdfPages({
   const drawHintId = useId();
   const moreId = useId();
   // Phones only: whether Go to page and zoom are unfolded.
-  const [showMore, setShowMore] = useState(false);
+  const [showMore, setShowMore] = useState(() =>
+    readViewerPreference(viewerPreferenceKey(patternId, "more")),
+  );
   const colorId = useId();
   const undoing = eraseStroke.isPending || restoreStroke.isPending;
 
@@ -379,6 +402,26 @@ function PdfPages({
   useEffect(() => {
     saveViewerPreference(notesPreferenceKey, showNotes);
   }, [notesPreferenceKey, showNotes]);
+
+  useEffect(() => {
+    saveViewerPreference(viewerPreferenceKey(patternId, "drawing"), drawing);
+  }, [patternId, drawing]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "tool"), tool);
+  }, [patternId, tool]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "penColor"), penColor);
+  }, [patternId, penColor]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "zoom"), String(zoomLevel));
+  }, [patternId, zoomLevel]);
+
+  useEffect(() => {
+    saveViewerPreference(viewerPreferenceKey(patternId, "more"), showMore);
+  }, [patternId, showMore]);
 
   function select(pageNumber: number, region: PdfRegion, focusTitle: boolean) {
     setSelection({ pageNumber, region });
@@ -473,7 +516,8 @@ function PdfPages({
     }
   }, [startingPage, scrollToPage]);
 
-  // The page she is on goes up to the pattern page, which saves it only when she asks.
+  // The page she is on goes up to the pattern page, which persists on sign-out,
+  // browser exit, or when requested for normal navigation.
   useEffect(() => {
     onPageChange(current);
   }, [current, onPageChange]);
