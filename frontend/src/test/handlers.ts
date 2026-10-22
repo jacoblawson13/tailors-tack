@@ -13,6 +13,7 @@ import type {
   Note,
   Pattern,
   PatternPage,
+  Project,
   Stroke,
   StrokeCreate,
   User,
@@ -28,6 +29,7 @@ interface FakeState {
   patterns: (Pattern & { ownerId: number })[];
   clips: (Clip & { isDeleted: boolean })[];
   notes: (Note & { isDeleted: boolean })[];
+  projects: Project[];
   strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
@@ -40,6 +42,7 @@ export const fake: FakeState = {
   patterns: [],
   clips: [],
   notes: [],
+  projects: [],
   strokes: [],
   boardItems: new Map(),
   signedInUserId: null,
@@ -51,6 +54,7 @@ export function resetFake(): void {
   fake.patterns = [];
   fake.clips = [];
   fake.notes = [];
+  fake.projects = [];
   fake.strokes = [];
   fake.boardItems = new Map();
   fake.signedInUserId = null;
@@ -145,6 +149,7 @@ export function seedNote(patternId: number, changes: Partial<Note> = {}): Note {
     id: fake.nextId++,
     pattern_id: patternId,
     tags: [],
+    project_id: null,
     page_number: 1,
     body: "Ease the sleeve cap",
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
@@ -159,10 +164,26 @@ function publicNote(note: Note & { isDeleted: boolean }): Note {
   return {
     id: note.id,
     pattern_id: note.pattern_id,
+    project_id: note.project_id,
     page_number: note.page_number,
     body: note.body,
     created_at: note.created_at,
   };
+}
+
+/** Add a project (one time she made the pattern). Returns it. */
+export function seedProject(patternId: number, changes: Partial<Project> = {}): Project {
+  const project: Project = {
+    id: fake.nextId++,
+    pattern_id: patternId,
+    name: "Linen dress",
+    size: "12",
+    fabric: "Washed linen, olive",
+    created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+    ...changes,
+  };
+  fake.projects.push(project);
+  return project;
 }
 
 /** Add a line drawn on a page of a pattern. Returns it. */
@@ -284,6 +305,8 @@ const clipNotFound = (id: unknown) =>
   error(404, "clip_not_found", `Clip ${String(id)} does not exist.`);
 const noteNotFound = (id: unknown) =>
   error(404, "note_not_found", `Note ${String(id)} does not exist.`);
+const projectNotFound = (id: unknown) =>
+  error(404, "project_not_found", `Project ${String(id)} does not exist.`);
 const strokeNotFound = (id: unknown) =>
   error(404, "stroke_not_found", `Stroke ${String(id)} does not exist.`);
 
@@ -320,6 +343,13 @@ const titleTaken = (user: StoredUser, title: string) =>
 function liveClip(patternId: number, id: unknown) {
   return fake.clips.find((c) => c.id === Number(id) && c.pattern_id === patternId && !c.isDeleted);
 }
+
+function ownProject(patternId: number, id: unknown) {
+  return fake.projects.find((p) => p.id === Number(id) && p.pattern_id === patternId);
+}
+
+/** Text trimmed; blank means "not recorded", as on the real API. */
+const optionalText = (value: string | null | undefined) => value?.trim() || null;
 
 function liveNote(patternId: number, id: unknown) {
   return fake.notes.find((n) => n.id === Number(id) && n.pattern_id === patternId && !n.isDeleted);
@@ -542,6 +572,7 @@ export const handlers: RequestHandler[] = [
     fake.patterns = fake.patterns.filter((p) => p !== pattern);
     fake.clips = fake.clips.filter((c) => c.pattern_id !== pattern.id);
     fake.notes = fake.notes.filter((n) => n.pattern_id !== pattern.id);
+    fake.projects = fake.projects.filter((p) => p.pattern_id !== pattern.id);
     fake.strokes = fake.strokes.filter((s) => s.pattern_id !== pattern.id);
     fake.boardItems.delete(pattern.id);
     return new HttpResponse(null, { status: 204 });
@@ -666,12 +697,15 @@ export const handlers: RequestHandler[] = [
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     const pageNumber = url.searchParams.get("page_number");
+    const projectId = url.searchParams.get("project_id");
+    if (projectId !== null && !ownProject(pattern.id, projectId)) return projectNotFound(projectId);
     const notes = fake.notes
       .filter(
         (n) =>
           n.pattern_id === pattern.id &&
           !n.isDeleted &&
-          (pageNumber === null || n.page_number === Number(pageNumber)),
+          (pageNumber === null || n.page_number === Number(pageNumber)) &&
+          (projectId === null || n.project_id === Number(projectId)),
       )
       .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
     return HttpResponse.json({
@@ -687,12 +721,19 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const pattern = ownPattern(user, params.id);
     if (!pattern) return patternNotFound(params.id);
-    const body = (await request.json()) as { page_number: number; body: string };
+    const body = (await request.json()) as {
+      page_number: number;
+      body: string;
+      project_id?: number | null;
+    };
     const invalid = badNoteBody(body.body);
     if (invalid) return invalid;
+    const projectId = body.project_id ?? null;
+    if (projectId !== null && !ownProject(pattern.id, projectId)) return projectNotFound(projectId);
     const note = {
       id: fake.nextId++,
       pattern_id: pattern.id,
+      project_id: projectId,
       page_number: body.page_number,
       body: body.body.trim(),
       created_at: new Date().toISOString(),
@@ -737,6 +778,64 @@ export const handlers: RequestHandler[] = [
     if (!note) return noteNotFound(params.noteId);
     note.isDeleted = true;
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${API}/patterns/:id/projects`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const projects = fake.projects
+      .filter((p) => p.pattern_id === pattern.id)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+    return HttpResponse.json({
+      items: projects.slice((page - 1) * pageSize, page * pageSize),
+      total: projects.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/patterns/:id/projects`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as {
+      name: string;
+      size?: string | null;
+      fabric?: string | null;
+    };
+    const name = body.name.trim();
+    if (!name)
+      return error(422, "validation_error", "body.name: String should have at least 1 character");
+    const project: Project = {
+      id: fake.nextId++,
+      pattern_id: pattern.id,
+      name,
+      size: optionalText(body.size),
+      fabric: optionalText(body.fabric),
+      created_at: new Date().toISOString(),
+    };
+    fake.projects.push(project);
+    return HttpResponse.json(project, {
+      status: 201,
+      headers: {
+        Location: `/api/v1/patterns/${String(pattern.id)}/projects/${String(project.id)}`,
+      },
+    });
+  }),
+
+  http.get(`${API}/patterns/:id/projects/:projectId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const project = ownProject(pattern.id, params.projectId);
+    return project ? HttpResponse.json(project) : projectNotFound(params.projectId);
   }),
 
   http.get(`${API}/patterns/:id/strokes`, ({ params, request }) => {

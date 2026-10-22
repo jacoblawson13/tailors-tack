@@ -99,6 +99,13 @@ class NoteNotFoundError(NotFoundError):
     code = "note_not_found"
 
 
+# --- Projects ---------------------------------------------------------------
+
+
+class ProjectNotFoundError(NotFoundError):
+    code = "project_not_found"
+
+
 # --- Strokes (drawing on the PDF) -------------------------------------------
 
 

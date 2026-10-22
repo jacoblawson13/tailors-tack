@@ -16,6 +16,7 @@ from app.services.auth_service import AuthService
 from app.services.clip_service import ClipService
 from app.services.note_service import NoteService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
+from app.services.project_service import ProjectService
 from app.services.stroke_service import StrokeService
 from app.services.whiteboard_service import WhiteboardService
 
@@ -91,6 +92,13 @@ def get_note_service(db: Annotated[Session, Depends(get_db)]) -> NoteService:
 
 
 NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
+
+
+def get_project_service(db: Annotated[Session, Depends(get_db)]) -> ProjectService:
+    return ProjectService(db)
+
+
+ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
 
 
 def get_stroke_service(db: Annotated[Session, Depends(get_db)]) -> StrokeService:

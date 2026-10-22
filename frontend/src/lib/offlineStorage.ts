@@ -1,4 +1,4 @@
-import type { Note, Pattern, User } from "../api/client";
+import type { Note, Pattern, Project, User } from "../api/client";
 
 /** A complete, read-only offline copy. Never store a partly downloaded PDF or notes list. */
 export interface SavedPattern {
@@ -7,6 +7,8 @@ export interface SavedPattern {
   pattern: Pattern;
   pdf: Blob;
   notes: Note[];
+  /** Missing on copies saved before projects existed: read as none. */
+  projects?: Project[];
   savedAt: string;
 }
 
@@ -125,12 +127,13 @@ async function inStore<T>(
   });
 }
 
-/** Save the complete pattern and all its notes atomically, separated by account ID. */
+/** Save the complete pattern, its notes and projects atomically, separated by account ID. */
 export async function saveOfflinePattern(
   ownerId: number,
   pattern: Pattern,
   pdf: Blob,
   notes: Note[],
+  projects: Project[],
   expectedGeneration: number,
 ): Promise<void> {
   if (expectedGeneration !== writeGeneration) return;
@@ -140,6 +143,7 @@ export async function saveOfflinePattern(
     pattern,
     pdf,
     notes,
+    projects,
     savedAt: new Date().toISOString(),
   };
   await inStore<undefined>(

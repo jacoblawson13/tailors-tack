@@ -1,15 +1,17 @@
 """Note rules: notes belong to one of your own patterns, and only you can see them.
+A note can also belong to one project of that pattern (backlog item 7).
 
 No HTTP here.
 """
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import NoteNotFoundError, PatternNotFoundError
+from app.core.errors import NoteNotFoundError, PatternNotFoundError, ProjectNotFoundError
 from app.models.note import Note, NoteSort
 from app.models.user import User
 from app.repositories.note_repository import NotePage, NoteRepository
 from app.repositories.pattern_repository import PatternRepository
+from app.repositories.project_repository import ProjectRepository
 
 
 class NoteService:
@@ -17,15 +19,34 @@ class NoteService:
         self._db = db
         self._notes = NoteRepository(db)
         self._patterns = PatternRepository(db)
+        self._projects = ProjectRepository(db)
 
     def _require_pattern(self, owner: User, pattern_id: int) -> None:
         """Someone else's pattern, or one in Recently Deleted, is reported as not found."""
         if self._patterns.get_for_owner(owner.id, pattern_id) is None:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
 
-    def create(self, owner: User, pattern_id: int, *, page_number: int, body: str) -> Note:
+    def _require_project(self, owner: User, pattern_id: int, project_id: int) -> None:
+        """A project of another pattern is not found here, even if it is hers."""
+        if self._projects.get_for_owner(owner.id, pattern_id, project_id) is None:
+            raise ProjectNotFoundError(f"Project {project_id} does not exist.")
+
+    def create(
+        self,
+        owner: User,
+        pattern_id: int,
+        *,
+        page_number: int,
+        body: str,
+        project_id: int | None = None,
+    ) -> Note:
+        """No project makes a note about the pattern; a project makes it that project's."""
         self._require_pattern(owner, pattern_id)
-        note = self._notes.add(Note(pattern_id=pattern_id, page_number=page_number, body=body))
+        if project_id is not None:
+            self._require_project(owner, pattern_id, project_id)
+        note = self._notes.add(
+            Note(pattern_id=pattern_id, project_id=project_id, page_number=page_number, body=body)
+        )
         self._db.commit()
         return note
 
@@ -35,16 +56,20 @@ class NoteService:
         pattern_id: int,
         *,
         page_number: int | None,
+        project_id: int | None = None,
         q: str | None,
         sort: NoteSort,
         page: int,
         page_size: int,
     ) -> NotePage:
         self._require_pattern(owner, pattern_id)
+        if project_id is not None:
+            self._require_project(owner, pattern_id, project_id)
         return self._notes.list_for_owner(
             owner.id,
             pattern_id,
             page_number=page_number,
+            project_id=project_id,
             q=q,
             sort=sort,
             page=page,

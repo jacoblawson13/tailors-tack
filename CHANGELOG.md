@@ -32,6 +32,10 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Projects (backlog item 7): record each time you make a pattern, with a name, size and fabric description, in a Projects list on the pattern. A pattern can have any number of projects.
+- Notes can belong to the pattern or to one project. Choosing a project shows its notes in the sidebar beside the pattern's own notes, each with its own Add button; another project's notes are never shown as this one's. The chosen project is kept in the address (`?project=`), so a reload or saved link reopens it.
+- Projects are saved in the offline copy with the PDF and notes, and are read-only while offline.
+- API: `POST/GET /api/v1/patterns/{id}/projects`, `GET /api/v1/patterns/{id}/projects/{project_id}`; notes take an optional `project_id` and the notes list a `project_id` filter. Migration `0012`.
 - Backlog 4: persisted clip tags with accessible add/remove/save editors on the whiteboard and the whole-library Clips view; migration 0011 preserves existing data.
 - Search the whole library by title, designer, Designer Tags, or clip tags. The All clips view searches clip titles too and supports an exact clip-tag filter across patterns, combined with search and pagination.
 - Lazy cropped PDF previews and source-pattern links for library-wide clip results.
