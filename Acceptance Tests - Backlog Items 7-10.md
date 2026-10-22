@@ -160,7 +160,7 @@ Tests below use the same **Given / When / Then** wording and `AT-[story].[test]`
 **When** the iPad loses its internet connection and I navigate between those pages,\
 **Then** I can read the saved notes associated with those pages without a connection.
 
-### AT-10.4 — Reopen a Previously Opened Pattern Fully Offline (Pending Product-Owner Confirmation)
+### AT-10.4 — Reopen a Previously Opened Pattern Fully Offline
 
 **Given** I previously opened Pattern A and its saved notes on my iPad while online and then closed the app or browser tab,\
 **When** I reopen the application and Pattern A in Safari while the iPad is completely offline,\
@@ -176,7 +176,13 @@ Tests below use the same **Given / When / Then** wording and `AT-[story].[test]`
 
 **Given** I have kept Pattern A and its saved notes open and readable during a loss of internet connectivity,\
 **When** the iPad reconnects to the internet,\
-**Then** the PDF and its saved notes remain readable without losing their existing content.
+**Then** the PDF and its saved notes remain readable without losing their existing content and the offline indicator clears.
+
+### AT-10.7 — Show When the Application Is Offline
+
+**Given** I have opened a saved pattern in Safari on my iPad while connected to the internet,\
+**When** the iPad loses its internet connection,\
+**Then** the application visibly indicates that I am offline and explains that previously saved patterns and notes remain available to read.
 
 ---
 
@@ -186,6 +192,6 @@ These questions **do not alter the current acceptance-test format**. They identi
 
 1. **Story 8 — Exact location of typed notes:** The brief says a note should return to its PDF *page and position*, but the existing Story 5 implementation and revised acceptance tests associate sidebar notes with a *page only*, not an exact point. Should Story 8 add a position to typed notes (AT-8.4), or is returning to the correct page and displaying the note in the sidebar (AT-8.3) sufficient?
 2. **Story 9 — Meaning of “smoothly” and “large enough”:** What devices, representative PDF sizes, and concrete pass/fail expectations should the team use? The tests currently specify observable functionality rather than inventing a numeric speed or minimum target-size requirement.
-3. **Story 10 — Full offline reopening:** The team would prefer AT-10.4 (reopening a previously opened PDF and its notes after Safari has been closed), but the user's fallback is to remain readable if Wi-Fi drops during an already-open session (AT-10.1 through AT-10.3). The product owner's brief says a previously opened pattern and its notes can be read offline; confirm whether this explicitly includes reopening the browser or page. **Do not remove AT-10.4 or narrow the product owner's requirement without that decision.**
+3. **Story 10 — Team implementation target:** For this story, the team will implement offline reopening of previously opened PDFs and saved notes after Safari has closed (AT-10.4), in addition to continued reading when a connection drops (AT-10.1–AT-10.3) and an offline status indicator (AT-10.7). Offline creation, editing, and synchronization are not included in these acceptance criteria. This is the team's chosen stronger interpretation of the existing offline-reading requirement, not a separately confirmed product-owner instruction.
 
 The remainder of these tests are drafted from the Team Brief and the acceptance-test patterns used for Stories 1–6. A passed acceptance test still requires verification against the deployed application on the intended device.
