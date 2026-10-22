@@ -22,3 +22,17 @@ createRoot(rootElement).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// A service worker is available on HTTPS (Render) and on localhost. It caches
+// only public build assets; private PDFs and notes stay in IndexedDB.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener(
+    "load",
+    () => {
+      void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+        console.warn("Offline application shell could not be installed.", error);
+      });
+    },
+    { once: true },
+  );
+}

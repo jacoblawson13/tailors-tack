@@ -7,12 +7,14 @@ import { ApiError, errorMessage, type Pattern as PatternData } from "../api/clie
 import {
   saveReadingPositionForBrowserExit,
   useDesignerTags,
+  useOfflineCopy,
   useUpdateDesignerTags,
   usePattern,
   usePatternFile,
   useSaveReadingPosition,
 } from "../api/queries";
 import { Button } from "../components/Button";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
@@ -30,61 +32,76 @@ export function PatternPage() {
 }
 
 function Pattern({ id }: { id: number }) {
+  const online = useOnlineStatus();
   const pattern = usePattern(id);
   const file = usePatternFile(id);
+  const offlineCopy = useOfflineCopy(id, pattern.data, file.data);
   const navigate = useNavigate();
   const saveReadingPosition = useSaveReadingPosition(id);
-  // The page she is on, once the viewer has reported it. Her place is saved only when
-  // she says so in the prompt below, never while she reads.
+  const savePosition = saveReadingPosition.mutate;
+  // The page she is on, once the viewer has reported it. Persist on sign-out,
+  // after explicit confirmation on other navigation, and on browser close.
   const [currentPage, setCurrentPage] = useState<number | null>(null);
-  const [signingOut, setSigningOut] = useState(false);
   const registerSignOutHandler = useRegisterSignOutHandler();
-  const exitActionRef = useRef<(() => void) | null>(null);
-  // Set once she has answered the prompt by leaving, so signing out is not asked twice.
+  const signOutSaveInFlight = useRef(false);
+  const [savingOnSignOut, setSavingOnSignOut] = useState(false);
+  const [signOutSaveError, setSignOutSaveError] = useState<string | null>(null);
+  // Set only after an ordinary navigation is confirmed.
   const leavingRef = useRef(false);
   const viewerShown = pattern.isSuccess && file.isSuccess;
+  const savedPage = pattern.data?.last_viewed_page ?? 1;
+  const pageShown = currentPage ?? savedPage;
 
   // Every way out of the pattern asks first: the header's links, the back link, and the
   // browser's own back and forward buttons. Moving within the pattern's URL does not.
   const shouldBlock = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) =>
-      viewerShown && !leavingRef.current && currentLocation.pathname !== nextLocation.pathname,
+      viewerShown &&
+      !leavingRef.current &&
+      nextLocation.pathname !== "/sign-in" &&
+      currentLocation.pathname !== nextLocation.pathname,
     [viewerShown],
   );
   const blocker = useBlocker(shouldBlock);
-  const showExitPrompt = blocker.state === "blocked" || signingOut;
-
+  // Signing out is not an ordinary navigation: always persist the reader's page
+  // before ending the session. If the server refuses the save, stay signed in.
   useEffect(() => {
     registerSignOutHandler((continueSignOut) => {
-      exitActionRef.current = continueSignOut;
-      setSigningOut(true);
+      if (!viewerShown) {
+        continueSignOut();
+        return;
+      }
+      if (signOutSaveInFlight.current) return;
+      signOutSaveInFlight.current = true;
+      setSavingOnSignOut(true);
+      setSignOutSaveError(null);
+      savePosition(pageShown, {
+        onSuccess: () => {
+          signOutSaveInFlight.current = false;
+          setSavingOnSignOut(false);
+          continueSignOut();
+        },
+        onError: (error: unknown) => {
+          signOutSaveInFlight.current = false;
+          setSavingOnSignOut(false);
+          setSignOutSaveError(
+            `Couldn’t sign out because your reading position was not saved. ${errorMessage(error)} Try signing out again.`,
+          );
+        },
+      });
     });
-
     return () => {
       registerSignOutHandler(null);
     };
-  }, [registerSignOutHandler]);
+  }, [registerSignOutHandler, viewerShown, pageShown, savePosition]);
 
   function leave() {
-    if (blocker.state === "blocked") {
-      blocker.proceed();
-      return;
-    }
-    const exitAction = exitActionRef.current;
-    exitActionRef.current = null;
-    setSigningOut(false);
-    leavingRef.current = true;
-    exitAction?.();
+    if (blocker.state === "blocked") blocker.proceed();
   }
 
   function keepReading() {
     if (blocker.state === "blocked") blocker.reset();
-    exitActionRef.current = null;
-    setSigningOut(false);
   }
-
-  const savedPage = pattern.data?.last_viewed_page ?? 1;
-  const pageShown = currentPage ?? savedPage;
 
   // React Router can ask before in-app navigation, but Safari cannot show our custom
   // prompt when the tab reloads, closes, or the app is backgrounded. Save the current
@@ -148,7 +165,33 @@ function Pattern({ id }: { id: number }) {
         {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
       </p>
 
-      <DesignerTagsEditor pattern={pattern.data} />
+      {savingOnSignOut && (
+        <p role="status" className="mt-2 text-sm text-muted">
+          Saving your reading position before signing out…
+        </p>
+      )}
+      {signOutSaveError && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {signOutSaveError}
+        </p>
+      )}
+      {offlineCopy.isSuccess && (
+        <p role="status" className="mt-2 text-sm text-muted">
+          Saved on this device for offline reading.
+        </p>
+      )}
+      {online && typeof indexedDB === "undefined" && (
+        <p role="note" aria-live="polite" className="mt-2 text-sm text-muted">
+          Offline saving is unavailable in this browser. This pattern will not be available to
+          reopen offline.
+        </p>
+      )}
+      {offlineCopy.isError && online && (
+        <p role="alert" className="mt-2 text-sm text-muted">
+          Could not save this pattern for offline reading. It remains readable while open.
+        </p>
+      )}
+      {online && <DesignerTagsEditor pattern={pattern.data} />}
       <div className="mt-6">
         {file.isPending ? (
           <p role="status" className="text-muted">
@@ -170,7 +213,7 @@ function Pattern({ id }: { id: number }) {
           />
         )}
       </div>
-      {showExitPrompt && (
+      {blocker.state === "blocked" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <div
             role="dialog"
@@ -193,14 +236,16 @@ function Pattern({ id }: { id: number }) {
             )}
 
             <div className="mt-5 flex flex-wrap gap-2">
-              <Button
-                disabled={saveReadingPosition.isPending}
-                onClick={() => {
-                  saveReadingPosition.mutate(pageShown, { onSuccess: leave });
-                }}
-              >
-                {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
-              </Button>
+              {online && (
+                <Button
+                  disabled={saveReadingPosition.isPending}
+                  onClick={() => {
+                    saveReadingPosition.mutate(pageShown, { onSuccess: leave });
+                  }}
+                >
+                  {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
+                </Button>
+              )}
 
               <Button variant="secondary" disabled={saveReadingPosition.isPending} onClick={leave}>
                 Leave

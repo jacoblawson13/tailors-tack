@@ -232,3 +232,56 @@ describe("Upload page", () => {
     );
   });
 });
+
+describe("unfinished upload session restoration", () => {
+  it("restores the same account's title, designer, tags, custom input, and selected PDF after sign-out", async () => {
+    seedUser();
+    const user = userEvent.setup();
+    renderRoute("/patterns/new");
+    await screen.findByRole("heading", { name: "Add a pattern" });
+
+    await user.type(screen.getByLabelText("Title"), "Restorable Coat");
+    await user.type(screen.getByLabelText("Designer (optional)"), "Coat Studio");
+    await user.click(screen.getByRole("checkbox", { name: "Formal" }));
+    await user.type(screen.getByLabelText("Custom Designer Tag"), "draft-tag");
+    await user.upload(screen.getByLabelText("Pattern PDF"), pdf("resume.pdf"));
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+    await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
+    await user.type(screen.getByLabelText("Password"), "knit2purl2!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Add a pattern" })).toBeVisible();
+    expect(screen.getByLabelText("Title")).toHaveValue("Restorable Coat");
+    expect(screen.getByLabelText("Designer (optional)")).toHaveValue("Coat Studio");
+    expect(screen.getByRole("checkbox", { name: "Formal" })).toBeChecked();
+    expect(screen.getByLabelText("Custom Designer Tag")).toHaveValue("draft-tag");
+    // Re-submit without choosing the PDF again: this proves the actual File survived,
+    // not merely the displayed filename.
+    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    expect(await screen.findByRole("heading", { name: "Restorable Coat" })).toBeVisible();
+  });
+
+  it("never reveals a previous account's unfinished upload when a different account signs in", async () => {
+    seedUser();
+    seedUser({ signedIn: false, username: "different_reader" });
+    const user = userEvent.setup();
+    renderRoute("/patterns/new");
+    await screen.findByRole("heading", { name: "Add a pattern" });
+    await user.type(screen.getByLabelText("Title"), "Private unfinished upload");
+    await user.upload(screen.getByLabelText("Pattern PDF"), pdf("private.pdf"));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("heading", { name: "Sign in" });
+    await user.type(screen.getByLabelText("Username or email"), "different_reader");
+    await user.type(screen.getByLabelText("Password"), "knit2purl2!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    const addPatternLink = screen.getAllByRole("link", { name: "Add pattern" })[0];
+    if (!addPatternLink) throw new Error("Add pattern link is missing.");
+    await user.click(addPatternLink);
+    expect(await screen.findByRole("heading", { name: "Add a pattern" })).toBeVisible();
+    expect(screen.getByLabelText("Title")).toHaveValue("");
+    expect(screen.queryByText("private.pdf")).not.toBeInTheDocument();
+  });
+});

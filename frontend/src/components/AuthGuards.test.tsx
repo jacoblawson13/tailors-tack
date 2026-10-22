@@ -38,6 +38,23 @@ describe("signing in and out", () => {
     expect(screen.queryByRole("checkbox", { name: "Private studio tag" })).not.toBeInTheDocument();
   });
 
+  it("does not reopen the former reader's pattern for another account", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    seedUser({ signedIn: false, username: "other_reader" });
+    const user = userEvent.setup();
+    renderRoute("/patterns/2");
+    expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+    await user.type(screen.getByLabelText("Username or email"), "other_reader");
+    await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Pattern 1" })).not.toBeInTheDocument();
+  });
+
   it("sends a signed-out visitor from the library to sign in", async () => {
     renderRoute("/patterns");
 

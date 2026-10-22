@@ -14,6 +14,7 @@ import { useCreateClip, useEraseStroke, useRestoreStroke } from "../api/queries"
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
 import { ClipsBoard } from "./ClipsBoard";
@@ -160,7 +161,10 @@ function Workspace({
   initialPage: number;
   onPageChange: (page: number) => void;
 }) {
+  const online = useOnlineStatus();
   const [view, setView] = useState<"pdf" | "clips">(() => readViewerView(patternId));
+  // Offline snapshots contain the PDF and typed notes, not clip/markup data.
+  const selectedView = online ? view : "pdf";
 
   useEffect(() => {
     saveViewerView(patternId, view);
@@ -170,23 +174,25 @@ function Workspace({
     <div>
       <div role="group" aria-label="View" className="mb-4 flex gap-2">
         <ViewButton
-          pressed={view === "pdf"}
+          pressed={selectedView === "pdf"}
           onClick={() => {
             setView("pdf");
           }}
         >
           PDF
         </ViewButton>
-        <ViewButton
-          pressed={view === "clips"}
-          onClick={() => {
-            setView("clips");
-          }}
-        >
-          Clips
-        </ViewButton>
+        {online && (
+          <ViewButton
+            pressed={view === "clips"}
+            onClick={() => {
+              setView("clips");
+            }}
+          >
+            Clips
+          </ViewButton>
+        )}
       </div>
-      {view === "pdf" ? (
+      {selectedView === "pdf" ? (
         <PdfPages
           doc={doc}
           patternId={patternId}
@@ -227,24 +233,32 @@ interface Selection {
   region: PdfRegion;
 }
 
-function viewerPreferenceKey(patternId: number, preference: "notes" | "clipping") {
+function viewerPreferenceKey(patternId: number, preference: string) {
   return `pattern-clipper:pattern:${String(patternId)}:${preference}`;
 }
 
-function readViewerPreference(key: string) {
+function readViewerValue(key: string): string | null {
   try {
-    return window.localStorage.getItem(key) === "true";
+    return window.localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function readViewerPreference(key: string): boolean {
+  return readViewerValue(key) === "true";
+}
+
+function saveViewerValue(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // The viewer still works if browser storage is unavailable.
   }
 }
 
 function saveViewerPreference(key: string, value: boolean) {
-  try {
-    window.localStorage.setItem(key, String(value));
-  } catch {
-    // The viewer still works if browser storage is unavailable.
-  }
+  saveViewerValue(key, String(value));
 }
 
 function viewerViewKey(patternId: number) {
@@ -279,6 +293,7 @@ function PdfPages({
   initialPage: number;
   onPageChange: (page: number) => void;
 }) {
+  const online = useOnlineStatus();
   const [startingPage] = useState(() => Math.min(Math.max(initialPage, 1), doc.pageCount));
   const notesPreferenceKey = viewerPreferenceKey(patternId, "notes");
   const clippingPreferenceKey = viewerPreferenceKey(patternId, "clipping");
@@ -286,7 +301,12 @@ function PdfPages({
   const [current, setCurrent] = useState(startingPage);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarHeight, setToolbarHeight] = useState(0);
-  const [zoomLevel, setZoomLevel] = useState(FIT_WIDTH);
+  const [zoomLevel, setZoomLevel] = useState(() => {
+    const saved = readViewerValue(viewerPreferenceKey(patternId, "zoom"));
+    if (saved === null) return FIT_WIDTH;
+    const value = Number(saved);
+    return Number.isInteger(value) && value >= 0 && value < ZOOM_LEVELS.length ? value : FIT_WIDTH;
+  });
   const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
   // between two pages is there, and then the current page stays what it was.
@@ -303,10 +323,18 @@ function PdfPages({
   const createClip = useCreateClip(patternId);
   const clipHintId = useId();
 
-  // Draw mode: off each time a pattern opens, since it stops a finger from scrolling.
-  const [drawing, setDrawing] = useState(false);
-  const [tool, setTool] = useState<MarkupTool>("pen");
-  const [penColor, setPenColor] = useState(DEFAULT_PEN_COLOR);
+  // Reader controls must survive sign-out and sign-in on the same device.
+  // Draw and clip are mutually exclusive; the last selected control is persisted.
+  const [drawing, setDrawing] = useState(() =>
+    readViewerPreference(viewerPreferenceKey(patternId, "drawing")),
+  );
+  const [tool, setTool] = useState<MarkupTool>(() =>
+    readViewerValue(viewerPreferenceKey(patternId, "tool")) === "eraser" ? "eraser" : "pen",
+  );
+  const [penColor, setPenColor] = useState(() => {
+    const saved = readViewerValue(viewerPreferenceKey(patternId, "penColor"));
+    return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : DEFAULT_PEN_COLOR;
+  });
   // What Undo takes back, newest last. It lasts while the pattern is open.
   const [history, setHistory] = useState<MarkupAction[]>([]);
   const [markupError, setMarkupError] = useState<string | null>(null);
@@ -315,7 +343,9 @@ function PdfPages({
   const drawHintId = useId();
   const moreId = useId();
   // Phones only: whether Go to page and zoom are unfolded.
-  const [showMore, setShowMore] = useState(false);
+  const [showMore, setShowMore] = useState(() =>
+    readViewerPreference(viewerPreferenceKey(patternId, "more")),
+  );
   const colorId = useId();
   const undoing = eraseStroke.isPending || restoreStroke.isPending;
 
@@ -372,6 +402,26 @@ function PdfPages({
   useEffect(() => {
     saveViewerPreference(notesPreferenceKey, showNotes);
   }, [notesPreferenceKey, showNotes]);
+
+  useEffect(() => {
+    saveViewerPreference(viewerPreferenceKey(patternId, "drawing"), drawing);
+  }, [patternId, drawing]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "tool"), tool);
+  }, [patternId, tool]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "penColor"), penColor);
+  }, [patternId, penColor]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "zoom"), String(zoomLevel));
+  }, [patternId, zoomLevel]);
+
+  useEffect(() => {
+    saveViewerPreference(viewerPreferenceKey(patternId, "more"), showMore);
+  }, [patternId, showMore]);
 
   function select(pageNumber: number, region: PdfRegion, focusTitle: boolean) {
     setSelection({ pageNumber, region });
@@ -466,7 +516,8 @@ function PdfPages({
     }
   }, [startingPage, scrollToPage]);
 
-  // The page she is on goes up to the pattern page, which saves it only when she asks.
+  // The page she is on goes up to the pattern page, which persists on sign-out,
+  // browser exit, or when requested for normal navigation.
   useEffect(() => {
     onPageChange(current);
   }, [current, onPageChange]);
@@ -665,36 +716,40 @@ function PdfPages({
         >
           Notes
         </Button>
-        <Button
-          variant={drawing ? "primary" : "secondary"}
-          aria-pressed={drawing}
-          className={`max-sm:px-3 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
-          onClick={toggleDrawing}
-        >
-          Draw
-        </Button>
+        {online && (
+          <Button
+            variant={drawing ? "primary" : "secondary"}
+            aria-pressed={drawing}
+            className={`max-sm:px-3 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
+            onClick={toggleDrawing}
+          >
+            Draw
+          </Button>
+        )}
         {/* Last in the toolbar: with the tool on, the next Tab reaches page 1. */}
-        <Button
-          variant={clipping ? "primary" : "secondary"}
-          aria-pressed={clipping}
-          className={`max-sm:px-3 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
-          onClick={() => {
-            if (!clipping) setDrawing(false);
-            setClipping(!clipping);
-            setSelection(null);
-            setSaved(false);
-            createClip.reset();
-          }}
-        >
-          Clip an area
-        </Button>
-        {clipping && (
+        {online && (
+          <Button
+            variant={clipping ? "primary" : "secondary"}
+            aria-pressed={clipping}
+            className={`max-sm:px-3 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
+            onClick={() => {
+              if (!clipping) setDrawing(false);
+              setClipping(!clipping);
+              setSelection(null);
+              setSaved(false);
+              createClip.reset();
+            }}
+          >
+            Clip an area
+          </Button>
+        )}
+        {online && clipping && (
           <p id={clipHintId} className="basis-full text-sm text-muted max-lg:sr-only">
             Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
             Enter, move the box with the arrow keys, and resize it with Shift and the arrow keys.
           </p>
         )}
-        {drawing && (
+        {online && drawing && (
           <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
             <div role="group" aria-label="Drawing tool" className="flex gap-2">
               <ViewButton
@@ -777,7 +832,7 @@ function PdfPages({
                   pageNumber={pageNumber}
                   shape={shape}
                   near={near}
-                  tool={drawing ? tool : null}
+                  tool={online && drawing ? tool : null}
                   color={penColor}
                   width={PEN_WIDTH}
                   hintId={drawHintId}
@@ -787,7 +842,7 @@ function PdfPages({
                 />
               )}
             >
-              {clipping && (
+              {online && clipping && (
                 <ClipSelector
                   pageNumber={pageNumber}
                   region={selection?.pageNumber === pageNumber ? selection.region : null}
@@ -805,7 +860,7 @@ function PdfPages({
                   onCancel={cancelSelection}
                 />
               )}
-              {clipping && selection?.pageNumber === pageNumber && (
+              {online && clipping && selection?.pageNumber === pageNumber && (
                 <ClipForm
                   region={selection.region}
                   focusRequest={focusForm}

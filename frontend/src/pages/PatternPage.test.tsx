@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
@@ -106,34 +106,47 @@ describe("Pattern page", () => {
     expect(screen.getByLabelText("PDF progress: 100%").textContent).toContain("100%");
   });
 
-  it("asks to save her place before signing out", async () => {
+  it("saves the active page before signing out and restores that page on sign-in", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();
     renderRoute(url);
 
     const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
     scrollMiddleTo(third);
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
-
-    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
-    expect(within(dialog).getByText(/page 3/i)).toBeVisible();
-
-    await user.click(within(dialog).getByRole("button", { name: "Keep reading" }));
-
-    expect(screen.queryByRole("dialog", { name: "Save your place?" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
-
-    const reopenedDialog = await screen.findByRole("dialog", { name: "Save your place?" });
-    await user.click(within(reopenedDialog).getByRole("button", { name: "Save & leave" }));
-
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+    expect(seededPattern(0).last_viewed_page).toBe(3);
 
+    await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
+    await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    const reopenedThird = await screen.findByRole("figure", { name: "Page 3 of 3" });
     await waitFor(() => {
-      expect(seededPattern(0).last_viewed_page).toBe(3);
+      expect(scrollIntoView.mock.contexts).toContain(reopenedThird);
     });
+    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+  });
+
+  it("keeps the reader signed in when saving the page on sign-out fails", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+    await screen.findByRole("figure", { name: "Page 3 of 3" });
+    server.use(
+      http.put("*/api/v1/patterns/:id/reading-position", () =>
+        HttpResponse.json({ code: "server_error", message: "The server failed." }, { status: 500 }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t sign out because your reading position was not saved.",
+    );
+    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    expect(fake.signedInUserId).not.toBeNull();
   });
 
   it("remembers Notes and Clip mode after signing out and back in", async () => {
@@ -152,16 +165,13 @@ describe("Pattern page", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
-    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
-
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
 
     await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
     await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await user.click(await screen.findByRole("link", { name: "Pattern 1" }));
+    expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
 
     const reopenedNotes = await screen.findByRole("button", { name: "Notes" });
     const reopenedClipping = screen.getByRole("button", { name: "Clip an area" });
@@ -169,6 +179,39 @@ describe("Pattern page", () => {
     expect(reopenedNotes).toHaveAttribute("aria-pressed", "true");
     expect(reopenedClipping).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("complementary", { name: /^Notes for page/ })).toBeVisible();
+  });
+
+  it("restores Draw, tool, pen colour, zoom, and Notes after sign-out/sign-in", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const notes = await screen.findByRole("button", { name: "Notes" });
+    await user.click(notes);
+    await user.click(screen.getByRole("button", { name: "Draw" }));
+    fireEvent.change(screen.getByLabelText("Colour"), { target: { value: "#336699" } });
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("125%")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+    await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
+    await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Draw" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("complementary", { name: /^Notes for page/ })).toBeVisible();
+    expect(screen.getByLabelText("Colour")).toHaveValue("#336699");
+    expect(screen.getByText("125%")).toBeVisible();
   });
 
   it("opens a pattern on its saved reading page", async () => {

@@ -9,6 +9,7 @@ export type DesignerTagPage = components["schemas"]["Page_DesignerTagRead_"];
 export type Clip = components["schemas"]["ClipRead"];
 export type ClipCreate = components["schemas"]["ClipCreate"];
 export type Note = components["schemas"]["NoteRead"];
+export type NotePage = components["schemas"]["Page_NoteRead_"];
 export type Stroke = components["schemas"]["StrokeRead"];
 export type StrokeCreate = components["schemas"]["StrokeCreate"];
 export type Whiteboard = components["schemas"]["WhiteboardDetail"];

@@ -8,12 +8,14 @@ import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export interface AddedState {
   added?: string;
 }
 
 export function LibraryPage() {
+  const online = useOnlineStatus();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const tag = params.get("tag") ?? "";
@@ -37,15 +39,19 @@ export function LibraryPage() {
           My patterns
         </h1>
         <div className="flex flex-wrap items-center gap-4">
-          <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
-            Recently Deleted
-          </Link>
-          <Link
-            to="/patterns/new"
-            className="inline-flex min-h-11 items-center rounded-md bg-thread px-5 font-medium text-white"
-          >
-            Add pattern
-          </Link>
+          {online && (
+            <>
+              <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
+                Recently Deleted
+              </Link>
+              <Link
+                to="/patterns/new"
+                className="inline-flex min-h-11 items-center rounded-md bg-thread px-5 font-medium text-white"
+              >
+                Add pattern
+              </Link>
+            </>
+          )}
         </div>
       </div>
 
@@ -57,13 +63,15 @@ export function LibraryPage() {
         >
           Patterns
         </Link>
-        <Link
-          className="text-thread underline"
-          aria-current={clipsView ? "page" : undefined}
-          to={`/patterns?${new URLSearchParams({ view: "clips", ...(q ? { q } : {}) }).toString()}`}
-        >
-          All clips
-        </Link>
+        {online && (
+          <Link
+            className="text-thread underline"
+            aria-current={clipsView ? "page" : undefined}
+            to={`/patterns?${new URLSearchParams({ view: "clips", ...(q ? { q } : {}) }).toString()}`}
+          >
+            All clips
+          </Link>
+        )}
       </nav>
       <form
         key={`${q}|${tag}|${String(clipsView)}`}
@@ -141,8 +149,14 @@ export function LibraryPage() {
         </p>
       )}
 
+      {!online && (
+        <p role="status" className="mt-4 text-sm text-muted">
+          Showing only patterns saved for offline reading on this device. Editing requires a
+          connection.
+        </p>
+      )}
       <div className="mt-6">
-        {clipsView ? (
+        {clipsView && online ? (
           <LibraryClips page={page} q={q} tag={tag} />
         ) : isPending ? (
           <p role="status" className="text-muted">
@@ -163,11 +177,15 @@ export function LibraryPage() {
             <p className="mt-2 text-muted">
               {q
                 ? "Try another title, designer or tag, or clear your search."
-                : "Upload a PDF pattern and it will appear here."}
+                : online
+                  ? "Upload a PDF pattern and it will appear here."
+                  : "Open a pattern while online to save a copy for offline reading."}
             </p>
-            <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
-              Add your first pattern
-            </Link>
+            {online && (
+              <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
+                Add your first pattern
+              </Link>
+            )}
           </div>
         ) : data.items.length === 0 ? (
           <p>
@@ -183,7 +201,12 @@ export function LibraryPage() {
             </p>
             <ul className="mt-3 divide-y divide-ink/10 rounded-lg border border-ink/10 bg-white">
               {data.items.map((pattern) => (
-                <PatternRow key={pattern.id} pattern={pattern} onDeleted={setDeletedTitle} />
+                <PatternRow
+                  key={pattern.id}
+                  pattern={pattern}
+                  onDeleted={setDeletedTitle}
+                  readOnly={!online}
+                />
               ))}
             </ul>
             <Pagination path="/patterns" page={page} total={data.total} />
@@ -197,9 +220,11 @@ export function LibraryPage() {
 function PatternRow({
   pattern,
   onDeleted,
+  readOnly = false,
 }: {
   pattern: Pattern;
   onDeleted: (title: string) => void;
+  readOnly?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const remove = useDeletePattern();
@@ -254,7 +279,7 @@ function PatternRow({
             {formatFileSize(pattern.file_size_bytes)} · Added {formatDate(pattern.created_at)}
           </p>
         </div>
-        {!confirming && (
+        {!confirming && !readOnly && (
           <Button
             ref={deleteButton}
             variant="secondary"
@@ -267,7 +292,7 @@ function PatternRow({
           </Button>
         )}
       </div>
-      {confirming && (
+      {confirming && !readOnly && (
         <ConfirmPanel
           message={`Move “${pattern.title}” to Recently Deleted? Its clips go with it. You can restore it for 30 days.`}
           confirmLabel="Delete pattern"

@@ -5,6 +5,7 @@ import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { cleanup } from "@testing-library/react";
 
 import { resetFakePdf } from "./src/test/fakePdf";
+import { resetUploadDraftsForTests } from "./src/lib/sessionUploadDraft";
 import { resetFake } from "./src/test/handlers";
 import { installIntersectionObserver, resetScroll } from "./src/test/intersectionObserver";
 import { installPointerCapture } from "./src/test/pointer";
@@ -39,6 +40,7 @@ afterEach(() => {
   server.resetHandlers();
   resetFake();
   resetFakePdf();
+  resetUploadDraftsForTests();
   window.localStorage.clear();
   scrollIntoView.mockClear();
   resetScroll();

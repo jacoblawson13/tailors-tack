@@ -665,3 +665,102 @@ Clip kinds are freeform tags (`yardage`, `instructions`, etc.), matching AT-4.6;
 The library’s Patterns search matches title, designer, pattern tags, and tags on non-deleted clips. All clips searches those fields plus clip title; its optional tag filter is an exact clip-tag match. Search and filter are ANDed. SQL uses JSON element values rather than serialized JSON to preserve literal quotes, slashes, `%`, and `_`; owner and soft-delete filters are applied before counts and pagination. SQLite JSON functions and PostgreSQL JSON array functions stay in the repository layer. SQLite’s lower() follows existing ASCII case-insensitive title search; no database collation/dependency change was added for Unicode case folding.
 
 Filters live in the URL and reset pagination when changed. Clip tag edits invalidate the shared patterns query prefix, including global clip results and pattern search. The whiteboard loads all clip pages; global search remains server-paginated. Cropped previews load nearby source PDFs on demand, and link back to the source pattern’s Clips view. No unrelated backlog features or dependencies were introduced.
+
+### Story 10 — device connectivity indicator (2026-10-22)
+
+The app header shows a text-labelled offline status whenever the browser emits an
+`offline` event or reports `navigator.onLine === false`, and removes it on `online`.
+It uses React's `useSyncExternalStore` and native browser events. We deliberately
+did not poll the API or introduce a dependency: an offline event represents the
+device's connectivity signal, **not** proof that the Render backend is healthy.
+Persisted offline reading and server-unavailable handling remain separate Story 10
+stages; the indicator does not claim that an offline copy has been saved.
+
+## Story 10 — Complete offline reading copies
+
+- **Choice:** When a signed-in user opens a pattern, save its full PDF, metadata, and all typed notes together in a per-account IndexedDB record. Use the saved record only when network access fails; clear device copies after a successful sign-out.
+- **Alternative rejected:** Keep only React/TanStack Query memory, or cache only the currently visible page's notes. Neither ensures other PDF pages and notes remain readable after disconnection.
+- **Trade-off:** Browser storage is quota-limited and may be evicted. This stage prepares saved copies and active-session fallback; offline app-shell and session reopening are separate follow-up work and must pass actual iPad Safari acceptance tests.
+
+### Story 10: Versioned application-shell cache (2026-10-22)
+
+**Choice:** Build a dependency-free service worker that precaches Vite's emitted
+public frontend assets and PDF.js runtime data, and provides `index.html` for
+navigation when disconnected. Generate a fresh service-worker version during
+`pnpm build`; register it only in production, which includes Docker/Render.
+The service worker never caches `/api/` responses or private PDF uploads.
+
+**Alternative:** Cache every fetch response with a general network-first worker.
+**Rejected:** That would risk putting authenticated API responses in a shared
+browser cache, while missing the chunks required for offline startup. Private
+pattern data remains in the separate, account-keyed IndexedDB layer.
+
+**Limit:** This stage makes the application shell start offline; a fresh tab still
+needs a separate, explicitly restricted offline-session/library fallback before
+previously opened private patterns can be reopened through the UI.
+
+### Story 10: Read-only offline reopening (2026-10-22)
+
+**Choice:** Store the last verified reader identity (no credentials) and a lightweight
+per-account catalog alongside the completed PDF/notes snapshots in IndexedDB.
+When the browser cannot reach the network, the route guard recognizes only that
+local identity, and the library lists only its completed offline patterns. The
+app-shell service worker supplies public assets; API responses stay uncached.
+When connectivity returns, TanStack Query rechecks the server's identity. An
+online 401 response or successful sign-out deletes the offline identity, catalog,
+and PDFs/notes; switching authenticated users also purges the old catalog and
+copies. Browser storage may be evicted and its content is available to someone
+using the same unlocked browser until the user signs out online.
+
+**Alternatives rejected:** Cache cookies/passwords for offline login, bypass the
+auth guard for all users, or enumerate full PDF blobs whenever the library opens.
+Those approaches respectively introduce credential risks, expose private content,
+or scale poorly to large patterns. Offline mode offers read-only PDFs and notes;
+notes, clips, strokes, uploads, and metadata edits still require a server.
+
+**Deployment:** Works with the existing same-origin nginx service worker on
+HTTPS (including Render with correct `/api` proxying). A browser smoke test must
+still pass on the actual deployed origin and on iPad Safari before Story 10 is
+called fully accepted.
+
+### Story 10 follow-up: preserve the reader's state across sign-out and sign-in (2026-10-22)
+
+Manual verification found an acceptance regression in the original Story 10 PR: a sign-out
+could discard the active PDF page through the general-purpose "Leave" action, and Draw
+mode was deliberately reset when the reader reopened. Passing the offline tests was not
+sufficient to cover the session-recovery workflow.
+
+- Signing out **from an open pattern** now saves the current page to the existing reading-position
+  API **before** ending the session. A failed page save prevents sign-out and provides a retryable
+  error. This does not change the normal navigation confirmation, where the user can choose
+  whether to save their place.
+- The same verified account returns to the previous pattern after signing back in. A different
+  account is sent to its own library; it is never directed to the previous account's private URL.
+- Device-local reader preferences now preserve Draw on/off, active drawing tool, pen colour, zoom,
+  phone toolbar expansion, and the already-persisted Notes and Clips states. Existing strokes,
+  saved notes and clips remain server-owned; successful sign-out continues clearing confidential
+  offline PDF and note snapshots under AT-10.5.
+- Transient unfinished inputs and per-mount Undo action history remain intentionally non-persistent.
+  These are not saved server-side and must not be presented as restored content.
+- Added regression tests for the full sign-out/sign-in cycle, a server save failure, and cross-account
+  navigation, plus a browser acceptance scenario using a multipage PDF.
+
+### Story 10 follow-up: unfinished Add a Pattern form survives same-tab reauthentication
+
+Manual acceptance feedback also requires that sign-out/sign-in restore the exact page the
+reader was on, including Add a Pattern drafts. The authenticated return route is now
+allowed for the library, recently deleted patterns, Add a Pattern and open PDF readers;
+return navigation is restricted to the same verified account.
+
+While this browser tab is running, the Add a Pattern form retains title, designer,
+selected Designer Tags, the unfinished custom-tag input, validation feedback, and
+selected PDF File in an in-memory, per-user draft. Successful upload discards that draft.
+The PDF is deliberately **not** written to localStorage or IndexedDB, because sign-out
+must not leave an unencrypted, persistent copy of an unpublished file on a shared
+browser. A full browser reload or process restart clears this draft and is **not**
+covered by this behavior; neither are in-progress HTTP uploads.
+
+Additional application-wide state (unsaved note editors, modal positions, whiteboard
+interaction/undo history, transient focus and precise scrolling) must be inventoried
+and individually tested before asserting pixel-perfect sign-out recovery for all pages.
+This is an unresolved acceptance gap, not a completed guarantee.

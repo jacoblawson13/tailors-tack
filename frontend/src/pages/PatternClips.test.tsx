@@ -99,9 +99,6 @@ describe("Switching between the PDF and Clips", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
-    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
-
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
 
     await user.type(screen.getByLabelText("Username or email"), "sarah_sews");
