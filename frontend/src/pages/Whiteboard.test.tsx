@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
@@ -391,15 +391,19 @@ describe("Clips whiteboard", () => {
     await drag(user, "Yardage, page 1", 100, 0);
     await drag(user, "Yardage, page 1", 100, 0);
     // Wait for both saves, and the board reloads that follow them, to finish.
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 200, y: 0 }]);
     });
-    await delay(400);
+    await act(async () => {
+      await delay(400);
+    });
     await drag(user, "Yardage, page 1", 100, 0);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 300, y: 0 }]);
     });
-    await delay(400);
+    await act(async () => {
+      await delay(400);
+    });
     observer.disconnect();
 
     // Each drag's halfway point, then where she let go; never back to an older spot.
