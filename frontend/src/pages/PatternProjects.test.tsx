@@ -136,7 +136,7 @@ describe("Creating a project (AT-7.1, AT-7.2)", () => {
     ).toHaveFocus();
     const card = within(projects).getByRole("listitem", { name: "Linen dress" });
     expect(within(card).getByText("Washed linen, olive")).toBeVisible();
-    expect(within(card).getByRole("button", { name: "Showing its notes" })).toHaveAttribute(
+    expect(await within(card).findByRole("button", { name: "Showing its notes" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
