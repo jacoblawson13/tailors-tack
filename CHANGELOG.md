@@ -136,3 +136,10 @@
 
 - Fixed sign-out navigation and cleared saved tags between accounts, with a delayed-response regression test.
 - Made deployment restart checks ordered and health-state matching exact.
+
+## 2026-10-26 - Story 9 iPad reading and Pencil input
+
+- Enable native touch panning and momentum scrolling in the PDF reading area.
+- Suppress Safari touch callouts during clipping; accept pen and touch pointer input.
+- Preserve the final Pencil stroke position and handle lost pointer capture.
+- Add a regression test for the final saved Pencil position. Real iPad Safari acceptance testing remains pending.

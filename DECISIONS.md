@@ -792,3 +792,7 @@ Covers AT-7.1 to AT-7.8: record each time she makes a pattern (name, size and fa
 **Projects go in the offline copy** with the PDF and notes, so a project note still says which project it belongs to without a connection (Story 10). Copies saved before this change have no projects and read as none until the pattern is opened online again. Projects are read-only offline, as notes are.
 
 **Fix after merge: the notes sheet sits above the reader toolbar.** On iPad-sized screens the Projects list pushes the reader's sticky toolbar further down the page, and until the page is scrolled the toolbar (z-40) lay across the bottom notes sheet (z-20) and covered its Add buttons; CI's AT-10.3 Playwright test caught it on main after PR #27. The sheet is now z-[45], above the toolbar and below dialogs (z-50). Scrolling the page still brings the toolbar up to the top, clear of the sheet. Alternative: move the Projects list below the reader. Not taken: on a long PDF she would have to scroll past every page to reach her projects.
+
+## Story 9: iPad touch and Pencil input
+
+Keep native touch panning and momentum scrolling in the PDF reader instead of adding a custom gesture library. Drawing and clipping keep exclusive pointer handling. Save the final Pencil pointer-up position and finish a stroke when capture is lost; clear the active pointer after release, including eraser gestures. Automated tests supplement, but do not replace, AT-9.1 through AT-9.6 on a real iPad in Safari. No numerical performance guarantee is asserted.

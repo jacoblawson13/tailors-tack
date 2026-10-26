@@ -814,7 +814,7 @@ function PdfPages({
         {/* Pages zoomed wider than the column scroll sideways inside this box. While the
           bottom sheet is open, extra space lets the last page scroll up past it. */}
         <div
-          className={`mt-4 space-y-4 overflow-x-auto ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
+          className={`mt-4 space-y-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
         >
           {pageNumbers.map((pageNumber) => (
             <PdfPageView
