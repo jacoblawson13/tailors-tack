@@ -164,9 +164,18 @@ def _supabase_client(base_url: str, secret_key: str) -> httpx.Client:
     """One connection pool for the whole process, reused across requests."""
     return httpx.Client(
         base_url=base_url.rstrip("/"),
-        headers={"apikey": secret_key, "Authorization": f"Bearer {secret_key}"},
+        headers=supabase_auth_headers(secret_key),
         timeout=SUPABASE_TIMEOUT,
     )
+
+
+def supabase_auth_headers(secret_key: str) -> dict[str, str]:
+    """New secret keys (sb_secret_...) are not JWTs and go only in the apikey header;
+    Supabase rejects them as a Bearer token. A legacy service_role key is a JWT and
+    goes in both."""
+    if secret_key.startswith("sb_"):
+        return {"apikey": secret_key}
+    return {"apikey": secret_key, "Authorization": f"Bearer {secret_key}"}
 
 
 def build_file_store(settings: Settings) -> FileStore:

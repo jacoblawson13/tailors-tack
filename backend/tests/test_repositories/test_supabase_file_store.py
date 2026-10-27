@@ -11,6 +11,7 @@ from app.repositories.file_store import (
     StoreLimitExceededError,
     SupabaseFileStore,
     build_file_store,
+    supabase_auth_headers,
 )
 from tests.conftest import stored_files
 
@@ -30,7 +31,6 @@ class FakeBucket:
         if self.fail_with is not None:
             return httpx.Response(self.fail_with, json={"error": "boom"})
         assert request.headers["apikey"] == SECRET
-        assert request.headers["authorization"] == f"Bearer {SECRET}"
         prefix = "/storage/v1/object/patterns/"
         assert request.url.path.startswith(prefix)
         name = request.url.path.removeprefix(prefix)
@@ -62,7 +62,7 @@ def cache_dir(tmp_path: Path) -> Path:
 def store(bucket: FakeBucket, cache_dir: Path) -> SupabaseFileStore:
     client = httpx.Client(
         base_url="https://project.supabase.co",
-        headers={"apikey": SECRET, "Authorization": f"Bearer {SECRET}"},
+        headers=supabase_auth_headers(SECRET),
         transport=httpx.MockTransport(bucket.handle),
     )
     return SupabaseFileStore(client, "patterns", LocalFileStore(cache_dir))
@@ -194,3 +194,17 @@ def test_build_file_store_refuses_supabase_without_its_settings(tmp_path: Path) 
 def test_build_file_store_refuses_an_unknown_store(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Unknown FILE_STORE 's3'"):
         build_file_store(make_settings(tmp_path, file_store="s3"))
+
+
+def test_new_secret_key_goes_only_in_the_apikey_header() -> None:
+    # sb_secret_ keys are not JWTs; sent as a Bearer token they are refused.
+    assert supabase_auth_headers("sb_secret_abc") == {"apikey": "sb_secret_abc"}
+
+
+def test_legacy_service_role_key_goes_in_both_headers() -> None:
+    legacy = "eyJhbGciOiJIUzI1NiJ9.service_role.sig"
+
+    assert supabase_auth_headers(legacy) == {
+        "apikey": legacy,
+        "Authorization": f"Bearer {legacy}",
+    }
