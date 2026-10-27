@@ -2,12 +2,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NoteNotFoundError, PatternNotFoundError
+from app.core.errors import NoteNotFoundError, PatternNotFoundError, ProjectNotFoundError
 from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
+from app.models.project import Project
 from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.user_repository import UserRepository
 from app.services.note_service import NoteService
 
@@ -213,3 +215,80 @@ def test_delete_another_users_note_is_refused_and_keeps_it(
         service.delete(other, pattern.id, note.id)
 
     assert service.get(owner, pattern.id, note.id).body == "Private"
+
+
+# --- Pattern notes and project notes (backlog item 7) ------------------------------
+
+
+@pytest.fixture
+def project(db_session: Session, pattern: Pattern) -> Project:
+    return ProjectRepository(db_session).add(Project(pattern_id=pattern.id, name="Project One"))
+
+
+def test_a_note_without_a_project_is_a_pattern_note(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    note = service.create(owner, pattern.id, page_number=3, body="For every make")
+
+    assert note.project_id is None
+
+
+def test_a_note_with_a_project_belongs_to_that_project_and_its_page(
+    service: NoteService, owner: User, pattern: Pattern, project: Project
+) -> None:
+    note = service.create(
+        owner, pattern.id, page_number=3, body="Only this make", project_id=project.id
+    )
+
+    assert (note.project_id, note.page_number) == (project.id, 3)
+
+
+def test_a_note_cannot_use_a_project_of_another_pattern(
+    service: NoteService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    sweater = PatternRepository(db_session).add(
+        Pattern(
+            owner_id=owner.id,
+            title="Sarah Sweater",
+            file_key="k2",
+            file_size_bytes=1,
+            original_filename="s.pdf",
+        )
+    )
+    sweater_project = ProjectRepository(db_session).add(
+        Project(pattern_id=sweater.id, name="Wool sweater")
+    )
+
+    with pytest.raises(ProjectNotFoundError) as caught:
+        service.create(
+            owner, pattern.id, page_number=1, body="Wrong pattern", project_id=sweater_project.id
+        )
+
+    assert caught.value.code == "project_not_found"
+    assert db_session.scalars(select(Note)).all() == []
+
+
+def test_list_for_a_missing_project_says_project_not_found(
+    service: NoteService, owner: User, pattern: Pattern
+) -> None:
+    with pytest.raises(ProjectNotFoundError):
+        service.list(
+            owner,
+            pattern.id,
+            page_number=None,
+            project_id=999,
+            q=None,
+            sort=NoteSort.CREATED_AT,
+            page=1,
+            page_size=25,
+        )
+
+
+def test_editing_a_project_note_keeps_it_with_its_project(
+    service: NoteService, owner: User, pattern: Pattern, project: Project
+) -> None:
+    note = service.create(owner, pattern.id, page_number=2, body="Old", project_id=project.id)
+
+    edited = service.edit(owner, pattern.id, note.id, "New")
+
+    assert (edited.body, edited.project_id, edited.page_number) == ("New", project.id, 2)

@@ -221,6 +221,25 @@ describe("Drawing with the pen", () => {
     });
   });
 
+  it("includes an Apple Pencil's final pointer-up position in the saved line", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+
+    fireEvent.pointerDown(page, { pointerId: 7, pointerType: "pen", clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(page, { pointerId: 7, pointerType: "pen", clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(page, { pointerId: 7, pointerType: "pen", clientX: 200, clientY: 300 });
+
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)[0]?.points).toEqual([
+        [0.1, 0.05],
+        [0.2, 0.1],
+        [0.4, 0.3],
+      ]);
+    });
+  });
+
   it("drops a line when the browser takes the pointer away mid-line", async () => {
     seedOwnPattern();
     const user = userEvent.setup();

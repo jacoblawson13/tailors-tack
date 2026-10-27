@@ -638,7 +638,11 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 26. **Drawings in clips:** should a line drawn over part of a page show in a clip of that part?
 27. *(Resolved 2026-10-19 from AT-6.1 and AT-6.3: browser close/reload/background keeps the current page automatically; ordinary in-app navigation still asks.)* **Saving her place:** her place is not silently updated just because she scrolls, but a browser lifecycle exit must preserve the current page because Safari cannot show the app's custom save prompt then.
 28. **New look and name:** the app is now called Tailors Tac and uses the new logo's colours (team, 2026-10-15; see Visual refresh). Is she happy with the name and the look?
-29. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
+29. **Project fields:** is a name required, with size and fabric optional? Is free text right for size ("12", "M", "12 graded to 14 at the hip"), or does she want a fixed list? Are 200, 100 and 1,000 characters enough for name, size and fabric?
+30. **Changing a project:** does she need to edit or delete a project, or mark one finished? Only create and read are built (AT-7.1 to AT-7.8 ask for no more).
+31. **Moving a note between scopes:** should a note be movable from the pattern to a project, or between projects? Not built; she deletes it and writes it again.
+32. **Project notes elsewhere:** should a project also list all of its notes across pages in one place, rather than only page by page in the sidebar?
+33. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
 
 ## Open decisions for the team
 
@@ -667,6 +671,132 @@ The library’s Patterns search matches title, designer, pattern tags, and tags 
 
 Filters live in the URL and reset pagination when changed. Clip tag edits invalidate the shared patterns query prefix, including global clip results and pattern search. The whiteboard loads all clip pages; global search remains server-paginated. Cropped previews load nearby source PDFs on demand, and link back to the source pattern’s Clips view. No unrelated backlog features or dependencies were introduced.
 
+### Story 10 — device connectivity indicator (2026-10-22)
+
+The app header shows a text-labelled offline status whenever the browser emits an
+`offline` event or reports `navigator.onLine === false`, and removes it on `online`.
+It uses React's `useSyncExternalStore` and native browser events. We deliberately
+did not poll the API or introduce a dependency: an offline event represents the
+device's connectivity signal, **not** proof that the Render backend is healthy.
+Persisted offline reading and server-unavailable handling remain separate Story 10
+stages; the indicator does not claim that an offline copy has been saved.
+
+## Story 10 — Complete offline reading copies
+
+- **Choice:** When a signed-in user opens a pattern, save its full PDF, metadata, and all typed notes together in a per-account IndexedDB record. Use the saved record only when network access fails; clear device copies after a successful sign-out.
+- **Alternative rejected:** Keep only React/TanStack Query memory, or cache only the currently visible page's notes. Neither ensures other PDF pages and notes remain readable after disconnection.
+- **Trade-off:** Browser storage is quota-limited and may be evicted. This stage prepares saved copies and active-session fallback; offline app-shell and session reopening are separate follow-up work and must pass actual iPad Safari acceptance tests.
+
+### Story 10: Versioned application-shell cache (2026-10-22)
+
+**Choice:** Build a dependency-free service worker that precaches Vite's emitted
+public frontend assets and PDF.js runtime data, and provides `index.html` for
+navigation when disconnected. Generate a fresh service-worker version during
+`pnpm build`; register it only in production, which includes Docker/Render.
+The service worker never caches `/api/` responses or private PDF uploads.
+
+**Alternative:** Cache every fetch response with a general network-first worker.
+**Rejected:** That would risk putting authenticated API responses in a shared
+browser cache, while missing the chunks required for offline startup. Private
+pattern data remains in the separate, account-keyed IndexedDB layer.
+
+**Limit:** This stage makes the application shell start offline; a fresh tab still
+needs a separate, explicitly restricted offline-session/library fallback before
+previously opened private patterns can be reopened through the UI.
+
+### Story 10: Read-only offline reopening (2026-10-22)
+
+**Choice:** Store the last verified reader identity (no credentials) and a lightweight
+per-account catalog alongside the completed PDF/notes snapshots in IndexedDB.
+When the browser cannot reach the network, the route guard recognizes only that
+local identity, and the library lists only its completed offline patterns. The
+app-shell service worker supplies public assets; API responses stay uncached.
+When connectivity returns, TanStack Query rechecks the server's identity. An
+online 401 response or successful sign-out deletes the offline identity, catalog,
+and PDFs/notes; switching authenticated users also purges the old catalog and
+copies. Browser storage may be evicted and its content is available to someone
+using the same unlocked browser until the user signs out online.
+
+**Alternatives rejected:** Cache cookies/passwords for offline login, bypass the
+auth guard for all users, or enumerate full PDF blobs whenever the library opens.
+Those approaches respectively introduce credential risks, expose private content,
+or scale poorly to large patterns. Offline mode offers read-only PDFs and notes;
+notes, clips, strokes, uploads, and metadata edits still require a server.
+
+**Deployment:** Works with the existing same-origin nginx service worker on
+HTTPS (including Render with correct `/api` proxying). A browser smoke test must
+still pass on the actual deployed origin and on iPad Safari before Story 10 is
+called fully accepted.
+
+### Story 10 follow-up: preserve the reader's state across sign-out and sign-in (2026-10-22)
+
+Manual verification found an acceptance regression in the original Story 10 PR: a sign-out
+could discard the active PDF page through the general-purpose "Leave" action, and Draw
+mode was deliberately reset when the reader reopened. Passing the offline tests was not
+sufficient to cover the session-recovery workflow.
+
+- Signing out **from an open pattern** now saves the current page to the existing reading-position
+  API **before** ending the session. A failed page save prevents sign-out and provides a retryable
+  error. This does not change the normal navigation confirmation, where the user can choose
+  whether to save their place.
+- The same verified account returns to the previous pattern after signing back in. A different
+  account is sent to its own library; it is never directed to the previous account's private URL.
+- Device-local reader preferences now preserve Draw on/off, active drawing tool, pen colour, zoom,
+  phone toolbar expansion, and the already-persisted Notes and Clips states. Existing strokes,
+  saved notes and clips remain server-owned; successful sign-out continues clearing confidential
+  offline PDF and note snapshots under AT-10.5.
+- Transient unfinished inputs and per-mount Undo action history remain intentionally non-persistent.
+  These are not saved server-side and must not be presented as restored content.
+- Added regression tests for the full sign-out/sign-in cycle, a server save failure, and cross-account
+  navigation, plus a browser acceptance scenario using a multipage PDF.
+
+### Story 10 follow-up: unfinished Add a Pattern form survives same-tab reauthentication
+
+Manual acceptance feedback also requires that sign-out/sign-in restore the exact page the
+reader was on, including Add a Pattern drafts. The authenticated return route is now
+allowed for the library, recently deleted patterns, Add a Pattern and open PDF readers;
+return navigation is restricted to the same verified account.
+
+While this browser tab is running, the Add a Pattern form retains title, designer,
+selected Designer Tags, the unfinished custom-tag input, validation feedback, and
+selected PDF File in an in-memory, per-user draft. Successful upload discards that draft.
+The PDF is deliberately **not** written to localStorage or IndexedDB, because sign-out
+must not leave an unencrypted, persistent copy of an unpublished file on a shared
+browser. A full browser reload or process restart clears this draft and is **not**
+covered by this behavior; neither are in-progress HTTP uploads.
+
+Additional application-wide state (unsaved note editors, modal positions, whiteboard
+interaction/undo history, transient focus and precise scrolling) must be inventoried
+and individually tested before asserting pixel-perfect sign-out recovery for all pages.
+This is an unresolved acceptance gap, not a completed guarantee.
+
+## Backlog item 7: projects
+
+Covers AT-7.1 to AT-7.8: record each time she makes a pattern (name, size and fabric), and let a typed note belong either to the pattern or to one project. Built 2026-10-22 from the team brief and the acceptance tests; the choices below had real alternatives and are listed for the team and the product owner (follow-ups 29 to 32).
+
+**A project is its own table under a pattern** (`projects`: `pattern_id`, `name`, `size`, `fabric`, `created_at`), reached at `/api/v1/patterns/{id}/projects` (create with 201 and `Location`, list with the standard envelope, `q` over name, size and fabric, `sort` by `created_at` or `name`, and read one). Ownership comes through the pattern, as for clips and notes, so another user's project answers 404 (AT-7.8), and projects follow their pattern into Recently Deleted, back on restore, and away on delete forever (`ON DELETE CASCADE`). Alternative: store makes as a JSON list on the pattern. Not taken: notes need a row to point at.
+
+**Name is required; size and fabric are optional free text.** The story says "a name, size, and fabric description", and AT-7.2 tells makes apart by "a different name, size, or fabric description", so a name is what she sees first. A blank size or fabric is stored as null and shown as "Not recorded", since she may start a project before choosing fabric. Size is free text because sizing differs between designers. Lengths (200, 100, 1,000 characters) are guesses. Alternative: require all three. Not taken because it would block starting a project early; listed as follow-up 29.
+
+**Project names need not be unique.** AT-7.2 allows a second make of Pattern A that differs only in size or fabric. No business rule refuses a project, so no project endpoint answers 409.
+
+**Create and read only: no edit, delete or "finished" state.** AT-7.1 to AT-7.8 ask for none of them, and the constitution forbids widening scope (follow-up 30). Because projects are never deleted there is no soft-delete flag yet; adding one with a named transition endpoint is the constitution's pattern when it is needed.
+
+**A note belongs to a project through a nullable `project_id` on `notes`,** rather than a separate project-notes table. Null means a pattern note (AT-7.4). A project note is still tied to a page (AT-7.5), so the sidebar keeps reading one page at a time. `POST .../notes` takes an optional `project_id`; a project of another pattern answers 404 `project_not_found`. Editing changes only the text, so a note keeps its scope (follow-up 31). `GET .../notes` gains a `project_id` filter for one project's notes (AT-7.6). Migration `0012` adds the column; every existing note stays a pattern note. Alternative: a `scope` enum plus `project_id`. Not taken: the null already says "pattern", and two fields that must agree are a bug waiting to happen.
+
+**The chosen project lives in the URL (`?project=12`)** and is shared by the Projects list and the notes sidebar. A reload or a saved link reopens the same project (AT-7.7); someone else's link shows "Pattern not found", as any other pattern of hers would (AT-7.8). Choosing a project replaces the history entry instead of adding one, so Back still leaves the pattern. Alternatives: React state (lost on reload) or localStorage per pattern (a saved link would not carry it). Not taken.
+
+**The sidebar shows the pattern's notes and the chosen project's, as two labelled lists; another project's notes are never shown as this one's** (AT-7.6). With no project chosen it looks as it did before projects, showing pattern notes only, plus a line saying how many notes on the page belong to projects, so a project note is never silently lost from view. Each list has its own Add button ("Add a pattern note", "Add a note for Linen dress"), so where a new note goes is explicit. Alternative: one Add button with a "for the pattern / for this project" choice. Not taken: one more control in the form for every note, and easy to leave on the wrong setting.
+
+**The Projects list sits on the pattern page above the reader,** with each project's name, size and fabric and a "Show its notes" toggle (pressed state shown in text and underline, not colour alone). A newly saved project is chosen straight away, since the next thing she does is usually write notes for it. Alternative: a separate projects page. Not taken: the product owner works from the pattern, and the notes it controls are on the same page.
+
+**Projects go in the offline copy** with the PDF and notes, so a project note still says which project it belongs to without a connection (Story 10). Copies saved before this change have no projects and read as none until the pattern is opened online again. Projects are read-only offline, as notes are.
+
+**Fix after merge: the notes sheet sits above the reader toolbar.** On iPad-sized screens the Projects list pushes the reader's sticky toolbar further down the page, and until the page is scrolled the toolbar (z-40) lay across the bottom notes sheet (z-20) and covered its Add buttons; CI's AT-10.3 Playwright test caught it on main after PR #27. The sheet is now z-[45], above the toolbar and below dialogs (z-50). Scrolling the page still brings the toolbar up to the top, clear of the sheet. Alternative: move the Projects list below the reader. Not taken: on a long PDF she would have to scroll past every page to reach her projects.
+
+## Story 9: iPad touch and Pencil input
+
+Keep native touch panning and momentum scrolling in the PDF reader instead of adding a custom gesture library. Drawing and clipping keep exclusive pointer handling. Save the final Pencil pointer-up position and finish a stroke when capture is lost; clear the active pointer after release, including eraser gestures. Automated tests supplement, but do not replace, AT-9.1 through AT-9.6 on a real iPad in Safari. No numerical performance guarantee is asserted.
 
 ## 2026-10-21 — Hosting on Render
 
@@ -678,7 +808,7 @@ Jacob's Sprint 2 task: host the app on Render, for free. Jacob chose Supabase fo
 
 **The Supabase store keeps a local cache and still hands out a file path.** Uploads are written to `STORAGE_DIR` first, so the 100 MB check and the clean-up of half-written files work exactly as before, then sent to the bucket. Downloads are kept there too, so `GET /patterns/{id}/file` still uses `FileResponse` with byte ranges. Alternative: stream every download straight from Supabase. Not taken because it would change the `FileStore` interface, the service and the router for no gain at this scale. The cache has no size limit; it is emptied every time the free server sleeps.
 
-**A storage failure is a 503 `file_storage_unavailable`, not a 500.** This includes Supabase refusing a file over its 50 MB free-plan limit (follow-up 29). The host's own error text is logged, not shown, because it names the bucket and paths.
+**A storage failure is a 503 `file_storage_unavailable`, not a 500.** This includes Supabase refusing a file over its 50 MB free-plan limit (follow-up 33). The host's own error text is logged, not shown, because it names the bucket and paths.
 
 **The frontend is a Render static site that forwards `/api/*` to the backend.** Same origin is required: `onrender.com` is on the Public Suffix List, so two `*.onrender.com` services are different sites, and the `SameSite=Lax` session cookie would not be sent cross-site (Safari blocks third-party cookies outright). Alternative: run the nginx image as a second free web service. Not taken because it would also sleep, use the shared 750 free hours, and need nginx to proxy to an HTTPS host. *Not verified before the first deploy:* that Render's rewrite passes `Set-Cookie`, POST bodies of up to 50 MB, and the `.mjs` PDF.js worker's content type through. The deploy check and a manual sign-in plus upload test this.
 

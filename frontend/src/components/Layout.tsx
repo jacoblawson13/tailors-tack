@@ -1,10 +1,12 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet } from "react-router";
 import { Button } from "./Button";
 import { SignOutGuardContext, type SignOutHandler } from "./SignOutGuard";
 
 import { errorMessage } from "../api/client";
-import { useCurrentUser, useSignOut } from "../api/queries";
+import { queryKeys, useCurrentUser, useSignOut } from "../api/queries";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
   `inline-flex min-h-11 items-center rounded-md px-3 ${isActive ? "font-semibold underline underline-offset-4" : ""}`;
@@ -12,6 +14,18 @@ const navLink = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const { data: user } = useCurrentUser();
   const signOut = useSignOut();
+  const online = useOnlineStatus();
+  const queryClient = useQueryClient();
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) {
+      // An offline identity is provisional. Revalidate it against the server
+      // when the network returns before allowing further online work.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.currentUser });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
+    }
+    wasOnline.current = online;
+  }, [online, queryClient]);
   const signOutHandlerRef = useRef<SignOutHandler | null>(null);
 
   const registerSignOutHandler = useCallback((handler: SignOutHandler | null) => {
@@ -67,21 +81,33 @@ export function Layout() {
                 <span className="text-navy">Tailors</span> <span className="text-sky">Tac</span>
               </span>
             </Link>
+            {!online && (
+              <span
+                role="status"
+                className="rounded-md border border-amber-700/30 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950"
+              >
+                Offline — changes requiring internet are unavailable
+              </span>
+            )}
             {user && (
               <>
                 <NavLink to="/patterns" end className={navLink}>
                   My patterns
                 </NavLink>
-                <NavLink to="/patterns/new" className={navLink}>
-                  Add pattern
-                </NavLink>
-                <span className="px-2 text-sm text-muted">Signed in as {user.username}</span>
+                {online && (
+                  <NavLink to="/patterns/new" className={navLink}>
+                    Add pattern
+                  </NavLink>
+                )}
+                <span className="px-2 text-sm text-muted">
+                  {online ? "Signed in as" : "Offline reader:"} {user.username}
+                </span>
                 <Button
                   type="button"
                   variant="secondary"
                   className="px-3 transition-transform active:scale-[0.97]"
                   aria-busy={signOut.isPending}
-                  disabled={signOut.isPending}
+                  disabled={signOut.isPending || !online}
                   onClick={() => {
                     const continueSignOut = () => {
                       signOut.mutate();
@@ -97,7 +123,13 @@ export function Layout() {
                     continueSignOut();
                   }}
                 >
-                  <span aria-live="polite">{signOut.isPending ? "Signing out…" : "Sign out"}</span>
+                  <span aria-live="polite">
+                    {signOut.isPending
+                      ? "Signing out…"
+                      : online
+                        ? "Sign out"
+                        : "Reconnect to sign out"}
+                  </span>
                 </Button>
               </>
             )}

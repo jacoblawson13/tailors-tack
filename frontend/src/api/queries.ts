@@ -3,7 +3,18 @@
  * Components never call fetch or the API client directly.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+
+import {
+  clearOfflinePatterns,
+  getOfflinePattern,
+  getOfflineUser,
+  listOfflinePatterns,
+  offlineWriteGeneration,
+  rememberOfflineUser,
+  revokeOfflineWrites,
+  saveOfflinePattern,
+} from "../lib/offlineStorage";
 
 import {
   api,
@@ -13,7 +24,10 @@ import {
   type ClipCreate,
   type DesignerTagPage,
   type Note,
+  type NotePage,
   type Pattern,
+  type Project,
+  type ProjectPage,
   type Stroke,
   type StrokeCreate,
   type User,
@@ -36,6 +50,7 @@ export const queryKeys = {
   notes: (patternId: number) => ["patterns", patternId, "notes"] as const,
   notesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "notes", { pageNumber }] as const,
+  projects: (patternId: number) => ["patterns", patternId, "projects"] as const,
   strokesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
@@ -48,14 +63,37 @@ export const PAGE_SIZE = 25;
 /** The most notes the sidebar reads for one page (the API's maximum page size). */
 export const NOTES_PAGE_SIZE = 100;
 
+/** The most projects one request returns (the API's maximum page size). */
+export const PROJECTS_PAGE_SIZE = 100;
+
 /** The signed-in user, or null if nobody is signed in. Not signed in is not an error. */
 export function useCurrentUser() {
   return useQuery({
     queryKey: queryKeys.currentUser,
+    networkMode: "always", // Allow the offline identity lookup on a fresh browser launch.
     queryFn: async (): Promise<User | null> => {
-      const result = await api.GET("/api/v1/users/me");
-      if (result.response.status === 401) return null;
-      return unwrap(result);
+      if (!navigator.onLine && typeof indexedDB !== "undefined") {
+        const saved = await getOfflineUser().catch(() => undefined);
+        if (saved) return saved;
+        throw new Error("No previously verified offline reader is available on this device.");
+      }
+      try {
+        const result = await api.GET("/api/v1/users/me");
+        if (result.response.status === 401) {
+          revokeOfflineWrites();
+          await clearOfflinePatterns().catch(() => undefined);
+          return null;
+        }
+        const user = unwrap(result);
+        await rememberOfflineUser(user, offlineWriteGeneration()).catch(() => undefined);
+        return user;
+      } catch (error) {
+        if (isConnectionFailure(error)) {
+          const saved = await getOfflineUser().catch(() => undefined);
+          if (saved) return saved;
+        }
+        throw error;
+      }
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -72,7 +110,8 @@ export function useSignUp() {
   return useMutation({
     mutationFn: async (input: SignUpInput) =>
       unwrap(await api.POST("/api/v1/users", { body: input })),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      await rememberOfflineUser(user, offlineWriteGeneration()).catch(() => undefined);
       queryClient.setQueryData(queryKeys.currentUser, user);
     },
   });
@@ -88,7 +127,8 @@ export function useSignIn() {
   return useMutation({
     mutationFn: async (input: SignInInput) =>
       unwrap(await api.POST("/api/v1/sessions", { body: input })),
-    onSuccess: (user) => {
+    onSuccess: async (user) => {
+      await rememberOfflineUser(user, offlineWriteGeneration()).catch(() => undefined);
       queryClient.setQueryData(queryKeys.currentUser, user);
     },
   });
@@ -97,6 +137,7 @@ export function useSignIn() {
 export function useSignOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   return useMutation({
     mutationFn: async () => {
       const { response } = await api.DELETE("/api/v1/sessions/current");
@@ -104,26 +145,68 @@ export function useSignOut() {
         throw new ApiError(response.status, "sign_out_failed", "Could not sign out. Try again.");
       }
     },
-    onSuccess: () => {
-      // Forget everything that belonged to the signed-in user.
-      queryClient.removeQueries({ queryKey: queryKeys.patterns });
-      queryClient.removeQueries({ queryKey: queryKeys.designerTags });
-      queryClient.setQueryData(queryKeys.currentUser, null);
-      // Hook callbacks still run if the auth guard unmounts the sign-out button.
-      void navigate("/sign-in", { replace: true, flushSync: true });
+    onSuccess: async () => {
+      const previousUser = queryClient.getQueryData<User | null>(queryKeys.currentUser);
+      // Restore whichever authenticated page was open, including an unfinished
+      // upload form. The owner check in PublicOnly prevents cross-account leaks.
+      const protectedPage = /^\/patterns(?:\/(?:new|deleted|[1-9]\d*))?$/.test(location.pathname);
+      const returnState =
+        previousUser && protectedPage
+          ? { from: location.pathname + location.search + location.hash, ownerId: previousUser.id }
+          : undefined;
+      revokeOfflineWrites();
+      // The server session has ended. Remove the offline copies before leaving the page.
+      // Even if device storage is unavailable, never keep the previous user signed in.
+      try {
+        await clearOfflinePatterns();
+      } finally {
+        queryClient.removeQueries({ queryKey: queryKeys.patterns });
+        queryClient.removeQueries({ queryKey: queryKeys.designerTags });
+        queryClient.removeQueries({ queryKey: ["offline-copy"] });
+        queryClient.setQueryData(queryKeys.currentUser, null);
+        void navigate("/sign-in", { replace: true, flushSync: true, state: returnState });
+      }
     },
   });
 }
 
 export function usePatterns(page: number, q = "") {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.patternPage(page, q),
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/api/v1/patterns", {
-          params: { query: { page, q, page_size: PAGE_SIZE, sort: "-created_at" } },
-        }),
-      ),
+    networkMode: "always",
+    queryFn: async () => {
+      const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
+      const savedPage = async () => {
+        if (ownerId === undefined) throw new Error("You must sign in before reading patterns.");
+        const all = await listOfflinePatterns(ownerId);
+        const needle = q.trim().toLocaleLowerCase();
+        const items = all
+          .filter((pattern) =>
+            [pattern.title, pattern.designer ?? "", ...pattern.designer_tags].some((field) =>
+              field.toLocaleLowerCase().includes(needle),
+            ),
+          )
+          .sort((left, right) => right.created_at.localeCompare(left.created_at));
+        return {
+          items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+          total: items.length,
+          page,
+          page_size: PAGE_SIZE,
+        };
+      };
+      if (!navigator.onLine) return savedPage();
+      try {
+        return unwrap(
+          await api.GET("/api/v1/patterns", {
+            params: { query: { page, q, page_size: PAGE_SIZE, sort: "-created_at" } },
+          }),
+        );
+      } catch (error) {
+        if (isConnectionFailure(error)) return savedPage();
+        throw error;
+      }
+    },
   });
 }
 
@@ -219,13 +302,47 @@ export function useDeletePatternForever() {
   });
 }
 
+/** Cache reads are allowed only for an already verified signed-in account. */
+async function cachedIfDisconnected<T>(
+  ownerId: number | undefined,
+  patternId: number,
+  pick: (saved: NonNullable<Awaited<ReturnType<typeof getOfflinePattern>>>) => T,
+): Promise<T | undefined> {
+  if (ownerId === undefined || typeof indexedDB === "undefined") return undefined;
+  const saved = await getOfflinePattern(ownerId, patternId).catch(() => undefined);
+  return saved ? pick(saved) : undefined;
+}
+
+/** Never replace an API authorization failure with previously saved private content. */
+function isConnectionFailure(error: unknown): boolean {
+  // 401/403/404 are authoritative server responses, never offline fallbacks.
+  if (error instanceof ApiError) return false;
+  return !navigator.onLine || error instanceof TypeError;
+}
+
 export function usePattern(id: number) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.pattern(id),
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/api/v1/patterns/{pattern_id}", { params: { path: { pattern_id: id } } }),
-      ),
+    networkMode: "always", // IndexedDB fallback must run while the browser is offline.
+    queryFn: async (): Promise<Pattern> => {
+      const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
+      if (!navigator.onLine) {
+        const saved = await cachedIfDisconnected(ownerId, id, (record) => record.pattern);
+        if (saved) return saved;
+      }
+      try {
+        return unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}", { params: { path: { pattern_id: id } } }),
+        );
+      } catch (error) {
+        if (isConnectionFailure(error)) {
+          const saved = await cachedIfDisconnected(ownerId, id, (record) => record.pattern);
+          if (saved) return saved;
+        }
+        throw error;
+      }
+    },
   });
 }
 
@@ -263,20 +380,93 @@ export function saveReadingPositionForBrowserExit(patternId: number, page: numbe
 
 /** The pattern's PDF file itself. */
 export function usePatternFile(id: number, enabled = true) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.patternFile(id),
     enabled,
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/api/v1/patterns/{pattern_id}/file", {
-          params: { path: { pattern_id: id } },
-          parseAs: "blob",
-        }),
-      ),
-    // A PDF can be 100 MB. Never refetch it behind her back, and drop it from
-    // memory as soon as she leaves the pattern.
+    networkMode: "always",
+    queryFn: async (): Promise<Blob> => {
+      const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
+      if (!navigator.onLine) {
+        const saved = await cachedIfDisconnected(ownerId, id, (record) => record.pdf);
+        if (saved) return saved;
+      }
+      try {
+        return unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/file", {
+            params: { path: { pattern_id: id } },
+            parseAs: "blob",
+          }),
+        );
+      } catch (error) {
+        if (isConnectionFailure(error)) {
+          const saved = await cachedIfDisconnected(ownerId, id, (record) => record.pdf);
+          if (saved) return saved;
+        }
+        throw error;
+      }
+    },
+    // A PDF can be 100 MB. Don't silently refetch; release its in-memory copy
+    // when the viewer closes. IndexedDB, not the query cache, owns persistence.
     staleTime: Infinity,
     gcTime: 0,
+  });
+}
+
+/** Complete read-only snapshot of notes; used to make every page available offline. */
+export function useOfflineCopy(
+  patternId: number,
+  pattern: Pattern | undefined,
+  pdf: Blob | undefined,
+) {
+  const { data: owner } = useCurrentUser();
+  return useQuery({
+    queryKey: ["offline-copy", owner?.id, patternId],
+    networkMode: "always",
+    enabled: Boolean(owner && pattern && pdf && typeof indexedDB !== "undefined"),
+    retry: false,
+    staleTime: Infinity,
+    queryFn: async () => {
+      if (!owner || !pattern || !pdf) throw new Error("Pattern is not loaded.");
+      if (!navigator.onLine) {
+        const cached = await getOfflinePattern(owner.id, patternId);
+        if (!cached) throw new Error("This pattern was not fully saved before going offline.");
+        return cached.savedAt;
+      }
+      const generation = offlineWriteGeneration();
+      const notes: Note[] = [];
+      // page_number omitted intentionally: gather notes from ALL pages, not the open page.
+      for (let page = 1; ; page += 1) {
+        const response = unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/notes", {
+            params: {
+              path: { pattern_id: patternId },
+              query: { page, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
+            },
+          }),
+        );
+        notes.push(...response.items);
+        if (notes.length >= response.total) break;
+        if (response.items.length === 0) throw new Error("Incomplete notes list.");
+      }
+      // Project names go with the notes, so a project's notes still say whose they are.
+      const projects: Project[] = [];
+      for (let page = 1; ; page += 1) {
+        const response = unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/projects", {
+            params: {
+              path: { pattern_id: patternId },
+              query: { page, page_size: PROJECTS_PAGE_SIZE, sort: "created_at" },
+            },
+          }),
+        );
+        projects.push(...response.items);
+        if (projects.length >= response.total) break;
+        if (response.items.length === 0) throw new Error("Incomplete projects list.");
+      }
+      await saveOfflinePattern(owner.id, pattern, pdf, notes, projects, generation);
+      return new Date().toISOString();
+    },
   });
 }
 
@@ -447,34 +637,148 @@ export function useDeleteClip(patternId: number) {
 
 /** The notes for one page of a pattern, oldest first: what the notes sidebar shows. */
 export function useNotes(patternId: number, pageNumber: number) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.notesOnPage(patternId, pageNumber),
-    queryFn: async () =>
+    networkMode: "always",
+    queryFn: async (): Promise<NotePage> => {
+      const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
+      const cachedPage = async (): Promise<NotePage | undefined> => {
+        const notes = await cachedIfDisconnected(ownerId, patternId, (record) =>
+          record.notes.filter((note) => note.page_number === pageNumber),
+        );
+        return notes
+          ? {
+              items: notes.slice(0, NOTES_PAGE_SIZE),
+              total: notes.length,
+              page: 1,
+              page_size: NOTES_PAGE_SIZE,
+            }
+          : undefined;
+      };
+      if (!navigator.onLine) {
+        const saved = await cachedPage();
+        if (saved) return saved;
+      }
+      try {
+        return unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/notes", {
+            params: {
+              path: { pattern_id: patternId },
+              query: { page_number: pageNumber, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
+            },
+          }),
+        );
+      } catch (error) {
+        if (isConnectionFailure(error)) {
+          const saved = await cachedPage();
+          if (saved) return saved;
+        }
+        throw error;
+      }
+    },
+  });
+}
+
+/**
+ * Every project of a pattern, oldest first: each time she has made it. Read from the
+ * device's offline copy when there is no connection.
+ */
+export function useProjects(patternId: number) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: queryKeys.projects(patternId),
+    networkMode: "always",
+    queryFn: async (): Promise<ProjectPage> => {
+      const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
+      const cachedProjects = async (): Promise<ProjectPage | undefined> => {
+        const projects = await cachedIfDisconnected(
+          ownerId,
+          patternId,
+          (record) => record.projects ?? [],
+        );
+        return projects
+          ? {
+              items: projects.slice(0, PROJECTS_PAGE_SIZE),
+              total: projects.length,
+              page: 1,
+              page_size: PROJECTS_PAGE_SIZE,
+            }
+          : undefined;
+      };
+      if (!navigator.onLine) {
+        const saved = await cachedProjects();
+        if (saved) return saved;
+      }
+      try {
+        return unwrap(
+          await api.GET("/api/v1/patterns/{pattern_id}/projects", {
+            params: {
+              path: { pattern_id: patternId },
+              query: { page_size: PROJECTS_PAGE_SIZE, sort: "created_at" },
+            },
+          }),
+        );
+      } catch (error) {
+        if (isConnectionFailure(error)) {
+          const saved = await cachedProjects();
+          if (saved) return saved;
+        }
+        throw error;
+      }
+    },
+  });
+}
+
+export interface ProjectInput {
+  name: string;
+  size: string;
+  fabric: string;
+}
+
+export function useCreateProject(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: ProjectInput): Promise<Project> =>
       unwrap(
-        await api.GET("/api/v1/patterns/{pattern_id}/notes", {
-          params: {
-            path: { pattern_id: patternId },
-            query: { page_number: pageNumber, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
-          },
+        await api.POST("/api/v1/patterns/{pattern_id}/projects", {
+          params: { path: { pattern_id: patternId } },
+          body: input,
         }),
       ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects(patternId) });
+      void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
+    },
   });
 }
 
 /** Any change to a note refreshes the notes of every page of that pattern. */
 function useRefreshNotes(patternId: number) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: queryKeys.notes(patternId) });
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.notes(patternId) });
+    void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
+  };
 }
 
 export function useCreateNote(patternId: number) {
   const refresh = useRefreshNotes(patternId);
   return useMutation({
-    mutationFn: async ({ pageNumber, body }: { pageNumber: number; body: string }): Promise<Note> =>
+    mutationFn: async ({
+      pageNumber,
+      body,
+      projectId = null,
+    }: {
+      pageNumber: number;
+      body: string;
+      /** Null for a note about the pattern; a project's id for a note about that make. */
+      projectId?: number | null;
+    }): Promise<Note> =>
       unwrap(
         await api.POST("/api/v1/patterns/{pattern_id}/notes", {
           params: { path: { pattern_id: patternId } },
-          body: { page_number: pageNumber, body },
+          body: { page_number: pageNumber, body, project_id: projectId },
         }),
       ),
     onSuccess: refresh,

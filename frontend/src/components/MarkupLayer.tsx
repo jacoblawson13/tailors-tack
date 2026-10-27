@@ -244,9 +244,32 @@ export function MarkupLayer({
           }}
           onPointerUp={(event) => {
             if (event.pointerId !== activePointer.current) return;
+            // Pointer-up can contain the last position after Safari drops the last move.
+            // Add it before saving so fast or short Pencil strokes are not shortened.
+            const points = pointsOf(event);
             activePointer.current = null;
-            if (tool === "eraser") finishSweep();
-            else finishLine();
+            if (tool === "eraser") {
+              eraseAt(points, screenSize(event));
+              finishSweep();
+            } else if (live.current) {
+              const size = screenSize(event);
+              const extended = points.reduce(
+                (line, point) => extendLine(line, point, size),
+                live.current.points,
+              );
+              if (extended !== live.current.points) {
+                live.current = { ...live.current, points: extended };
+                setDrafts((all) =>
+                  all.map((draft) =>
+                    draft.key === live.current?.key ? { ...draft, points: extended } : draft,
+                  ),
+                );
+              }
+              activePointer.current = null;
+              finishLine();
+            } else {
+              activePointer.current = null;
+            }
           }}
           onPointerCancel={(event) => {
             // The browser took the pointer away (a system gesture): drop the line.
@@ -256,6 +279,13 @@ export function MarkupLayer({
             live.current = null;
             if (tool === "eraser") finishSweep();
             else if (dropped) setDrafts((all) => all.filter((d) => d.key !== dropped.key));
+          }}
+          onLostPointerCapture={(event) => {
+            // Safari can release capture before delivering a final pointer-up event.
+            if (event.pointerId !== activePointer.current) return;
+            activePointer.current = null;
+            if (tool === "eraser") finishSweep();
+            else finishLine();
           }}
         />
       )}

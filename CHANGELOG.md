@@ -21,6 +21,7 @@
   - Error messages have a red "!" icon and a soft red background; confirm panels are rounded white cards with a light shadow.
 
 ### Fixed
+- Notes sheet on iPad-sized screens: the reader toolbar no longer covers the sheet's Add buttons before the page is scrolled (found by CI after projects were added).
 - The clips whiteboard fetches every API page instead of silently omitting clips after the first 100.
 - Library pagination preserves search and clip filters; search navigation uses the DOM router’s synchronous update path.
 - Signing out no longer races authentication guards and unexpectedly returns to the prior protected page after the next sign-in.
@@ -39,6 +40,10 @@
 - A viewer test that could fail on a slow machine: the fake scroll position is now reported to observers created after a scroll, as a real browser does.
 
 ### Added
+- Projects (backlog item 7): record each time you make a pattern, with a name, size and fabric description, in a Projects list on the pattern. A pattern can have any number of projects.
+- Notes can belong to the pattern or to one project. Choosing a project shows its notes in the sidebar beside the pattern's own notes, each with its own Add button; another project's notes are never shown as this one's. The chosen project is kept in the address (`?project=`), so a reload or saved link reopens it.
+- Projects are saved in the offline copy with the PDF and notes, and are read-only while offline.
+- API: `POST/GET /api/v1/patterns/{id}/projects`, `GET /api/v1/patterns/{id}/projects/{project_id}`; notes take an optional `project_id` and the notes list a `project_id` filter. Migration `0012`.
 - Backlog 4: persisted clip tags with accessible add/remove/save editors on the whiteboard and the whole-library Clips view; migration 0011 preserves existing data.
 - Search the whole library by title, designer, Designer Tags, or clip tags. The All clips view searches clip titles too and supports an exact clip-tag filter across patterns, combined with search and pagination.
 - Lazy cropped PDF previews and source-pattern links for library-wide clip results.
@@ -138,3 +143,10 @@
 
 - Fixed sign-out navigation and cleared saved tags between accounts, with a delayed-response regression test.
 - Made deployment restart checks ordered and health-state matching exact.
+
+## 2026-10-26 - Story 9 iPad reading and Pencil input
+
+- Enable native touch panning and momentum scrolling in the PDF reading area.
+- Suppress Safari touch callouts during clipping; accept pen and touch pointer input.
+- Preserve the final Pencil stroke position and handle lost pointer capture.
+- Add a regression test for the final saved Pencil position. Real iPad Safari acceptance testing remains pending.

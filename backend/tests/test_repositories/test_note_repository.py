@@ -5,9 +5,11 @@ from sqlalchemy.orm import Session
 
 from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
+from app.models.project import Project
 from app.models.user import User
 from app.repositories.note_repository import NoteRepository
 from app.repositories.pattern_repository import PatternRepository
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.user_repository import UserRepository
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -249,3 +251,22 @@ def test_pagination_boundaries(
 
     assert [n.body for n in result.items] == expected
     assert result.total == 5
+
+
+# --- Filter by project (backlog item 7) ---------------------------------------------
+
+
+def test_project_filter_returns_only_that_projects_notes(
+    db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    project_one = ProjectRepository(db_session).add(Project(pattern_id=pattern.id, name="One"))
+    project_two = ProjectRepository(db_session).add(Project(pattern_id=pattern.id, name="Two"))
+    repo = NoteRepository(db_session)
+    repo.add(Note(pattern_id=pattern.id, page_number=1, body="Pattern note"))
+    repo.add(Note(pattern_id=pattern.id, project_id=project_one.id, page_number=1, body="One"))
+    repo.add(Note(pattern_id=pattern.id, project_id=project_two.id, page_number=1, body="Two"))
+
+    assert _bodies(db_session, owner, pattern, project_id=project_one.id) == ["One"]
+    assert _bodies(db_session, owner, pattern, project_id=project_two.id) == ["Two"]
+    # Without the filter, every note of the pattern, whichever it belongs to.
+    assert _bodies(db_session, owner, pattern) == ["Pattern note", "One", "Two"]

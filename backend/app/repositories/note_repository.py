@@ -66,6 +66,7 @@ class NoteRepository:
         pattern_id: int,
         *,
         page_number: int | None,
+        project_id: int | None = None,
         q: str | None,
         sort: NoteSort,
         page: int,
@@ -74,6 +75,8 @@ class NoteRepository:
         filters = _visible_to(owner_id, pattern_id)
         if page_number is not None:
             filters.append(Note.page_number == page_number)
+        if project_id is not None:
+            filters.append(Note.project_id == project_id)
         if q:
             # Case-insensitive "contains", with % and _ taken literally.
             filters.append(func.lower(Note.body).contains(q.lower(), autoescape=True))

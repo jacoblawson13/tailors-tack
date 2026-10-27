@@ -1,14 +1,15 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
-import { useDesignerTags, useUploadPattern } from "../api/queries";
+import { useCurrentUser, useDesignerTags, useUploadPattern } from "../api/queries";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { DesignerTagsField } from "../components/DesignerTagsField";
 import { FileField } from "../components/FileField";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
+import { forgetUploadDraft, readUploadDraft, rememberUploadDraft } from "../lib/sessionUploadDraft";
 import {
   hasErrors,
   validateDesigner,
@@ -28,17 +29,34 @@ const FIELD_FOR_CODE: Record<string, Field> = {
 
 export function UploadPage() {
   const navigate = useNavigate();
+  // RequireAuth has already loaded this identity before mounting UploadPage.
+  const { data: currentUser } = useCurrentUser();
+  const ownerId = currentUser?.id;
+  const [restoredDraft] = useState(() => readUploadDraft(ownerId));
   const upload = useUploadPattern();
   const savedTags = useDesignerTags();
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
 
-  const [title, setTitle] = useState("");
-  const [designer, setDesigner] = useState("");
-  const [designerTags, setDesignerTags] = useState<string[]>([]);
-  const [file, setFile] = useState<File | null>(null);
-  const [errors, setErrors] = useState<FieldErrors<Field>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [title, setTitle] = useState(restoredDraft?.title ?? "");
+  const [designer, setDesigner] = useState(restoredDraft?.designer ?? "");
+  const [designerTags, setDesignerTags] = useState<string[]>(restoredDraft?.designerTags ?? []);
+  const [customTag, setCustomTag] = useState(restoredDraft?.customTag ?? "");
+  const [file, setFile] = useState<File | null>(restoredDraft?.file ?? null);
+  const [errors, setErrors] = useState<FieldErrors<Field>>(restoredDraft?.errors ?? {});
+  const [formError, setFormError] = useState<string | null>(restoredDraft?.formError ?? null);
+
+  useEffect(() => {
+    rememberUploadDraft(ownerId, {
+      title,
+      designer,
+      designerTags,
+      customTag,
+      file,
+      errors,
+      formError,
+    });
+  }, [ownerId, title, designer, designerTags, customTag, file, errors, formError]);
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -57,6 +75,7 @@ export function UploadPage() {
       { title: title.trim(), designer: designer.trim(), designerTags, file },
       {
         onSuccess: (pattern) => {
+          forgetUploadDraft(ownerId);
           const state: AddedState = { added: pattern.title };
           void navigate("/patterns", { state });
         },
@@ -114,6 +133,8 @@ export function UploadPage() {
         <DesignerTagsField
           value={designerTags}
           onChange={setDesignerTags}
+          customTagValue={customTag}
+          onCustomTagChange={setCustomTag}
           savedTags={savedTags.data?.items.map(({ tag }) => tag)}
           disabled={upload.isPending}
         />
@@ -121,6 +142,7 @@ export function UploadPage() {
           label="Pattern PDF"
           hint="PDF files up to 100 MB."
           error={errors.file}
+          selectedFile={file}
           onChange={setFile}
         />
         {upload.isPending && (

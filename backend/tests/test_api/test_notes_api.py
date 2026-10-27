@@ -7,7 +7,7 @@ from tests.conftest import sign_up, upload
 
 pytestmark = pytest.mark.anyio
 
-NOTE_FIELDS = {"id", "pattern_id", "page_number", "body", "created_at"}
+NOTE_FIELDS = {"id", "pattern_id", "project_id", "page_number", "body", "created_at"}
 
 
 @pytest.fixture
@@ -44,8 +44,9 @@ async def test_create_returns_201_with_location_and_note(
     data = response.json()
     assert set(data) == NOTE_FIELDS
     assert response.headers["location"] == f"{_notes(pattern_id)}/{data['id']}"
-    assert (data["pattern_id"], data["page_number"], data["body"]) == (
+    assert (data["pattern_id"], data["project_id"], data["page_number"], data["body"]) == (
         pattern_id,
+        None,
         4,
         "Ease the sleeve cap",
     )

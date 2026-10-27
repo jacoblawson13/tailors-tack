@@ -247,7 +247,7 @@ export interface paths {
     put?: never;
     /**
      * Create Note
-     * @description Save a typed note for one page of the pattern.
+     * @description Save a typed note for one page of the pattern, or of one of its projects.
      */
     post: operations["create_note_api_v1_patterns__pattern_id__notes_post"];
     delete?: never;
@@ -276,6 +276,47 @@ export interface paths {
      * @description Replace the note's text.
      */
     patch: operations["edit_note_api_v1_patterns__pattern_id__notes__note_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/projects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Projects
+     * @description This pattern's projects, oldest first by default. Never another pattern's.
+     */
+    get: operations["list_projects_api_v1_patterns__pattern_id__projects_get"];
+    put?: never;
+    /**
+     * Create Project
+     * @description Record one time she makes this pattern: a name, the size and the fabric.
+     */
+    post: operations["create_project_api_v1_patterns__pattern_id__projects_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/projects/{project_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Project */
+    get: operations["read_project_api_v1_patterns__pattern_id__projects__project_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/patterns/{pattern_id}/reading-position": {
@@ -674,10 +715,15 @@ export interface components {
        * @example 4
        */
       page_number: number;
+      /**
+       * Project Id
+       * @example null
+       */
+      project_id?: number | null;
     };
     /**
      * NoteEdit
-     * @description Only the text changes. The note stays on its page.
+     * @description Only the text changes. The note stays on its page and with its project.
      */
     NoteEdit: {
       /**
@@ -701,6 +747,8 @@ export interface components {
       page_number: number;
       /** Pattern Id */
       pattern_id: number;
+      /** Project Id */
+      project_id: number | null;
     };
     /**
      * NoteSort
@@ -745,6 +793,17 @@ export interface components {
     Page_PatternRead_: {
       /** Items */
       items: components["schemas"]["PatternRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** Page[ProjectRead] */
+    Page_ProjectRead_: {
+      /** Items */
+      items: components["schemas"]["ProjectRead"][];
       /** Page */
       page: number;
       /** Page Size */
@@ -827,6 +886,48 @@ export interface components {
       | "-created_at"
       | "deleted_at"
       | "-deleted_at";
+    /** ProjectCreate */
+    ProjectCreate: {
+      /**
+       * Fabric
+       * @example Mid-weight washed linen, olive
+       */
+      fabric?: string | null;
+      /**
+       * Name
+       * @example Linen summer dress
+       */
+      name: string;
+      /**
+       * Size
+       * @example 12, graded to 14 at the hip
+       */
+      size?: string | null;
+    };
+    /** ProjectRead */
+    ProjectRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Fabric */
+      fabric: string | null;
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Pattern Id */
+      pattern_id: number;
+      /** Size */
+      size: string | null;
+    };
+    /**
+     * ProjectSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    ProjectSort: "created_at" | "-created_at" | "name" | "-name";
     /** ReadingPositionUpdate */
     ReadingPositionUpdate: {
       /** Page */
@@ -1820,6 +1921,8 @@ export interface operations {
       query?: {
         /** @description Only the notes for this page of the PDF. */
         page_number?: number | null;
+        /** @description Only the notes belonging to this project. */
+        project_id?: number | null;
         /** @description Search note text. */
         q?: string | null;
         sort?: components["schemas"]["NoteSort"];
@@ -1852,7 +1955,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description No such pattern or note in her library */
+      /** @description No such pattern, note or project in her library */
       404: {
         headers: {
           [name: string]: unknown;
@@ -1905,7 +2008,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description No such pattern or note in her library */
+      /** @description No such pattern, note or project in her library */
       404: {
         headers: {
           [name: string]: unknown;
@@ -1955,7 +2058,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description No such pattern or note in her library */
+      /** @description No such pattern, note or project in her library */
       404: {
         headers: {
           [name: string]: unknown;
@@ -2003,7 +2106,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description No such pattern or note in her library */
+      /** @description No such pattern, note or project in her library */
       404: {
         headers: {
           [name: string]: unknown;
@@ -2057,7 +2160,165 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description No such pattern or note in her library */
+      /** @description No such pattern, note or project in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_projects_api_v1_patterns__pattern_id__projects_get: {
+    parameters: {
+      query?: {
+        /** @description Search name, size and fabric. */
+        q?: string | null;
+        sort?: components["schemas"]["ProjectSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ProjectRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or project in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_project_api_v1_patterns__pattern_id__projects_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or project in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No name, or a field too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_project_api_v1_patterns__pattern_id__projects__project_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or project in her library */
       404: {
         headers: {
           [name: string]: unknown;

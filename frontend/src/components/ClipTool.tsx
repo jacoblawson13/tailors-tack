@@ -111,11 +111,12 @@ export function ClipSelector({
       aria-label={`Select an area on page ${String(pageNumber)}`}
       aria-describedby={hintId}
       tabIndex={0}
-      // touch-none stops a drag from scrolling the page instead of drawing.
-      className="absolute inset-0 cursor-crosshair touch-none select-none focus-visible:outline-4 focus-visible:outline-thread"
+      // touch-none stops a drag from scrolling the page instead of drawing. Explicit
+      // gesture suppression keeps Apple Pencil and fingers from triggering Safari actions.
+      className="absolute inset-0 cursor-crosshair touch-none select-none [-webkit-touch-callout:none] focus-visible:outline-4 focus-visible:outline-thread"
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (event.pointerType === "mouse" && event.button !== 0) return;
         const point = pointAt(event);
         if (!point) return;
         event.currentTarget.setPointerCapture(event.pointerId);

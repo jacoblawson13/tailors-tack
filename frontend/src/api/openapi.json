@@ -331,6 +331,21 @@
             "minimum": 1.0,
             "title": "Page Number",
             "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              null
+            ],
+            "title": "Project Id"
           }
         },
         "required": [
@@ -341,7 +356,7 @@
         "type": "object"
       },
       "NoteEdit": {
-        "description": "Only the text changes. The note stays on its page.",
+        "description": "Only the text changes. The note stays on its page and with its project.",
         "properties": {
           "body": {
             "examples": [
@@ -381,11 +396,23 @@
           "pattern_id": {
             "title": "Pattern Id",
             "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           }
         },
         "required": [
           "id",
           "pattern_id",
+          "project_id",
           "page_number",
           "body",
           "created_at"
@@ -526,6 +553,37 @@
           "page_size"
         ],
         "title": "Page[PatternRead]",
+        "type": "object"
+      },
+      "Page_ProjectRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[ProjectRead]",
         "type": "object"
       },
       "Page_StrokeRead_": {
@@ -732,6 +790,118 @@
           "-deleted_at"
         ],
         "title": "PatternSort",
+        "type": "string"
+      },
+      "ProjectCreate": {
+        "properties": {
+          "fabric": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Mid-weight washed linen, olive"
+            ],
+            "title": "Fabric"
+          },
+          "name": {
+            "examples": [
+              "Linen summer dress"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "12, graded to 14 at the hip"
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProjectCreate",
+        "type": "object"
+      },
+      "ProjectRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fabric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fabric"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pattern_id": {
+            "title": "Pattern Id",
+            "type": "integer"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "id",
+          "pattern_id",
+          "name",
+          "size",
+          "fabric",
+          "created_at"
+        ],
+        "title": "ProjectRead",
+        "type": "object"
+      },
+      "ProjectSort": {
+        "description": "Whitelisted sort keys. A leading '-' means descending.",
+        "enum": [
+          "created_at",
+          "-created_at",
+          "name",
+          "-name"
+        ],
+        "title": "ProjectSort",
         "type": "string"
       },
       "ReadingPositionUpdate": {
@@ -2405,6 +2575,25 @@
             }
           },
           {
+            "description": "Only the notes belonging to this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the notes belonging to this project.",
+              "title": "Project Id"
+            }
+          },
+          {
             "description": "Search note text.",
             "in": "query",
             "name": "q",
@@ -2485,7 +2674,7 @@
                 }
               }
             },
-            "description": "No such pattern or note in her library"
+            "description": "No such pattern, note or project in her library"
           },
           "422": {
             "content": {
@@ -2504,7 +2693,7 @@
         ]
       },
       "post": {
-        "description": "Save a typed note for one page of the pattern.",
+        "description": "Save a typed note for one page of the pattern, or of one of its projects.",
         "operationId": "create_note_api_v1_patterns__pattern_id__notes_post",
         "parameters": [
           {
@@ -2556,7 +2745,7 @@
                 }
               }
             },
-            "description": "No such pattern or note in her library"
+            "description": "No such pattern, note or project in her library"
           },
           "422": {
             "content": {
@@ -2620,7 +2809,7 @@
                 }
               }
             },
-            "description": "No such pattern or note in her library"
+            "description": "No such pattern, note or project in her library"
           },
           "422": {
             "content": {
@@ -2689,7 +2878,7 @@
                 }
               }
             },
-            "description": "No such pattern or note in her library"
+            "description": "No such pattern, note or project in her library"
           },
           "422": {
             "content": {
@@ -2769,7 +2958,7 @@
                 }
               }
             },
-            "description": "No such pattern or note in her library"
+            "description": "No such pattern, note or project in her library"
           },
           "422": {
             "content": {
@@ -2785,6 +2974,262 @@
         "summary": "Edit Note",
         "tags": [
           "notes"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/projects": {
+      "get": {
+        "description": "This pattern's projects, oldest first by default. Never another pattern's.",
+        "operationId": "list_projects_api_v1_patterns__pattern_id__projects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Search name, size and fabric.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search name, size and fabric.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectSort",
+              "default": "created_at"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProjectRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or project in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Projects",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "Record one time she makes this pattern: a name, the size and the fabric.",
+        "operationId": "create_project_api_v1_patterns__pattern_id__projects_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or project in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No name, or a field too long"
+          }
+        },
+        "summary": "Create Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/projects/{project_id}": {
+      "get": {
+        "operationId": "read_project_api_v1_patterns__pattern_id__projects__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or project in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Read Project",
+        "tags": [
+          "projects"
         ]
       }
     },

@@ -5,6 +5,7 @@ import { Button } from "./Button";
 
 export interface FromState {
   from?: string;
+  ownerId?: number;
 }
 
 function CheckingSignIn() {
@@ -46,10 +47,14 @@ export function RequireAuth() {
  */
 export function PublicOnly() {
   const location = useLocation();
-  const from = (location.state as FromState | null)?.from ?? "/patterns";
+  const state = location.state as FromState | null;
   const { data: user, isPending } = useCurrentUser();
 
   if (isPending) return <CheckingSignIn />;
-  if (user) return <Navigate to={from} replace />;
+  if (user) {
+    const matchesOriginalReader = state?.ownerId === undefined || state.ownerId === user.id;
+    const from = matchesOriginalReader ? (state?.from ?? "/patterns") : "/patterns";
+    return <Navigate to={from} replace />;
+  }
   return <Outlet />;
 }

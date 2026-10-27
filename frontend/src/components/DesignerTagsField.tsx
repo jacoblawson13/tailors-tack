@@ -20,14 +20,23 @@ export function DesignerTagsField({
   onChange,
   savedTags = [],
   disabled = false,
+  customTagValue,
+  onCustomTagChange,
 }: {
   value: string[];
   onChange: (tags: string[]) => void;
   savedTags?: string[];
   disabled?: boolean;
+  customTagValue?: string;
+  onCustomTagChange?: (tag: string) => void;
 }) {
   const id = useId();
-  const [customTag, setCustomTag] = useState("");
+  const [localCustomTag, setLocalCustomTag] = useState("");
+  const customTag = customTagValue ?? localCustomTag;
+  const setCustomTag = (next: string) => {
+    if (onCustomTagChange) onCustomTagChange(next);
+    else setLocalCustomTag(next);
+  };
   const [message, setMessage] = useState<string | null>(null);
   const availableTags = [
     ...DESIGNER_TAG_PRESETS,
