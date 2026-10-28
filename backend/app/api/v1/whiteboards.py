@@ -94,3 +94,16 @@ def place_clip(
             f"/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}/items/{clip_id}"
         )
     return WhiteboardItemRead.model_validate(placement.item)
+
+
+@router.delete("/{whiteboard_id}/items/{clip_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_clip(
+    pattern_id: int,
+    whiteboard_id: int,
+    clip_id: int,
+    user: CurrentUser,
+    service: WhiteboardServiceDep,
+) -> Response:
+    """Take a clip off the board. The clip stays in the pattern, back in the sidebar."""
+    service.remove(user, pattern_id, whiteboard_id, clip_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

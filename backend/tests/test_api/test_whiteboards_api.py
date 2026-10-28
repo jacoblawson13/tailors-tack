@@ -252,3 +252,66 @@ async def test_placing_when_signed_out_returns_401(client: httpx.AsyncClient) ->
     response = await client.put(_item(1, 1, 1), json={"x": 0, "y": 0})
 
     assert response.status_code == 401
+
+
+# --- DELETE /patterns/{id}/whiteboards/{board_id}/items/{clip_id} ------------------
+
+
+async def test_removing_a_clip_returns_204_and_keeps_the_clip(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    board_id = await _board_id(client, pattern_id)
+    clip_id = await _clip_id(client, pattern_id)
+    await client.put(_item(pattern_id, board_id, clip_id), json={"x": 10, "y": 20})
+
+    response = await client.delete(_item(pattern_id, board_id, clip_id))
+
+    assert response.status_code == 204
+    assert response.content == b""
+    board = (await client.get(f"{_boards(pattern_id)}/{board_id}")).json()
+    assert board["items"] == []
+    clip = await client.get(f"/api/v1/patterns/{pattern_id}/clips/{clip_id}")
+    assert clip.status_code == 200
+
+
+async def test_removing_a_clip_not_on_the_board_returns_404(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    board_id = await _board_id(client, pattern_id)
+    clip_id = await _clip_id(client, pattern_id)
+
+    response = await client.delete(_item(pattern_id, board_id, clip_id))
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "clip_not_found"
+
+
+async def test_removing_from_a_missing_board_returns_404(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    clip_id = await _clip_id(client, pattern_id)
+
+    response = await client.delete(_item(pattern_id, 999999, clip_id))
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "whiteboard_not_found"
+
+
+async def test_another_user_cannot_remove_her_clip(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    board_id = await _board_id(client, pattern_id)
+    clip_id = await _clip_id(client, pattern_id)
+    await client.put(_item(pattern_id, board_id, clip_id), json={"x": 0, "y": 0})
+    await _switch_to_new_user(client)
+
+    response = await client.delete(_item(pattern_id, board_id, clip_id))
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
+
+
+async def test_removing_when_signed_out_returns_401(client: httpx.AsyncClient) -> None:
+    response = await client.delete(_item(1, 1, 1))
+
+    assert response.status_code == 401

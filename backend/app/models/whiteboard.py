@@ -31,10 +31,11 @@ class Whiteboard(Base):
 
 
 class WhiteboardItem(Base):
-    """Where one clip sits on one whiteboard, once she has moved it there.
+    """Where one clip sits on one whiteboard, once she has put it there.
 
-    A clip she has never moved or resized has no row; the board places it in the
-    next open spot. Positions are in board pixels from the top-left corner. Clips
+    A row means the clip is on the board. A clip with no row waits in the board's
+    sidebar until she drags it on (or presses "Add to board"); taking it off the
+    board deletes the row. Positions are in board pixels from the top-left corner. Clips
     moved later are drawn on top, so the stacking order is `moved_at`, not a
     stored number.
 

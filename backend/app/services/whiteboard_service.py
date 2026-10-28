@@ -105,3 +105,13 @@ class WhiteboardService:
             item.moved_at = utc_now()
         self._db.commit()
         return Placement(item=item, created=created)
+
+    def remove(self, owner: User, pattern_id: int, whiteboard_id: int, clip_id: int) -> None:
+        """Take a clip off the board and back to the sidebar. The clip itself is kept.
+
+        Its saved spot and size go with it, so placing it again starts fresh. A clip
+        that is not on the board is reported as not found, as when reading its spot.
+        """
+        item = self.get_item(owner, pattern_id, whiteboard_id, clip_id)
+        self._whiteboards.remove_item(item)
+        self._db.commit()
