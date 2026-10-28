@@ -3,11 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- Clip sidebar on the whiteboard (off-backlog): the Clips view lists the pattern's saved clips in a "Your clips" sidebar with a search box. Drag a clip onto the board, or press "Add to board"; clips on the board are marked "On board". Each clip's options on the board have "Remove from board", which sends it back to the sidebar without deleting it.
+- `DELETE /api/v1/patterns/{id}/whiteboards/{board_id}/items/{clip_id}` takes a clip off the board (204).
 - Hosting on Render's free plan: `render.yaml` blueprint for a static site and the API, with the database and PDFs in Supabase. See README, "Hosting on Render".
 - The backend runs on PostgreSQL as well as SQLite, and can keep PDFs in a private Supabase Storage bucket (`FILE_STORE=supabase`).
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- New clips go to the whiteboard's sidebar instead of straight onto the board. Clips that were never moved on an existing board move to the sidebar too; dragged or resized clips stay where they were.
 - The app is now called Tailor's Tack (was Tailors Tac): header, browser tab, loading and "couldn't reach" messages, and nginx's restarting message. The hosted site moves to https://tailorstack.onrender.com.
 - The backend container listens on `$PORT` when it is set (Render sets it), and on 8000 otherwise.
 - When the PDF storage host fails or refuses a file, the API answers 503 `file_storage_unavailable` instead of a 500.

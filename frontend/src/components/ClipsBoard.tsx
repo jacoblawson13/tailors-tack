@@ -9,7 +9,14 @@ import {
 } from "react";
 
 import { errorMessage, type Clip, type Whiteboard } from "../api/client";
-import { useClips, useDeleteClip, useMoveClip, useRenameClip, useWhiteboard } from "../api/queries";
+import {
+  useClips,
+  useDeleteClip,
+  useMoveClip,
+  useRemoveFromBoard,
+  useRenameClip,
+  useWhiteboard,
+} from "../api/queries";
 import {
   boardSize,
   clipSize,
@@ -19,15 +26,14 @@ import {
   type Spot,
 } from "../lib/boardLayout";
 import type { PdfDocument, PdfPage } from "../lib/pdf";
-import { useInView } from "../lib/useInView";
 import { validateClipTitle } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
+import { ClipPicture } from "./ClipPicture";
+import { ClipSidebar, type SidebarDrop } from "./ClipSidebar";
 import { TextField } from "./TextField";
 import { ClipTagsEditor } from "./ClipTagsEditor";
 
-// Draw a clip once it is within one screen of being visible.
-const NEAR_SCREEN = "100% 0px";
 // Until its page has loaded, guess a US Letter page (in points) for the clip's size.
 const LETTER = { width: 612, height: 792 };
 // How far one arrow-key press moves a clip on the board, in CSS pixels; Shift moves further.
@@ -55,9 +61,11 @@ const clipName = (clip: Clip) => clip.title ?? "Untitled clip";
 const clipLabel = (clip: Clip) => `${clipName(clip)}, page ${String(clip.page_number)}`;
 
 /**
- * The pattern's whiteboard (AT-3.5, AT-3.6): its clips at their printed size, which
- * she can drag anywhere and resize. Where she leaves a clip, and how big, is saved.
- * Clicking a clip opens its name and its Rename and Delete buttons.
+ * The pattern's whiteboard (AT-3.5, AT-3.6), with its saved clips in a sidebar beside
+ * it. She drags a clip from the sidebar onto the board, where it shows at printed
+ * size and she can drag it anywhere and resize it. Where she leaves a clip, and how
+ * big, is saved. Clicking a clip opens its name and its Rename, Delete and "Remove
+ * from board" buttons.
  */
 export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
   const clips = useClips(patternId);
@@ -155,8 +163,13 @@ function Board({
   patternId: number;
 }) {
   const move = useMoveClip(patternId, whiteboard.id);
+  const remove = useRemoveFromBoard(patternId, whiteboard.id);
   const hintId = useId();
+  const area = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLUListElement>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  // The clip just sent back to the sidebar, whose "Add to board" button takes focus.
+  const [returned, setReturned] = useState<number | null>(null);
   const { pages, failed } = usePages(
     doc,
     clips.map((clip) => clip.page_number),
@@ -174,72 +187,131 @@ function Board({
       return [clip.id, width == null ? printed : resizeTo(printed, width)];
     }),
   );
+  // Only clips she has put on the board are drawn on it; the rest wait in the sidebar.
   const saved = new Map(whiteboard.items.map((item) => [item.clip_id, { x: item.x, y: item.y }]));
-  const spots = layoutBoard(
-    clips.map((clip) => ({ id: clip.id, ...(sizes.get(clip.id) ?? LETTER) })),
-    saved,
-  );
+  const placed = clips.filter((clip) => saved.has(clip.id));
   // Items come least recently moved first, so later ones stack on top.
   const stacking = new Map(whiteboard.items.map((item, index) => [item.clip_id, index + 1]));
   const board = boardSize(
-    clips.map((clip) => ({
-      ...(spots.get(clip.id) ?? { x: 0, y: 0 }),
+    placed.map((clip) => ({
+      ...(saved.get(clip.id) ?? { x: 0, y: 0 }),
       ...(sizes.get(clip.id) ?? LETTER),
     })),
   );
 
+  const putOnBoard = (clipId: number, spot: Spot) => {
+    setReturned(null);
+    move.mutate({ clipId, ...spot, width: null });
+  };
+
+  /** "Add to board": the next open spot, the same way the board packs clips into rows. */
+  const addToBoard = (clipId: number) => {
+    const fits = [...placed, ...clips.filter((clip) => clip.id === clipId)];
+    const spot = layoutBoard(
+      fits.map((clip) => ({ id: clip.id, ...(sizes.get(clip.id) ?? LETTER) })),
+      saved,
+    ).get(clipId);
+    if (spot) putOnBoard(clipId, spot);
+  };
+
+  /** A clip dragged out of the sidebar lands where she let go, if that is over the board. */
+  const dropOnBoard = ({ clipId, point, grab }: SidebarDrop) => {
+    const view = area.current?.getBoundingClientRect();
+    const origin = surface.current?.getBoundingClientRect();
+    if (!view || !origin) return;
+    const inside =
+      point.x >= view.left &&
+      point.x <= view.right &&
+      point.y >= view.top &&
+      point.y <= view.bottom;
+    if (!inside) return;
+    // It lands at printed size, held at the same place on the picture as in the sidebar.
+    const size = natural.get(clipId) ?? LETTER;
+    putOnBoard(clipId, {
+      x: clampSpot(point.x - origin.left - grab.x * size.width),
+      y: clampSpot(point.y - origin.top - grab.y * size.height),
+    });
+  };
+
+  const failedChange = move.isError ? move.error : remove.isError ? remove.error : null;
+
   return (
-    <section aria-label="Clips">
-      <p id={hintId} className="mb-3 text-sm text-muted">
-        Drag a clip to move it, drag its corner to resize it, or click it to rename or delete it.
-        With a keyboard, Tab to a clip, use the arrow keys to move it (hold Shift to move further),
-        + and − to resize it, and Enter for its options. Clips stay where and how you leave them.
-      </p>
-      {total > clips.length && (
-        <p className="mb-3 text-sm text-muted">
-          Showing the first {clips.length} of {total} clips.
+    <div className="flex flex-col gap-4 md:flex-row md:items-start">
+      <ClipSidebar
+        clips={clips}
+        onBoard={new Set(saved.keys())}
+        pages={pages}
+        failed={failed}
+        natural={natural}
+        focusClip={returned}
+        onDrop={dropOnBoard}
+        onAdd={addToBoard}
+      />
+      <section aria-label="Clips" className="min-w-0 flex-1">
+        <p id={hintId} className="mb-3 text-sm text-muted">
+          Drag a clip to move it, drag its corner to resize it, or click it to rename, delete, or
+          take it off the board. With a keyboard, Tab to a clip, use the arrow keys to move it (hold
+          Shift to move further), + and − to resize it, and Enter for its options. Clips stay where
+          and how you leave them.
         </p>
-      )}
-      {move.isError && (
-        <div className="mb-3">
-          <Alert>That change wasn’t saved. {errorMessage(move.error)}</Alert>
+        {total > clips.length && (
+          <p className="mb-3 text-sm text-muted">
+            Showing the first {clips.length} of {total} clips.
+          </p>
+        )}
+        {failedChange && (
+          <div className="mb-3">
+            <Alert>That change wasn’t saved. {errorMessage(failedChange)}</Alert>
+          </div>
+        )}
+        {/* The board scrolls inside this box as it grows past the screen. */}
+        <div ref={area} className="relative overflow-auto rounded-md bg-ink/5 ring-1 ring-ink/10">
+          {placed.length === 0 && (
+            <p className="pointer-events-none absolute inset-x-0 top-1/3 px-6 text-center text-muted">
+              Your board is empty. Drag a clip here from Your clips, or press “Add to board”.
+            </p>
+          )}
+          <ul
+            ref={surface}
+            aria-label="Whiteboard"
+            className="relative"
+            style={{ width: board.width, height: board.height }}
+            onPointerDown={(event) => {
+              // Pressing empty board space closes the open toolbar.
+              if (event.target === event.currentTarget) setSelected(null);
+            }}
+          >
+            {placed.map((clip) => (
+              <BoardClip
+                key={clip.id}
+                clip={clip}
+                page={pages.get(clip.page_number) ?? null}
+                pageFailed={failed.has(clip.page_number)}
+                patternId={patternId}
+                spot={saved.get(clip.id) ?? { x: 0, y: 0 }}
+                size={sizes.get(clip.id) ?? LETTER}
+                natural={natural.get(clip.id) ?? LETTER}
+                resized={chosenWidth.get(clip.id) != null}
+                stacking={stacking.get(clip.id) ?? 0}
+                hintId={hintId}
+                selected={selected === clip.id}
+                onSelect={(on) => {
+                  setSelected(on ? clip.id : null);
+                }}
+                onPlace={(spot, width, failed) => {
+                  move.mutate({ clipId: clip.id, ...spot, width }, { onError: failed });
+                }}
+                onRemove={() => {
+                  setSelected(null);
+                  setReturned(clip.id);
+                  remove.mutate(clip.id);
+                }}
+              />
+            ))}
+          </ul>
         </div>
-      )}
-      {/* The board scrolls inside this box as it grows past the screen. */}
-      <div className="overflow-auto rounded-md bg-ink/5 ring-1 ring-ink/10">
-        <ul
-          className="relative"
-          style={{ width: board.width, height: board.height }}
-          onPointerDown={(event) => {
-            // Pressing empty board space closes the open toolbar.
-            if (event.target === event.currentTarget) setSelected(null);
-          }}
-        >
-          {clips.map((clip) => (
-            <BoardClip
-              key={clip.id}
-              clip={clip}
-              page={pages.get(clip.page_number) ?? null}
-              pageFailed={failed.has(clip.page_number)}
-              patternId={patternId}
-              spot={spots.get(clip.id) ?? { x: 0, y: 0 }}
-              size={sizes.get(clip.id) ?? LETTER}
-              natural={natural.get(clip.id) ?? LETTER}
-              resized={chosenWidth.get(clip.id) != null}
-              stacking={stacking.get(clip.id) ?? 0}
-              hintId={hintId}
-              selected={selected === clip.id}
-              onSelect={(on) => {
-                setSelected(on ? clip.id : null);
-              }}
-              onPlace={(spot, width, failed) => {
-                move.mutate({ clipId: clip.id, ...spot, width }, { onError: failed });
-              }}
-            />
-          ))}
-        </ul>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -266,6 +338,8 @@ interface BoardClipProps {
    * the save is refused, once the old spot and size are back.
    */
   onPlace: (spot: Spot, width: number | null, failed?: () => void) => void;
+  /** Take it off the board, back to the sidebar. */
+  onRemove: () => void;
 }
 
 function BoardClip({
@@ -282,6 +356,7 @@ function BoardClip({
   selected,
   onSelect,
   onPlace,
+  onRemove,
 }: BoardClipProps) {
   // Where the pointer went down, while she is pressing on this clip.
   const grab = useRef<{ x: number; y: number } | null>(null);
@@ -505,6 +580,7 @@ function BoardClip({
                 }
               : undefined
           }
+          onRemove={onRemove}
           onClose={() => {
             onSelect(false);
             clipButton.current?.focus();
@@ -521,6 +597,7 @@ function ClipToolbar({
   patternId,
   below,
   onResetSize,
+  onRemove,
   onClose,
 }: {
   clip: Clip;
@@ -528,6 +605,8 @@ function ClipToolbar({
   below: boolean;
   /** Put a resized clip back to its printed size; absent when it already is. */
   onResetSize?: () => void;
+  /** Take it off the board, back to the sidebar. The clip is kept. */
+  onRemove: () => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"view" | "rename" | "delete" | "tags">("view");
@@ -613,6 +692,9 @@ function ClipToolbar({
               Reset size
             </Button>
           )}
+          <Button variant="secondary" className="text-sm" onClick={onRemove}>
+            Remove from board
+          </Button>
           <Button variant="secondary" className="ml-auto text-sm" onClick={onClose}>
             Close
           </Button>
@@ -714,58 +796,5 @@ function RenameForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-/** The clipped area, drawn from the PDF each time: only the box is stored. */
-function ClipPicture({
-  clip,
-  page,
-  pageFailed,
-  size,
-}: {
-  clip: Clip;
-  page: PdfPage | null;
-  pageFailed: boolean;
-  size: Size;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const near = useInView(canvasRef, NEAR_SCREEN);
-  const [renderFailed, setRenderFailed] = useState(false);
-
-  const { x, y, width, height } = clip;
-  const drawnWidth = size.width;
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!near || !page || !canvas) return;
-    const task = page.render(canvas, drawnWidth, { x, y, width, height });
-    task.promise.catch(() => {
-      setRenderFailed(true);
-    });
-    return () => {
-      task.cancel();
-      canvas.width = 0;
-      canvas.height = 0;
-    };
-  }, [near, page, drawnWidth, x, y, width, height]);
-
-  return (
-    <span className="relative block" style={{ width: size.width, height: size.height }}>
-      <canvas
-        ref={canvasRef}
-        width={0}
-        height={0}
-        aria-hidden="true"
-        className="block h-full w-full rounded-sm"
-      />
-      {(pageFailed || renderFailed) && (
-        <span
-          role="alert"
-          className="absolute inset-x-2 top-2 block rounded-md bg-white p-2 text-sm shadow"
-        >
-          This clip couldn’t be shown.
-        </span>
-      )}
-    </span>
   );
 }

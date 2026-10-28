@@ -229,6 +229,16 @@ export const liveStrokes = (patternId: number) =>
  */
 export const boardIdFor = (patternId: number) => 1000 + patternId;
 
+/**
+ * Add a clip that she has already put on the board. Each one starts 500 pixels to
+ * the right of the last, so none overlap. Returns the clip.
+ */
+export function seedClipOnBoard(patternId: number, changes: Partial<Clip> = {}): Clip {
+  const clip = seedClip(patternId, changes);
+  seedBoardItem(patternId, clip.id, 500 * (fake.boardItems.get(patternId) ?? []).length, 0);
+  return clip;
+}
+
 /** Save a spot for a clip on its pattern's whiteboard, as if she had moved it there. */
 export function seedBoardItem(
   patternId: number,
@@ -982,6 +992,20 @@ export const handlers: RequestHandler[] = [
       return HttpResponse.json(item, { status: created ? 201 : 200 });
     },
   ),
+
+  http.delete(`${API}/patterns/:id/whiteboards/:boardId/items/:clipId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const items = fake.boardItems.get(pattern.id) ?? [];
+    const kept = items.filter((item) => item.clip_id !== Number(params.clipId));
+    if (kept.length === items.length || !liveClip(pattern.id, params.clipId)) {
+      return clipNotFound(params.clipId);
+    }
+    fake.boardItems.set(pattern.id, kept);
+    return new HttpResponse(null, { status: 204 });
+  }),
 
   http.put(`${API}/patterns/:id/reading-position`, async ({ params, request }) => {
     const user = currentUser();

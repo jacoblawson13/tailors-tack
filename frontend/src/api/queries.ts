@@ -1013,3 +1013,42 @@ export function useMoveClip(patternId: number, whiteboardId: number) {
     },
   });
 }
+
+/**
+ * Take a clip off the board, back to the sidebar. The clip itself is kept. The
+ * board drops it straight away and puts it back if the save fails.
+ */
+export function useRemoveFromBoard(patternId: number, whiteboardId: number) {
+  const queryClient = useQueryClient();
+  const key = queryKeys.whiteboard(patternId);
+  return useMutation({
+    mutationFn: async (clipId: number) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/patterns/{pattern_id}/whiteboards/{whiteboard_id}/items/{clip_id}",
+        {
+          params: {
+            path: { pattern_id: patternId, whiteboard_id: whiteboardId, clip_id: clipId },
+          },
+        },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onMutate: async (clipId) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<Whiteboard>(key);
+      if (before) {
+        queryClient.setQueryData<Whiteboard>(key, {
+          ...before,
+          items: before.items.filter((item) => item.clip_id !== clipId),
+        });
+      }
+      return { before };
+    },
+    onError: (_error, _clipId, context) => {
+      if (context?.before) queryClient.setQueryData(key, context.before);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+}

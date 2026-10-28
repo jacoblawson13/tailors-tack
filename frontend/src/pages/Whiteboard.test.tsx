@@ -2,7 +2,15 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
-import { error, fake, seedBoardItem, seedClip, seedPatterns, seedUser } from "../test/handlers";
+import {
+  error,
+  fake,
+  seedBoardItem,
+  seedClip,
+  seedClipOnBoard,
+  seedPatterns,
+  seedUser,
+} from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
@@ -29,6 +37,9 @@ async function spotOf(name: string): Promise<HTMLElement> {
   if (!item) throw new Error(`No spot for ${name}.`);
   return item;
 }
+
+/** A sidebar clip's "Add to board" button. */
+const addButton = (title: string) => screen.findByRole("button", { name: `Add ${title} to board` });
 
 /** The size a clip's picture is drawn at. */
 async function pictureOf(name: string): Promise<Element | null> {
@@ -74,7 +85,7 @@ const NARROW = { width: 0.25 };
 describe("Clips whiteboard", () => {
   it("draws each clip at its printed size, as a picture with its name on hover", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -85,7 +96,19 @@ describe("Clips whiteboard", () => {
     expect(screen.queryByRole("heading", { name: "Yardage" })).not.toBeInTheDocument();
   });
 
-  it("packs clips she hasn't moved into rows, oldest first", async () => {
+  it("keeps new clips in the sidebar until she puts them on the board", async () => {
+    seedOwnPattern();
+    seedClip(PATTERN, { title: "Yardage" });
+    const user = userEvent.setup();
+    await openBoard(user);
+
+    expect(await addButton("Yardage")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Your board is empty/)).toBeVisible();
+    expect(screen.getByText(/1 not on the board yet/)).toBeVisible();
+  });
+
+  it("puts clips added with the button into rows, oldest first, and marks them On board", async () => {
     seedOwnPattern();
     seedClip(PATTERN, { title: "Yardage", ...NARROW });
     seedClip(PATTERN, { title: "Sizing chart", ...NARROW });
@@ -93,10 +116,18 @@ describe("Clips whiteboard", () => {
     const user = userEvent.setup();
     await openBoard(user);
 
+    await user.click(await addButton("Yardage"));
+    await user.click(await addButton("Sizing chart"));
+    await user.click(await addButton("Notions"));
+
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "0px", top: "0px" });
     expect(await spotOf("Sizing chart, page 1")).toHaveStyle({ left: "228px", top: "0px" });
     // Too wide for what's left of the first row, so it starts the next one.
     expect(await spotOf("Notions, page 1")).toHaveStyle({ left: "0px", top: "288px" });
+    const list = screen.getByRole("list", { name: "Saved clips" });
+    expect(within(list).getAllByText("✓ On board")).toHaveLength(3);
+    expect(within(list).queryByRole("button", { name: /^Add / })).not.toBeInTheDocument();
+    expect(screen.getByText("Every clip is on the board.")).toBeVisible();
   });
 
   it("shows moved clips where she left them, and keeps them there after switching away", async () => {
@@ -114,7 +145,7 @@ describe("Clips whiteboard", () => {
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "500px", top: "420px" });
   });
 
-  it("puts a new clip in an open spot, never on top of one she arranged", async () => {
+  it("adds a clip in an open spot, never on top of one she arranged", async () => {
     seedOwnPattern();
     const arranged = seedClip(PATTERN, { title: "Yardage", ...NARROW });
     seedClip(PATTERN, { title: "Sizing chart", ...NARROW });
@@ -123,12 +154,14 @@ describe("Clips whiteboard", () => {
     const user = userEvent.setup();
     await openBoard(user);
 
+    await user.click(await addButton("Sizing chart"));
+
     expect(await spotOf("Sizing chart, page 1")).toHaveStyle({ left: "238px", top: "0px" });
   });
 
   it("moves a clip she drags, saves the spot, and keeps it after switching away", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -159,7 +192,7 @@ describe("Clips whiteboard", () => {
 
   it("opens a clip's name, page, and options when she clicks it, without moving it", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -172,13 +205,13 @@ describe("Clips whiteboard", () => {
     expect(within(options).getByRole("button", { name: "Delete" })).toBeVisible();
     expect(await clipButton("Yardage, page 1")).toHaveAttribute("aria-expanded", "true");
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "0px", top: "0px" });
-    expect(savedSpots()).toEqual([]);
+    expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 0, y: 0 }]);
   });
 
   it("opens one clip at a time", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
-    seedClip(PATTERN, { title: "Sizing chart" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Sizing chart" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -191,7 +224,7 @@ describe("Clips whiteboard", () => {
 
   it("closes a clip's options with Close, a click on empty board, a second click, or Escape", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     const button = await clipButton("Yardage, page 1");
@@ -218,7 +251,7 @@ describe("Clips whiteboard", () => {
 
   it("resizes a clip by its corner, keeping its shape, and keeps the size after switching away", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -237,7 +270,7 @@ describe("Clips whiteboard", () => {
 
   it("only resizes while the button is held, even if the browser missed the release", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     await user.click(await clipButton("Yardage, page 1"));
@@ -255,12 +288,12 @@ describe("Clips whiteboard", () => {
     ]);
 
     expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "408px", height: "264px" });
-    expect(savedSizes()).toEqual([]);
+    expect(savedSizes()).toEqual([{ clip_id: clip.id, x: 0, y: 0, width: null }]);
   });
 
   it("only moves a clip while the button is held, even if the browser missed the release", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     const target = await clipButton("Yardage, page 1");
@@ -272,12 +305,12 @@ describe("Clips whiteboard", () => {
     await user.pointer([{ target, coords: { clientX: 300, clientY: 250 } }]);
 
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "0px", top: "0px" });
-    expect(savedSpots()).toEqual([]);
+    expect(savedSpots()).toEqual([{ clip_id: clip.id, x: 0, y: 0 }]);
   });
 
   it("keeps a clip where she dropped it when the browser misses the release", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     const target = await clipButton("Yardage, page 1");
@@ -298,7 +331,7 @@ describe("Clips whiteboard", () => {
 
   it("keeps a clip where she dropped it when the browser drops the capture before the release", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     const target = await clipButton("Yardage, page 1");
@@ -318,7 +351,7 @@ describe("Clips whiteboard", () => {
 
   it("keeps a clip at the size she pulled it to when the browser misses the release", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     await user.click(await clipButton("Yardage, page 1"));
@@ -337,7 +370,7 @@ describe("Clips whiteboard", () => {
 
   it("never flashes back to the old size or spot when she lets go", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     await user.click(await clipButton("Yardage, page 1"));
@@ -369,7 +402,7 @@ describe("Clips whiteboard", () => {
 
   it("stays where she left it when she drags it again before the first move has saved", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     // A slow connection: each move reaches the server a moment after she lets go.
     server.use(
       http.put("*/api/v1/patterns/:id/whiteboards/:boardId/items/:clipId", async () => {
@@ -420,7 +453,7 @@ describe("Clips whiteboard", () => {
 
   it("puts the old size back and says so when a resize isn't saved", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
     server.use(
       http.put("*/api/v1/patterns/:id/whiteboards/:boardId/items/:clipId", () =>
         error(500, "server_error", "The server failed."),
@@ -440,7 +473,7 @@ describe("Clips whiteboard", () => {
 
   it("keeps a resized clip between 96 and 1,600 pixels on its longer side", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
     await user.click(await clipButton("Yardage, page 1"));
@@ -454,7 +487,7 @@ describe("Clips whiteboard", () => {
 
   it("lets her resize a clip with the + and − keys", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -487,8 +520,9 @@ describe("Clips whiteboard", () => {
   it("puts a resized clip back to its printed size with Reset size", async () => {
     seedOwnPattern();
     const resized = seedClip(PATTERN, { title: "Yardage" });
-    seedClip(PATTERN, { title: "Sizing chart" });
+    const printed = seedClip(PATTERN, { title: "Sizing chart" });
     seedBoardItem(PATTERN, resized.id, 40, 40, 600);
+    seedBoardItem(PATTERN, printed.id, 700, 40);
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -500,7 +534,10 @@ describe("Clips whiteboard", () => {
     await user.click(screen.getByRole("button", { name: "Reset size" }));
 
     expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "408px", height: "264px" });
-    expect(savedSizes()).toEqual([{ clip_id: resized.id, x: 40, y: 40, width: null }]);
+    expect(savedSizes()).toEqual([
+      { clip_id: printed.id, x: 700, y: 40, width: null },
+      { clip_id: resized.id, x: 40, y: 40, width: null },
+    ]);
     expect(await clipButton("Yardage, page 1")).toHaveFocus();
   });
 
@@ -522,7 +559,7 @@ describe("Clips whiteboard", () => {
 
   it("lets her move a clip and open its options with the keyboard", async () => {
     seedOwnPattern();
-    const clip = seedClip(PATTERN, { title: "Yardage" });
+    const clip = seedClipOnBoard(PATTERN, { title: "Yardage" });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -562,7 +599,7 @@ describe("Clips whiteboard", () => {
 
   it("shows an error with a retry that works when the board fails to load", async () => {
     seedOwnPattern();
-    seedClip(PATTERN, { title: "Yardage" });
+    seedClipOnBoard(PATTERN, { title: "Yardage" });
     let fail = true;
     server.use(
       http.get("*/api/v1/patterns/:id/whiteboards/:boardId", () => {
