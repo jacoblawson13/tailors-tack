@@ -15,6 +15,12 @@ async function createAccount(page: Page, suffix: string): Promise<void> {
 }
 
 async function changePage(page: Page, target: number): Promise<void> {
+  const more = page.getByRole("button", { name: "More", exact: true });
+
+  if ((await more.getAttribute("aria-expanded")) !== "true") {
+    await more.click();
+  }
+
   await page.getByRole("textbox", { name: "Go to page" }).fill(String(target));
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(

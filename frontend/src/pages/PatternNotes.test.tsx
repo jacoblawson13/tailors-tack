@@ -148,9 +148,10 @@ describe("Following the page she is reading", () => {
     const user = userEvent.setup();
     await openNotes(user);
 
-    await user.type(screen.getByLabelText("Go to page"), "3{Enter}");
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.type(screen.getByRole("textbox", { name: "Go to page" }), "3{Enter}");
 
-    expect(screen.getByRole("heading", { name: "Notes for page 3" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Notes for page 3" })).toBeVisible();
     expect(await within(sidebar()).findByText("Page 3 note")).toBeVisible();
   });
 
@@ -165,7 +166,7 @@ describe("Following the page she is reading", () => {
 
     const notes = await openNotes(user);
 
-    expect(screen.getByRole("heading", { name: "Notes for page 3" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Notes for page 3" })).toBeVisible();
     expect(await within(notes).findByText("Page 3 note")).toBeVisible();
     expect(within(notes).queryByText("Page 1 note")).not.toBeInTheDocument();
   });
