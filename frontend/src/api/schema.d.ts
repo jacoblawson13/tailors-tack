@@ -646,6 +646,8 @@ export interface components {
       page_number: number;
       /** Pattern Id */
       pattern_id: number;
+      /** Strokes Snapshot */
+      strokes_snapshot: components["schemas"]["SnapshotLineRead"][];
       /** Tags */
       tags: string[];
       /** Title */
@@ -974,6 +976,19 @@ export interface components {
        * @example sarah_sews
        */
       username: string;
+    };
+    /**
+     * SnapshotLineRead
+     * @description A drawn line copied into the clip when it was made. Points are fractions of
+     *     the whole page, like a stroke's; draw them through the clip's box.
+     */
+    SnapshotLineRead: {
+      /** Color */
+      color: string;
+      /** Points */
+      points: number[][];
+      /** Width */
+      width: number;
     };
     /** StrokeCreate */
     StrokeCreate: {

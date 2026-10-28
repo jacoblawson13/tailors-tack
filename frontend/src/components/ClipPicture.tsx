@@ -4,11 +4,15 @@ import type { Clip } from "../api/client";
 import type { Size } from "../lib/boardLayout";
 import type { PdfPage } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
+import { ClipDrawings } from "./ClipDrawings";
 
 // Draw a clip once it is within one screen of being visible.
 const NEAR_SCREEN = "100% 0px";
 
-/** The clipped area, drawn from the PDF each time: only the box is stored. */
+/**
+ * The clipped area, drawn from the PDF each time with her drawings on top: only the
+ * box is stored.
+ */
 export function ClipPicture({
   clip,
   page,
@@ -49,6 +53,7 @@ export function ClipPicture({
         aria-hidden="true"
         className="block h-full w-full rounded-sm"
       />
+      <ClipDrawings clip={clip} shape={page} />
       {(pageFailed || renderFailed) && (
         <span
           role="alert"

@@ -159,6 +159,13 @@
             "title": "Pattern Id",
             "type": "integer"
           },
+          "strokes_snapshot": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotLineRead"
+            },
+            "title": "Strokes Snapshot",
+            "type": "array"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -200,6 +207,7 @@
           "height",
           "title",
           "tags",
+          "strokes_snapshot",
           "created_at"
         ],
         "title": "ClipRead",
@@ -994,6 +1002,36 @@
           "password"
         ],
         "title": "SignUpRequest",
+        "type": "object"
+      },
+      "SnapshotLineRead": {
+        "description": "A drawn line copied into the clip when it was made. Points are fractions of\nthe whole page, like a stroke's; draw them through the clip's box.",
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "color",
+          "width"
+        ],
+        "title": "SnapshotLineRead",
         "type": "object"
       },
       "StrokeCreate": {

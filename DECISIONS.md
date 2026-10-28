@@ -644,6 +644,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 32. **Project notes elsewhere:** should a project also list all of its notes across pages in one place, rather than only page by page in the sidebar?
 33. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
 34. **Clip sidebar on the whiteboard** (off-backlog, asked for by Jacob on 2026-10-28; see "2026-10-28 — Clip sidebar on the whiteboard"). New clips now wait in a sidebar and only go on the board when she drags them there or presses "Add to board". Before, every clip appeared on the board by itself. Is she happy with that change?
+35. **Drawings in clips: snapshot or live** (bug fix asked for by Jacob on 2026-10-28; see "2026-10-28 — Drawings kept in clips"). A clip now keeps a copy of the drawn lines it covered when she made it, so erasing or drawing on the page later does not change the clip. Jacob chose this over a clip that always shows the page's current drawings. Is a frozen copy what she expects? Clips made before the fix show no drawings.
 
 ## 2026-10-28 — Name corrected to Tailor's Tack; hosted address tailorstack.onrender.com
 
@@ -878,3 +879,16 @@ Off-backlog: Jacob asked for a Canva-style Clips view, where saved clips sit in 
 
 **On narrow screens (under 768 px) the sidebar folds behind a Show clips button** so the board keeps its width. Noticed, not changed: the page is still capped at 896 px wide (`max-w-4xl`), so on a laptop the board is about 640 px wide beside the sidebar. A wider Clips view would be a separate change.
 
+## 2026-10-28 — Drawings kept in clips
+
+Bug fix asked for by Jacob: a line drawn on the PDF (item 5, Draw mode) vanished from a clip made over it, because a clip stores only its box and is redrawn from the PDF alone. Follow-up 35 for the product owner.
+
+**A clip saves a snapshot of the lines it covers, made when the clip is created.** Jacob chose this on 2026-10-28. Drawing or erasing on the page afterwards does not change the clip. Alternative: draw the page's current lines over every clip (live). It needed no database change, fixed existing clips too, and follows the constitution's "derived values are computed, never stored". Not taken because Jacob wanted a clip to stay as it was made. This is a stored snapshot by product decision, so the column is named `clips.strokes_snapshot` (migration 0013, a JSON list of `{points, color, width}`, default `[]`).
+
+**Clips made before this fix keep an empty snapshot.** No backfill: copying today's lines into an old clip would claim they were there when it was made, which may not be true.
+
+**The backend takes the snapshot, not the browser.** `ClipService.create` reads the page's current lines and keeps those whose box, widened by half the pen's thickness, overlaps the clip. The create request is unchanged, and the browser cannot send lines the page never had. The API does not know the page's height, so half the thickness is allowed on every side: on a portrait page a line that only just misses the box may be kept. The clip's own edges cut off anything outside, so nothing extra is seen, though the screen-reader count ("Drawings in this clip: 2 lines") includes it. The points are copied whole, as fractions of the page, and the browser draws them through the clip's box (`ClipDrawings`), reusing Draw mode's line drawing so thickness and colour match.
+
+**A line still saving when the clip is made is not in it.** Lines save as soon as the pen lifts, so this needs a clip made within a moment of drawing. *Noticed, not handled.*
+
+**Size.** Each clip in a list now carries its copied lines. A line holds at most 10,000 points, so a heavily drawn area makes clip lists larger. Not limited for now; worth watching if the whiteboard gets slow to load.
