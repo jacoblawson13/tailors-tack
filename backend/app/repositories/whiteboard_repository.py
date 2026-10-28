@@ -101,3 +101,7 @@ class WhiteboardRepository:
         self._db.add(item)
         self._db.flush()
         return item
+
+    def remove_item(self, item: WhiteboardItem) -> None:
+        self._db.delete(item)
+        self._db.flush()

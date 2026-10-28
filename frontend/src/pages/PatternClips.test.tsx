@@ -3,7 +3,15 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
 import { fakePdf } from "../test/fakePdf";
-import { error, fake, seedClip, seedPatterns, seedUser, TEST_PASSWORD } from "../test/handlers";
+import {
+  error,
+  fake,
+  seedClip,
+  seedClipOnBoard,
+  seedPatterns,
+  seedUser,
+  TEST_PASSWORD,
+} from "../test/handlers";
 import { placeOnScreen } from "../test/pointer";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
@@ -31,6 +39,9 @@ async function openClip(user: UserEvent, title: string, pageNumber = 1) {
   );
   return screen.getByRole("group", { name: `Options for ${title}` });
 }
+
+/** The sidebar's list of the pattern's saved clips. */
+const savedList = () => screen.findByRole("list", { name: "Saved clips" });
 
 async function turnOnClipTool(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN_A)}`);
@@ -68,7 +79,7 @@ const savedClips = () =>
 describe("Switching between the PDF and Clips", () => {
   it("shows the PDF first, then only the clips, then the PDF again", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     renderRoute(`/patterns/${String(PATTERN_A)}`);
 
@@ -89,7 +100,7 @@ describe("Switching between the PDF and Clips", () => {
 
   it("remembers the Clips tab after signing out and back in", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
 
     renderRoute(`/patterns/${String(PATTERN_A)}`);
@@ -151,7 +162,7 @@ describe("Clips view", () => {
 
   it("shows an error with a retry that works when the clips fail to load", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     let fail = true;
     server.use(
       http.get("*/api/v1/patterns/:id/clips", () => {
@@ -172,18 +183,19 @@ describe("Clips view", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows each clip as a picture named by its title and page, oldest first", async () => {
+  it("lists each saved clip in the sidebar by its title and page, oldest first", async () => {
     seedOwnPatterns();
     seedClip(PATTERN_A, { title: "Yardage", page_number: 2 });
     seedClip(PATTERN_A, { title: null, page_number: 3 });
     const user = userEvent.setup();
     await openClipsView(user);
 
-    const cards = await screen.findAllByRole("listitem");
+    const cards = within(await savedList()).getAllByRole("listitem");
     expect(cards).toHaveLength(2);
     const [first, second] = cards as [HTMLElement, HTMLElement];
-    expect(within(first).getByRole("button", { name: "Yardage, page 2" })).toBeVisible();
-    expect(within(second).getByRole("button", { name: "Untitled clip, page 3" })).toBeVisible();
+    expect(first).toHaveTextContent("YardagePage 2");
+    expect(within(first).getByRole("button", { name: "Add Yardage to board" })).toBeVisible();
+    expect(second).toHaveTextContent("Untitled clipPage 3");
   });
 
   it("says when a clip's page can't be drawn", async () => {
@@ -205,8 +217,9 @@ describe("Clips view", () => {
     const user = userEvent.setup();
     await openClipsView(user);
 
-    expect(await screen.findByRole("button", { name: "Clip 101, page 1" })).toBeVisible();
-    expect(screen.getAllByRole("listitem")).toHaveLength(101);
+    const list = await savedList();
+    expect(within(list).getByRole("button", { name: "Add Clip 101 to board" })).toBeVisible();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(101);
     expect(screen.queryByText("Showing the first 100 of 101 clips.")).not.toBeInTheDocument();
   });
 
@@ -217,9 +230,10 @@ describe("Clips view", () => {
     const user = userEvent.setup();
 
     await openClipsView(user, PATTERN_A);
-    expect(await screen.findByRole("button", { name: "A's yardage, page 1" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "B's yardage, page 1" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    const list = await savedList();
+    expect(within(list).getByRole("button", { name: "Add A's yardage to board" })).toBeVisible();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText("B's yardage")).not.toBeInTheDocument();
   });
 
   it("shows only the other pattern's clips when that pattern is open", async () => {
@@ -229,16 +243,17 @@ describe("Clips view", () => {
     const user = userEvent.setup();
 
     await openClipsView(user, PATTERN_B);
-    expect(await screen.findByRole("button", { name: "B's yardage, page 1" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "A's yardage, page 1" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    const list = await savedList();
+    expect(within(list).getByRole("button", { name: "Add B's yardage to board" })).toBeVisible();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText("A's yardage")).not.toBeInTheDocument();
   });
 });
 
 describe("Renaming a clip", () => {
   it("shows the new name, and the clipped area stays the same", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage", x: 0.1, y: 0.2, width: 0.5, height: 0.25 });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage", x: 0.1, y: 0.2, width: 0.5, height: 0.25 });
     const user = userEvent.setup();
     await openClipsView(user);
 
@@ -263,7 +278,7 @@ describe("Renaming a clip", () => {
 
   it("makes a clip untitled when the title is cleared", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     await openClipsView(user);
 
@@ -279,7 +294,7 @@ describe("Renaming a clip", () => {
 
   it("refuses a title over 200 characters, with the message on the title box", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     await openClipsView(user);
 
@@ -301,7 +316,7 @@ describe("Renaming a clip", () => {
 
   it("leaves the name alone when she cancels", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     await openClipsView(user);
 
@@ -317,7 +332,7 @@ describe("Renaming a clip", () => {
 
   it("says so when the rename fails", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     server.use(
       http.patch("*/api/v1/patterns/:id/clips/:clipId", () =>
         error(404, "clip_not_found", "Clip 3 does not exist."),
@@ -342,8 +357,8 @@ describe("Renaming a clip", () => {
 describe("Deleting a clip", () => {
   it("removes only that clip, after she confirms, and the PDF is still there", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
-    seedClip(PATTERN_A, { title: "Sizing chart" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Sizing chart" });
     const user = userEvent.setup();
     await openClipsView(user);
 
@@ -354,9 +369,13 @@ describe("Deleting a clip", () => {
     expect(within(confirm).getByRole("button", { name: "Keep it" })).toHaveFocus();
     await user.click(within(confirm).getByRole("button", { name: "Delete clip" }));
 
-    expect(await screen.findAllByRole("listitem")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
+    });
     expect(screen.getByRole("button", { name: "Sizing chart, page 1" })).toBeVisible();
+    // Deleted means gone from the sidebar too, not sent back to it.
+    expect(within(await savedList()).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText("Yardage")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "PDF" }));
     expect(await screen.findAllByRole("figure")).toHaveLength(3);
@@ -364,7 +383,7 @@ describe("Deleting a clip", () => {
 
   it("keeps the clip when she changes her mind", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     await openClipsView(user);
 
@@ -379,7 +398,7 @@ describe("Deleting a clip", () => {
 
   it("says so when the delete fails", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
     server.use(
       http.delete("*/api/v1/patterns/:id/clips/:clipId", () =>
         error(500, "server_error", "The server failed."),
@@ -418,8 +437,13 @@ describe("Making a clip", () => {
       { page_number: 1, x: 0.2, y: 0.1, width: 0.4, height: 0.15, title: "Yardage" },
     ]);
 
+    // A new clip waits in the sidebar; it isn't put on the board for her.
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
+    expect(
+      within(await savedList()).getByRole("button", { name: "Add Yardage to board" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
+    expect(fake.boardItems.get(PATTERN_A) ?? []).toEqual([]);
   });
 
   it("saves a clip with no title", async () => {

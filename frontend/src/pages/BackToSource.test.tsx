@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
-import { fake, seedClip, seedNote, seedPatterns, seedUser } from "../test/handlers";
+import { fake, seedClipOnBoard, seedNote, seedPatterns, seedUser } from "../test/handlers";
 import { scrollMiddleTo } from "../test/intersectionObserver";
 import { renderRoute } from "../test/render";
 import { scrollIntoView } from "../test/scroll";
@@ -49,7 +49,7 @@ async function showClipInPdf(user: UserEvent, label: string) {
 describe("Show in PDF from a clip on the whiteboard", () => {
   it("opens the PDF at the clip's page with the clipped area outlined and in view", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 3 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -69,7 +69,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
   it("works from the keyboard alone", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -87,7 +87,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
   it("scrolls to page 1 too, which a plain reopen on page 1 never needs", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Front", page_number: 1 });
+    seedClipOnBoard(PATTERN, { title: "Front", page_number: 1 });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -100,8 +100,8 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
   it("goes to each clip's own page and area in turn, never the last one's", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
-    seedClip(PATTERN, { title: "Cuff", page_number: 3, x: 0.5, y: 0.6 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Cuff", page_number: 3, x: 0.5, y: 0.6 });
     const user = userEvent.setup();
     await openBoard(user);
 
@@ -124,7 +124,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
   it("drops the outline and message once she reads on to another page", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Collar, page 2");
@@ -140,7 +140,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
   it.each(["Clip an area", "Draw"])("drops the outline when she turns on %s", async (tool) => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Collar, page 2");
@@ -157,7 +157,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
   it("switching to Clips and back resumes where she was, not at the clip", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 3 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Collar, page 3");
@@ -179,7 +179,7 @@ describe("Show in PDF from the whole-library clip results", () => {
   it("opens the clip's own pattern in the PDF view at its page, outlined", async () => {
     seedOwnPatterns(2);
     const second = patternId(1);
-    seedClip(second, { title: "Collar", page_number: 3 });
+    seedClipOnBoard(second, { title: "Collar", page_number: 3 });
     // She last left this pattern on its Clips view; the jump still opens the PDF.
     window.localStorage.setItem(`pattern-clipper:pattern:${String(second)}:view`, "clips");
     const user = userEvent.setup();
@@ -208,7 +208,7 @@ describe("Show in PDF from the whole-library clip results", () => {
 
   it("says it is finding the clip, then outlines it when it arrives", async () => {
     seedOwnPatterns();
-    const clip = seedClip(PATTERN, { title: "Collar", page_number: 3 });
+    const clip = seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     server.use(
       http.get("*/api/v1/patterns/:id/clips/:clipId", async () => {
         await delay(50);
@@ -230,7 +230,7 @@ describe("Show in PDF from the whole-library clip results", () => {
   it("opens the page without an outline when the clip isn't in this pattern", async () => {
     seedOwnPatterns(2);
     // Her own clip, but from her other pattern: the API answers 404.
-    const elsewhere = seedClip(patternId(1), { title: "Elsewhere", page_number: 2 });
+    const elsewhere = seedClipOnBoard(patternId(1), { title: "Elsewhere", page_number: 2 });
     renderRoute(`/patterns/${String(PATTERN)}?page=2&clip=${String(elsewhere.id)}`);
 
     expect(
@@ -256,7 +256,7 @@ describe("Show in PDF from the whole-library clip results", () => {
 
   it("lands on the clip's page after a slow PDF download", async () => {
     seedOwnPatterns();
-    const clip = seedClip(PATTERN, { title: "Collar", page_number: 3 });
+    const clip = seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     server.use(
       http.get("*/api/v1/patterns/:id/file", async () => {
         await delay(50);
@@ -323,8 +323,8 @@ describe("Show in PDF from a note in the sidebar", () => {
 describe("Back to clips", () => {
   it("returns to the whiteboard with that clip open, in view and focused", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
-    seedClip(PATTERN, { title: "Cuff", page_number: 3 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Cuff", page_number: 3 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Cuff, page 3");
@@ -343,7 +343,7 @@ describe("Back to clips", () => {
 
   it("stays while she reads around the page, after the outline has gone", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Collar, page 2");
@@ -358,7 +358,7 @@ describe("Back to clips", () => {
 
   it("works from the keyboard: the next Tab after the jump reaches it", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Collar, page 2");
@@ -373,7 +373,7 @@ describe("Back to clips", () => {
 
   it("goes once she switches views herself, and the board then opens as usual", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 2 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
     await openBoard(user);
     await showClipInPdf(user, "Collar, page 2");
@@ -389,7 +389,7 @@ describe("Back to clips", () => {
 
   it("isn't offered when she didn't come from the clips", async () => {
     seedOwnPatterns();
-    const clip = seedClip(PATTERN, { title: "Collar", page_number: 3 });
+    const clip = seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     // A pasted or reloaded link carries the clip but not where she came from.
     renderRoute(`/patterns/${String(PATTERN)}?page=3&clip=${String(clip.id)}`);
 
@@ -400,8 +400,8 @@ describe("Back to clips", () => {
   it("returns to the same library results with that clip in view and focused", async () => {
     seedOwnPatterns(2);
     const second = patternId(1);
-    seedClip(second, { title: "Collar", page_number: 3 });
-    seedClip(second, { title: "Cuff", page_number: 2 });
+    seedClipOnBoard(second, { title: "Collar", page_number: 3 });
+    seedClipOnBoard(second, { title: "Cuff", page_number: 2 });
     const user = userEvent.setup();
     const { router } = renderRoute("/patterns?view=clips&q=Collar");
     await user.click(await screen.findByRole("button", { name: "Show in PDF, Collar, page 3" }));
@@ -428,7 +428,7 @@ describe("Back to clips", () => {
 
   it("stays in the pattern, still offering the way back, if she keeps reading", async () => {
     seedOwnPatterns();
-    seedClip(PATTERN, { title: "Collar", page_number: 3 });
+    seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     const user = userEvent.setup();
     const { router } = renderRoute("/patterns?view=clips");
     await user.click(await screen.findByRole("button", { name: "Show in PDF, Collar, page 3" }));

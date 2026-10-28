@@ -643,6 +643,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 31. **Moving a note between scopes:** should a note be movable from the pattern to a project, or between projects? Not built; she deletes it and writes it again.
 32. **Project notes elsewhere:** should a project also list all of its notes across pages in one place, rather than only page by page in the sidebar?
 33. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
+34. **Clip sidebar on the whiteboard** (off-backlog, asked for by Jacob on 2026-10-28; see "2026-10-28 — Clip sidebar on the whiteboard"). New clips now wait in a sidebar and only go on the board when she drags them there or presses "Add to board". Before, every clip appeared on the board by itself. Is she happy with that change?
 
 ## 2026-10-28 — Name corrected to Tailor's Tack; hosted address tailorstack.onrender.com
 
@@ -852,3 +853,28 @@ Covers AT-8.1 to AT-8.3 and AT-8.5. Built 2026-10-26, frontend only: no tables, 
 - **Returning to the library still asks "Save your place?",** because it leaves the pattern and backlog item 6 asks on every way out. Alternative: skip the prompt for this trip. Not taken by the team.
 - **The browser's Back button is unchanged.** A whiteboard jump is not a navigation, so Back still leaves the pattern (after the prompt). Making Back return to the board would mean history entries inside the pattern, reopening item 6's navigation rules.
 - **How the library knows where to return:** the library's "Show in PDF" sends its own address and the clip id as React Router navigation state, and "Back to clips" sends the clip id back the same way (read through `lib/clipReturn.ts`, which only accepts addresses under `/patterns`). Both are used once and dropped, so a reload or a later search does not repeat them. "Back to clips" opens the library as a new history entry rather than going Back, because Back cannot carry which clip to bring into view; Back from the library therefore returns to the pattern. Alternatives: `navigate(-1)` plus sessionStorage, or the clip id in the library URL. Not taken: a second store to keep in step, or a URL parameter that outlives the trip.
+
+## 2026-10-28 — Clip sidebar on the whiteboard
+
+Off-backlog: Jacob asked for a Canva-style Clips view, where saved clips sit in a sidebar library and she drags them onto the whiteboard. It changes how the item 3 whiteboard behaves, so it is follow-up 34 for the product owner. Jacob answered the open questions on 2026-10-28:
+
+- **A new clip goes to the sidebar only.** Before, every clip appeared on the board by itself, packed into rows.
+- **The sidebar shows only this pattern's clips.** Each pattern keeps its own board; boards still never mix patterns (follow-up 13).
+- **A clip goes on the board once.** Placed clips stay in the sidebar, marked "On board" (text and a tick, not colour alone), with no Add button and no drag.
+- **"Remove from board" sends it back to the sidebar and keeps the clip.** Delete still deletes the clip everywhere.
+- **Existing boards:** clips she had dragged or resized have a saved spot and stay where they are. Clips she never moved had no saved spot (their place was worked out in the browser), so they now start in the sidebar. No migration.
+
+**A row in `whiteboard_items` now means "on the board".** No new column. Alternative: an `on_board` flag on the row. Not taken because a row with no spot has nothing to mean, and the unique (board, clip) constraint already gives "at most once".
+
+**Removing is `DELETE .../whiteboards/{id}/items/{clip_id}` (204), a hard delete of the placement row.** The constitution prefers soft deletes, but the thing deleted is a spot, not her data: the clip itself is untouched and goes back to the sidebar. Alternative: soft-delete the row. Not taken because a removed clip placed again should start fresh at printed size, and keeping dead rows would only need filtering everywhere. Removing a clip that is not on the board is a 404 `clip_not_found`, as reading its spot is.
+
+**Dragging out of the sidebar uses pointer events, not the HTML drag-and-drop API.** It is the same approach as moving clips on the board, including the Safari missed-release handling from PR #20, and it works with a mouse, a finger or a Pencil. HTML drag and drop does not fire for touch in Safari on iPad. On touch screens the sidebar pictures use `touch-action: pan-y`, so swiping up and down still scrolls the list and a sideways drag moves the clip. *Not checked on a real iPad yet.*
+
+**The dropped clip lands at printed size, held at the same point on the picture** as she held its sidebar thumbnail, so it appears under the pointer. A drop outside the board's visible area does nothing.
+
+**"Add to board" puts a clip in the next open spot,** using the same row packing the board used for unmoved clips. This is the keyboard and screen-reader way to place a clip (the drag is pointer-only), and focus moves back to a clip's Add button when it is removed from the board.
+
+**The sidebar search filters in the browser over title and clip tags.** The pattern's clips are already all loaded for the board, so another request would add nothing. Alternative: the library's `GET /clips?q=` search. Not taken because it searches every pattern and returns pages, and the sidebar needs this pattern's clips only.
+
+**On narrow screens (under 768 px) the sidebar folds behind a Show clips button** so the board keeps its width. Noticed, not changed: the page is still capped at 896 px wide (`max-w-4xl`), so on a laptop the board is about 640 px wide beside the sidebar. A wider Clips view would be a separate change.
+

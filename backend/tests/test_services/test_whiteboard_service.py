@@ -225,3 +225,72 @@ def test_deleting_a_clip_takes_it_off_the_board(
     assert service.items(owner, pattern.id, board.id) == []
     with pytest.raises(ClipNotFoundError):
         service.get_item(owner, pattern.id, board.id, clip.id)
+
+
+# --- Taking a clip off the board ---------------------------------------------------
+
+
+def test_removing_a_clip_takes_it_off_the_board_but_keeps_the_clip(
+    service: WhiteboardService,
+    db_session: Session,
+    owner: User,
+    pattern: Pattern,
+    board: Whiteboard,
+) -> None:
+    clip = _clip(db_session, owner, pattern)
+    service.place(owner, pattern.id, board.id, clip.id, x=1, y=2, width=300)
+
+    service.remove(owner, pattern.id, board.id, clip.id)
+
+    assert service.items(owner, pattern.id, board.id) == []
+    assert db_session.scalars(select(WhiteboardItem)).all() == []
+    assert ClipService(db_session).get(owner, pattern.id, clip.id).is_deleted is False
+
+
+def test_placing_a_removed_clip_again_starts_at_printed_size(
+    service: WhiteboardService,
+    db_session: Session,
+    owner: User,
+    pattern: Pattern,
+    board: Whiteboard,
+) -> None:
+    clip = _clip(db_session, owner, pattern)
+    service.place(owner, pattern.id, board.id, clip.id, x=1, y=2, width=300)
+    service.remove(owner, pattern.id, board.id, clip.id)
+
+    placement = service.place(owner, pattern.id, board.id, clip.id, x=50, y=60)
+
+    assert placement.created is True
+    assert (placement.item.x, placement.item.y, placement.item.width) == (50, 60, None)
+
+
+def test_removing_a_clip_that_is_not_on_the_board_is_refused(
+    service: WhiteboardService,
+    db_session: Session,
+    owner: User,
+    pattern: Pattern,
+    board: Whiteboard,
+) -> None:
+    clip = _clip(db_session, owner, pattern)
+
+    with pytest.raises(ClipNotFoundError) as caught:
+        service.remove(owner, pattern.id, board.id, clip.id)
+
+    assert caught.value.code == "clip_not_found"
+
+
+def test_another_user_cannot_remove_her_clips(
+    service: WhiteboardService,
+    db_session: Session,
+    owner: User,
+    other: User,
+    pattern: Pattern,
+    board: Whiteboard,
+) -> None:
+    clip = _clip(db_session, owner, pattern)
+    service.place(owner, pattern.id, board.id, clip.id, x=1, y=2)
+
+    with pytest.raises(PatternNotFoundError):
+        service.remove(other, pattern.id, board.id, clip.id)
+
+    assert len(service.items(owner, pattern.id, board.id)) == 1

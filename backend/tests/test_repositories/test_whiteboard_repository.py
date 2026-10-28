@@ -191,3 +191,16 @@ def test_items_and_get_item_skip_deleted_clips(
 
     assert repo.items(board.id) == []
     assert repo.get_item(board.id, deleted.id) is None
+
+
+def test_remove_item_deletes_only_that_placement(
+    repo: WhiteboardRepository, db_session: Session, pattern: Pattern
+) -> None:
+    board = repo.add(Whiteboard(pattern_id=pattern.id, name="Clips"))
+    kept, removed = _clip(db_session, pattern), _clip(db_session, pattern)
+    repo.add_item(WhiteboardItem(whiteboard_id=board.id, clip_id=kept.id, x=0, y=0))
+    item = repo.add_item(WhiteboardItem(whiteboard_id=board.id, clip_id=removed.id, x=5, y=5))
+
+    repo.remove_item(item)
+
+    assert [i.clip_id for i in repo.items(board.id)] == [kept.id]

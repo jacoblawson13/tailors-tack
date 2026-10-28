@@ -478,7 +478,11 @@ export interface paths {
      */
     put: operations["place_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__put"];
     post?: never;
-    delete?: never;
+    /**
+     * Remove Clip
+     * @description Take a clip off the board. The clip stays in the pattern, back in the sidebar.
+     */
+    delete: operations["remove_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -2858,6 +2862,55 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["WhiteboardItemRead"];
         };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern, whiteboard or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  remove_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        whiteboard_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Not signed in */
       401: {
