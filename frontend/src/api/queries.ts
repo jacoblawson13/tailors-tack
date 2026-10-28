@@ -19,6 +19,7 @@ import {
 import {
   api,
   ApiError,
+  errorMessage,
   unwrap,
   type Clip,
   type ClipCreate,
@@ -26,6 +27,10 @@ import {
   type Note,
   type NotePage,
   type Pattern,
+  type FiledPattern,
+  type FiledPatternPage,
+  type OwnProject,
+  type OwnProjectPage,
   type Project,
   type ProjectPage,
   type Stroke,
@@ -53,6 +58,9 @@ export const queryKeys = {
   notesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "notes", { pageNumber }] as const,
   projects: (patternId: number) => ["patterns", patternId, "projects"] as const,
+  // Her projects on their own, each of which can hold several patterns.
+  myProjects: ["projects"] as const,
+  projectPatterns: (projectId: number) => ["projects", projectId, "patterns"] as const,
   strokesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
@@ -770,6 +778,114 @@ export function useCreateProject(patternId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects(patternId) });
       void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
+    },
+  });
+}
+
+/** All her projects, oldest first. Projects need a connection; there is no offline copy. */
+export function useMyProjects() {
+  return useQuery({
+    queryKey: queryKeys.myProjects,
+    queryFn: async (): Promise<OwnProjectPage> =>
+      unwrap(
+        await api.GET("/api/v1/projects", {
+          params: { query: { page_size: PROJECTS_PAGE_SIZE, sort: "created_at" } },
+        }),
+      ),
+  });
+}
+
+/** The patterns filed under one project, in the order they were filed. */
+export function useProjectPatterns(projectId: number) {
+  return useQuery({
+    queryKey: queryKeys.projectPatterns(projectId),
+    queryFn: async (): Promise<FiledPatternPage> =>
+      unwrap(
+        await api.GET("/api/v1/projects/{project_id}/patterns", {
+          params: {
+            path: { project_id: projectId },
+            query: { page_size: PROJECTS_PAGE_SIZE, sort: "created_at" },
+          },
+        }),
+      ),
+  });
+}
+
+export interface OwnProjectInput {
+  name: string;
+  fabric: string;
+}
+
+/** Start a project on its own, before any pattern is filed under it. */
+export function useCreateOwnProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: OwnProjectInput): Promise<OwnProject> =>
+      unwrap(await api.POST("/api/v1/projects", { body: input })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProjects });
+    },
+  });
+}
+
+export interface FilingInput {
+  patternId: number;
+  /** Existing projects to file the pattern under. */
+  projectIds: number[];
+  /** A new project to start and file it under too; blank for none. */
+  newProjectName: string;
+  /** The size she cut, the same in every project chosen here; blank for not recorded. */
+  size: string;
+}
+
+export interface FilingResult {
+  filed: FiledPattern[];
+  /** Names of the projects it could not be filed under, with why. */
+  failed: string[];
+}
+
+/**
+ * File a newly uploaded pattern under the projects chosen on the upload form.
+ * One failed project does not stop the others: the pattern is already saved, and
+ * she can file it again from its page.
+ */
+export function useFileNewPattern() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: FilingInput): Promise<FilingResult> => {
+      const targets: { id: number | null; name: string }[] = input.projectIds.map((id) => ({
+        id,
+        name:
+          queryClient
+            .getQueryData<OwnProjectPage>(queryKeys.myProjects)
+            ?.items.find((p) => p.id === id)?.name ?? "a project",
+      }));
+      const newName = input.newProjectName.trim();
+      if (newName) targets.push({ id: null, name: newName });
+
+      const result: FilingResult = { filed: [], failed: [] };
+      for (const target of targets) {
+        try {
+          const projectId =
+            target.id ??
+            unwrap(await api.POST("/api/v1/projects", { body: { name: target.name } })).id;
+          result.filed.push(
+            unwrap(
+              await api.POST("/api/v1/projects/{project_id}/patterns", {
+                params: { path: { project_id: projectId } },
+                body: { pattern_id: input.patternId, size: input.size.trim() },
+              }),
+            ),
+          );
+        } catch (error) {
+          result.failed.push(`“${target.name}” (${errorMessage(error)})`);
+        }
+      }
+      return result;
+    },
+    onSettled: (_result, _error, input) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProjects });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects(input.patternId) });
     },
   });
 }
