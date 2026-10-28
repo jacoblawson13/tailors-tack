@@ -1,4 +1,4 @@
-/* Tailors Tac: generated, versioned, read-only application shell. */
+/* Tailor’s Tack: generated, versioned, read-only application shell. */
 const CACHE_NAME = "tailors-tac-shell-__VERSION__";
 const CACHE_PREFIX = "tailors-tac-shell-";
 const PRECACHE = __PRECACHE__;

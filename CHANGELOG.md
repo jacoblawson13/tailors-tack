@@ -8,6 +8,7 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- The app is now called Tailor's Tack (was Tailors Tac): header, browser tab, loading and "couldn't reach" messages, and nginx's restarting message. The hosted site moves to https://tailorstack.onrender.com.
 - The backend container listens on `$PORT` when it is set (Render sets it), and on 8000 otherwise.
 - When the PDF storage host fails or refuses a file, the API answers 503 `file_storage_unavailable` instead of a 500.
 - README now documents the Tailors Tac branding, complete feature set, architecture, Designer Tags behavior, Codespaces startup, and data-preserving migrations.

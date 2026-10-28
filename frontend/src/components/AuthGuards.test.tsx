@@ -91,7 +91,7 @@ describe("signing in and out", () => {
     renderRoute("/patterns");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("We couldn’t reach Tailors Tac.");
+    expect(alert).toHaveTextContent("We couldn’t reach Tailor’s Tack.");
 
     fail = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
@@ -121,7 +121,7 @@ describe("signing in and out", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t reach Tailors Tac.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t reach Tailor’s Tack.");
     expect(screen.getByText("Signed in as sarah_sews")).toBeVisible();
   });
 
