@@ -9,10 +9,13 @@ import {
   type ReactNode,
 } from "react";
 
-import { errorMessage, type Stroke } from "../api/client";
-import { useCreateClip, useEraseStroke, useRestoreStroke } from "../api/queries";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+
+import { errorMessage, type Clip, type Stroke } from "../api/client";
+import { useClip, useCreateClip, useEraseStroke, useRestoreStroke } from "../api/queries";
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
+import { readCameFromLibrary, type ReturningToClip } from "../lib/clipReturn";
 import { useInView } from "../lib/useInView";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { validatePageNumber } from "../lib/validation";
@@ -52,6 +55,39 @@ const PEN_WIDTH = 0.004;
 type MarkupAction = { kind: "drew"; stroke: Stroke } | { kind: "erased"; strokes: Stroke[] };
 
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
+
+/**
+ * Where "Show in PDF" sends her (backlog item 8): a page, and the clip to outline on
+ * it. The whiteboard hands over the clip itself; a link from outside the pattern
+ * carries only its id, and the clip is read from the API.
+ */
+interface SourceTarget {
+  pageNumber: number;
+  clipId: number;
+  clip: Clip | null;
+}
+
+/** What the pages show for a jump: the clip to outline, and what to tell her. */
+interface SourceView {
+  pageNumber: number;
+  clip: Clip | null;
+  message: string;
+}
+
+/**
+ * Where "Back to clips" takes her after "Show in PDF": the whiteboard, or the library
+ * results she came from. Either way that clip is brought back into view.
+ */
+type ReturnTo = { to: "board"; clipId: number } | { to: "library"; from: string; clipId: number };
+
+/** A link's `?page=&clip=`, or null when it has no usable target. */
+function readSourceTarget(params: URLSearchParams): SourceTarget | null {
+  const pageNumber = Number(params.get("page"));
+  const clipId = Number(params.get("clip"));
+  if (!Number.isInteger(pageNumber) || pageNumber < 1) return null;
+  if (!Number.isInteger(clipId) || clipId < 1) return null;
+  return { pageNumber, clipId, clip: null };
+}
 
 /**
  * A pattern's PDF and its clips. She switches between the full PDF, with every page
@@ -162,13 +198,77 @@ function Workspace({
   onPageChange: (page: number) => void;
 }) {
   const online = useOnlineStatus();
-  const [view, setView] = useState<"pdf" | "clips">(() => readViewerView(patternId));
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // A clip to go back to, from "Show in PDF" on the whiteboard or a link from the library.
+  const [target, setTarget] = useState(() => readSourceTarget(searchParams));
+  // Read once: the link's state is dropped with its `?page=&clip=` below, so a reload
+  // does not offer to go back.
+  const [returnTo, setReturnTo] = useState<ReturnTo | null>(() => {
+    const library = target ? readCameFromLibrary(location.state) : null;
+    return library ? { to: "library", ...library } : null;
+  });
+  // The whiteboard clip to bring back into view when the board next opens.
+  const [restoreClipId, setRestoreClipId] = useState<number | null>(null);
+  const [view, setView] = useState<"pdf" | "clips">(() =>
+    target ? "pdf" : readViewerView(patternId),
+  );
   // Offline snapshots contain the PDF and typed notes, not clip/markup data.
   const selectedView = online ? view : "pdf";
+  const fetchedClip = useClip(patternId, target && !target.clip ? target.clipId : null);
 
   useEffect(() => {
     saveViewerView(patternId, view);
   }, [patternId, view]);
+
+  // A link's target is used once. Without this, reloading the tab would jump back to the
+  // clip instead of resuming where she was. Same path, so nothing asks to save her place.
+  useEffect(() => {
+    if (!searchParams.has("page") && !searchParams.has("clip")) return;
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("page");
+        next.delete("clip");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
+
+  let source: SourceView | null = null;
+  if (target) {
+    const clip = target.clip ?? fetchedClip.data ?? null;
+    const page = String(target.pageNumber);
+    // A clip from another page is not outlined on this one.
+    const shown = clip?.page_number === target.pageNumber ? clip : null;
+    source = {
+      pageNumber: target.pageNumber,
+      clip: shown,
+      message: shown
+        ? `Showing “${shown.title ?? "Untitled clip"}” on page ${page}.`
+        : fetchedClip.isError || clip
+          ? `We couldn’t show that clip. ${fetchedClip.isError ? `${errorMessage(fetchedClip.error)} ` : ""}This is page ${page}.`
+          : `Finding your clip on page ${page}…`,
+    };
+  }
+
+  function backToClips(back: ReturnTo) {
+    if (back.to === "library") {
+      // Leaving the pattern, so "Save your place?" asks first, as every way out does.
+      const state: ReturningToClip = { focusClipId: back.clipId };
+      void navigate(back.from, { state });
+      return;
+    }
+    setTarget(null);
+    setReturnTo(null);
+    setRestoreClipId(back.clipId);
+    setView("clips");
+  }
+
+  // The board is only there online; the library is a page like any other.
+  const offerBack = returnTo && (returnTo.to === "library" || online) ? returnTo : null;
 
   return (
     <div>
@@ -186,6 +286,11 @@ function Workspace({
             pressed={view === "clips"}
             onClick={() => {
               setView("clips");
+              // Coming back to the PDF resumes where she was, not at the last clip.
+              setTarget(null);
+              // Switching views herself ends the trip: no Back to clips, a plain board.
+              setReturnTo(null);
+              setRestoreClipId(null);
             }}
           >
             Clips
@@ -196,11 +301,28 @@ function Workspace({
         <PdfPages
           doc={doc}
           patternId={patternId}
-          initialPage={initialPage}
+          initialPage={target?.pageNumber ?? initialPage}
+          source={source}
+          onBackToClips={
+            offerBack
+              ? () => {
+                  backToClips(offerBack);
+                }
+              : null
+          }
           onPageChange={onPageChange}
         />
       ) : (
-        <ClipsBoard doc={doc} patternId={patternId} />
+        <ClipsBoard
+          doc={doc}
+          patternId={patternId}
+          restoreClipId={restoreClipId}
+          onShowInPdf={(clip) => {
+            setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
+            setReturnTo({ to: "board", clipId: clip.id });
+            setView("pdf");
+          }}
+        />
       )}
     </div>
   );
@@ -286,15 +408,26 @@ function PdfPages({
   doc,
   patternId,
   initialPage,
+  source,
+  onBackToClips,
   onPageChange,
 }: {
   doc: PdfDocument;
   patternId: number;
   initialPage: number;
+  /** Set when she arrived with "Show in PDF"; `initialPage` is then the clip's page. */
+  source: SourceView | null;
+  /** Back to where she pressed "Show in PDF"; null when she didn't come that way. */
+  onBackToClips: (() => void) | null;
   onPageChange: (page: number) => void;
 }) {
   const online = useOnlineStatus();
   const [startingPage] = useState(() => Math.min(Math.max(initialPage, 1), doc.pageCount));
+  // A jump straight here is answered once: the outline and message go when she moves
+  // off the page or picks up the clip or draw tool. Another jump mounts afresh.
+  const [sourceDismissed, setSourceDismissed] = useState(false);
+  const outlineRef = useRef<HTMLDivElement>(null);
+  const sourceMessageRef = useRef<HTMLParagraphElement>(null);
   const notesPreferenceKey = viewerPreferenceKey(patternId, "notes");
   const clippingPreferenceKey = viewerPreferenceKey(patternId, "clipping");
   const [aspect, setAspect] = useState(LETTER_ASPECT);
@@ -384,6 +517,7 @@ function PdfPages({
     setDrawing(!drawing);
     setMarkupError(null);
     if (!drawing) {
+      setSourceDismissed(true);
       // One tool at a time: drawing and clipping both take over a drag on the page.
       setClipping(false);
       setSelection(null);
@@ -510,11 +644,33 @@ function PdfPages({
     window.scrollBy({ top: next.getBoundingClientRect().top - visibleTop - PAGE_STEP_GAP_PX });
   }
 
+  // A jump scrolls even to page 1: the window may still be scrolled down the whiteboard.
+  const jumped = source !== null;
   useLayoutEffect(() => {
-    if (startingPage !== 1) {
+    if (startingPage !== 1 || jumped) {
       scrollToPage(startingPage);
     }
-  }, [startingPage, scrollToPage]);
+  }, [startingPage, jumped, scrollToPage]);
+
+  if (source && !sourceDismissed && current !== source.pageNumber) setSourceDismissed(true);
+  const shownSource = source && !sourceDismissed ? source : null;
+  const outlinedClip = shownSource?.clip ?? null;
+
+  // After the page is at the top: bring the clipped area itself into view, which matters
+  // when it sits low on a tall page. Runs again when a clip read from the API arrives.
+  useLayoutEffect(() => {
+    outlineRef.current?.scrollIntoView({ block: "nearest" });
+  }, [outlinedClip?.id]);
+
+  // Focus was on the whiteboard or a link that is now gone; put it on what happened.
+  useEffect(() => {
+    if (jumped) sourceMessageRef.current?.focus({ preventScroll: true });
+  }, [jumped]);
+
+  function showPage(pageNumber: number) {
+    setCurrent(pageNumber);
+    scrollToPage(pageNumber);
+  }
 
   // The page she is on goes up to the pattern page, which persists on sign-out,
   // browser exit, or when requested for normal navigation.
@@ -733,7 +889,10 @@ function PdfPages({
             aria-pressed={clipping}
             className={`max-sm:px-3 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
             onClick={() => {
-              if (!clipping) setDrawing(false);
+              if (!clipping) {
+                setDrawing(false);
+                setSourceDismissed(true);
+              }
               setClipping(!clipping);
               setSelection(null);
               setSaved(false);
@@ -804,6 +963,28 @@ function PdfPages({
         <p role="status" className="basis-full text-sm empty:hidden">
           {saved ? "Clip saved. Switch to Clips to see it." : ""}
         </p>
+        {/* Back to clips outlasts the message: looking around the page is the point. */}
+        <div
+          className={
+            shownSource || onBackToClips
+              ? "flex basis-full flex-wrap items-center gap-x-4 gap-y-2"
+              : "hidden"
+          }
+        >
+          <p
+            ref={sourceMessageRef}
+            role="status"
+            tabIndex={-1}
+            className="text-sm font-medium empty:hidden"
+          >
+            {shownSource?.message ?? ""}
+          </p>
+          {onBackToClips && (
+            <Button variant="secondary" className="max-sm:px-3" onClick={onBackToClips}>
+              Back to clips
+            </Button>
+          )}
+        </div>
       </div>
       {/* Wide screens: the notes sit beside the pages. Narrow ones: a sheet along the bottom. */}
       <div
@@ -842,6 +1023,22 @@ function PdfPages({
                 />
               )}
             >
+              {outlinedClip?.page_number === pageNumber && (
+                <div
+                  ref={outlineRef}
+                  role="img"
+                  aria-label={`Where “${outlinedClip.title ?? "Untitled clip"}” was clipped`}
+                  // Dashed, not just coloured. The margins keep it clear of the sticky
+                  // toolbar and, on narrow screens, the notes sheet.
+                  className={`pointer-events-none absolute scroll-mt-32 rounded-sm border-4 border-dashed border-thread shadow-[0_0_0_2px_white] ${showNotes ? "scroll-mb-[45dvh] lg:scroll-mb-0" : ""}`}
+                  style={{
+                    left: `${String(outlinedClip.x * 100)}%`,
+                    top: `${String(outlinedClip.y * 100)}%`,
+                    width: `${String(outlinedClip.width * 100)}%`,
+                    height: `${String(outlinedClip.height * 100)}%`,
+                  }}
+                />
+              )}
               {online && clipping && (
                 <ClipSelector
                   pageNumber={pageNumber}
@@ -884,6 +1081,7 @@ function PdfPages({
           <NotesSidebar
             patternId={patternId}
             currentPage={current}
+            onShowPage={showPage}
             className="fixed inset-x-0 bottom-0 z-[45] max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:shadow-none"
           />
         )}
