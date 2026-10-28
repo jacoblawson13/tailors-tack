@@ -106,6 +106,16 @@ class ProjectNotFoundError(NotFoundError):
     code = "project_not_found"
 
 
+class PatternNotInProjectError(NotFoundError):
+    code = "pattern_not_in_project"
+
+
+class PatternAlreadyInProjectError(BusinessRuleError):
+    """A pattern is filed under a project once. Its size there can differ by project."""
+
+    code = "pattern_already_in_project"
+
+
 # --- Strokes (drawing on the PDF) -------------------------------------------
 
 

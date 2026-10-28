@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.note import Note
-from app.models.project import Project
+from app.models.project import Project, ProjectPattern
 from tests.conftest import sign_up, upload
 
 pytestmark = pytest.mark.anyio
@@ -370,9 +370,10 @@ async def test_another_user_cannot_see_projects_or_their_notes_even_by_direct_li
     assert all("Private" not in r.text for r in responses)
 
 
-async def test_deleting_a_pattern_forever_removes_its_projects_and_their_notes(
+async def test_deleting_a_pattern_forever_takes_it_out_of_its_projects_with_their_notes(
     client: httpx.AsyncClient, pattern_id: int, session_factory: sessionmaker[Session]
 ) -> None:
+    """The project stays: it may hold other patterns, and only she can remove it."""
     project = (await _create(client, pattern_id)).json()
     await _note(client, pattern_id, "Project note", project_id=project["id"])
     await client.delete(f"/api/v1/patterns/{pattern_id}")
@@ -381,5 +382,6 @@ async def test_deleting_a_pattern_forever_removes_its_projects_and_their_notes(
 
     assert response.status_code == 204
     with session_factory() as db:
-        assert db.scalars(select(Project)).all() == []
+        assert [p.name for p in db.scalars(select(Project))] == ["Linen dress"]
+        assert db.scalars(select(ProjectPattern)).all() == []
         assert db.scalars(select(Note)).all() == []

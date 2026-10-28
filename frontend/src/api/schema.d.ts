@@ -286,16 +286,16 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List Projects
-     * @description This pattern's projects, oldest first by default. Never another pattern's.
+     * List Projects For Pattern
+     * @description The projects this pattern is filed under, oldest first by default.
      */
-    get: operations["list_projects_api_v1_patterns__pattern_id__projects_get"];
+    get: operations["list_projects_for_pattern_api_v1_patterns__pattern_id__projects_get"];
     put?: never;
     /**
-     * Create Project
-     * @description Record one time she makes this pattern: a name, the size and the fabric.
+     * Create Project For Pattern
+     * @description Start a project holding this pattern: a name, this pattern's size and the fabric.
      */
-    post: operations["create_project_api_v1_patterns__pattern_id__projects_post"];
+    post: operations["create_project_for_pattern_api_v1_patterns__pattern_id__projects_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -309,8 +309,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read Project */
-    get: operations["read_project_api_v1_patterns__pattern_id__projects__project_id__get"];
+    /** Read Project For Pattern */
+    get: operations["read_project_for_pattern_api_v1_patterns__pattern_id__projects__project_id__get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -483,6 +483,96 @@ export interface paths {
      * @description Take a clip off the board. The clip stays in the pattern, back in the sidebar.
      */
     delete: operations["remove_clip_api_v1_patterns__pattern_id__whiteboards__whiteboard_id__items__clip_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Projects
+     * @description All her projects, oldest first by default.
+     */
+    get: operations["list_projects_api_v1_projects_get"];
+    put?: never;
+    /**
+     * Create Project
+     * @description Start a project. File patterns under it with `POST /projects/{id}/patterns`.
+     */
+    post: operations["create_project_api_v1_projects_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Project */
+    get: operations["read_project_api_v1_projects__project_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/patterns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Filed Patterns
+     * @description The patterns in this project, in the order they were filed by default.
+     *
+     *     Patterns in Recently Deleted are left out until they are restored.
+     */
+    get: operations["list_filed_patterns_api_v1_projects__project_id__patterns_get"];
+    put?: never;
+    /**
+     * File Pattern
+     * @description File one of her patterns under this project, at the size she cut it.
+     */
+    post: operations["file_pattern_api_v1_projects__project_id__patterns_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/patterns/{pattern_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Filed Pattern */
+    get: operations["read_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Unfile Pattern
+     * @description Take a pattern out of this project. The pattern stays in her library.
+     *
+     *     This project's notes on the pattern stop showing, and come back if it is filed again.
+     */
+    delete: operations["unfile_pattern_api_v1_projects__project_id__patterns__pattern_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -696,6 +786,25 @@ export interface components {
        */
       detail: string;
     };
+    /**
+     * FiledPatternRead
+     * @description One pattern in a project.
+     */
+    FiledPatternRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Pattern Id */
+      pattern_id: number;
+      /** Pattern Title */
+      pattern_title: string;
+      /** Project Id */
+      project_id: number;
+      /** Size */
+      size: string | null;
+    };
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -784,10 +893,32 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** Page[FiledPatternRead] */
+    Page_FiledPatternRead_: {
+      /** Items */
+      items: components["schemas"]["FiledPatternRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /** Page[NoteRead] */
     Page_NoteRead_: {
       /** Items */
       items: components["schemas"]["NoteRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** Page[PatternProjectRead] */
+    Page_PatternProjectRead_: {
+      /** Items */
+      items: components["schemas"]["PatternProjectRead"][];
       /** Page */
       page: number;
       /** Page Size */
@@ -844,6 +975,61 @@ export interface components {
       /** Designer Tags */
       designer_tags: string[];
     };
+    /**
+     * PatternFile
+     * @description File one of her patterns under a project, at the size she cut it.
+     */
+    PatternFile: {
+      /** Pattern Id */
+      pattern_id: number;
+      /**
+       * Size
+       * @example 12, graded to 14 at the hip
+       */
+      size?: string | null;
+    };
+    /**
+     * PatternProjectCreate
+     * @description Start a project from a pattern's page: a new project holding that pattern.
+     */
+    PatternProjectCreate: {
+      /**
+       * Fabric
+       * @example Mid-weight washed linen, olive
+       */
+      fabric?: string | null;
+      /**
+       * Name
+       * @example Linen summer dress
+       */
+      name: string;
+      /**
+       * Size
+       * @example 12, graded to 14 at the hip
+       */
+      size?: string | null;
+    };
+    /**
+     * PatternProjectRead
+     * @description A project as seen from one pattern filed under it: its size is this pattern's.
+     */
+    PatternProjectRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Fabric */
+      fabric: string | null;
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Pattern Id */
+      pattern_id: number;
+      /** Size */
+      size: string | null;
+    };
     /** PatternRead */
     PatternRead: {
       /**
@@ -892,7 +1078,10 @@ export interface components {
       | "-created_at"
       | "deleted_at"
       | "-deleted_at";
-    /** ProjectCreate */
+    /**
+     * ProjectCreate
+     * @description A new project on its own. Patterns are filed under it afterwards, each with a size.
+     */
     ProjectCreate: {
       /**
        * Fabric
@@ -904,12 +1093,13 @@ export interface components {
        * @example Linen summer dress
        */
       name: string;
-      /**
-       * Size
-       * @example 12, graded to 14 at the hip
-       */
-      size?: string | null;
     };
+    /**
+     * ProjectPatternSort
+     * @description Whitelisted sort keys for the patterns in a project.
+     * @enum {string}
+     */
+    ProjectPatternSort: "created_at" | "-created_at" | "title" | "-title";
     /** ProjectRead */
     ProjectRead: {
       /**
@@ -923,10 +1113,6 @@ export interface components {
       id: number;
       /** Name */
       name: string;
-      /** Pattern Id */
-      pattern_id: number;
-      /** Size */
-      size: string | null;
     };
     /**
      * ProjectSort
@@ -2199,7 +2385,7 @@ export interface operations {
       };
     };
   };
-  list_projects_api_v1_patterns__pattern_id__projects_get: {
+  list_projects_for_pattern_api_v1_patterns__pattern_id__projects_get: {
     parameters: {
       query?: {
         /** @description Search name, size and fabric. */
@@ -2222,7 +2408,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Page_ProjectRead_"];
+          "application/json": components["schemas"]["Page_PatternProjectRead_"];
         };
       };
       /** @description Not signed in */
@@ -2254,7 +2440,7 @@ export interface operations {
       };
     };
   };
-  create_project_api_v1_patterns__pattern_id__projects_post: {
+  create_project_for_pattern_api_v1_patterns__pattern_id__projects_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -2265,7 +2451,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["ProjectCreate"];
+        "application/json": components["schemas"]["PatternProjectCreate"];
       };
     };
     responses: {
@@ -2275,7 +2461,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProjectRead"];
+          "application/json": components["schemas"]["PatternProjectRead"];
         };
       };
       /** @description Not signed in */
@@ -2307,7 +2493,7 @@ export interface operations {
       };
     };
   };
-  read_project_api_v1_patterns__pattern_id__projects__project_id__get: {
+  read_project_for_pattern_api_v1_patterns__pattern_id__projects__project_id__get: {
     parameters: {
       query?: never;
       header?: never;
@@ -2325,7 +2511,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProjectRead"];
+          "application/json": components["schemas"]["PatternProjectRead"];
         };
       };
       /** @description Not signed in */
@@ -2937,6 +3123,374 @@ export interface operations {
         };
       };
       /** @description No such pattern, whiteboard or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_projects_api_v1_projects_get: {
+    parameters: {
+      query?: {
+        /** @description Search name and fabric. */
+        q?: string | null;
+        sort?: components["schemas"]["ProjectSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ProjectRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_project_api_v1_projects_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No name, or a field too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_project_api_v1_projects__project_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_filed_patterns_api_v1_projects__project_id__patterns_get: {
+    parameters: {
+      query?: {
+        /** @description Search title and size. */
+        q?: string | null;
+        sort?: components["schemas"]["ProjectPatternSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_FiledPatternRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  file_pattern_api_v1_projects__project_id__patterns_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatternFile"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The pattern is already in this project */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No pattern, or a size too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  unfile_pattern_api_v1_projects__project_id__patterns__pattern_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
       404: {
         headers: {
           [name: string]: unknown;

@@ -271,3 +271,65 @@ def test_projects_migration_keeps_existing_notes_as_pattern_notes(tmp_path: Path
         ).one()
     assert tuple(saved) == (7, 3, "Ease the sleeve cap", None)
     engine.dispose()
+
+
+def test_filing_migration_turns_each_project_into_one_holding_its_pattern(
+    tmp_path: Path,
+) -> None:
+    """0014 keeps every project, its size and its notes; downgrading puts them back."""
+    url = f"sqlite:///{tmp_path / 'filing.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0013")
+    with engine.begin() as connection:
+        for statement in [
+            "INSERT INTO users (id, username, email, password_hash, created_at) "
+            "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')",
+            "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+            "original_filename, created_at) "
+            "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')",
+            "INSERT INTO projects (id, pattern_id, name, size, fabric, created_at) "
+            "VALUES (3, 7, 'Linen dress', '12', 'Linen', '2026-01-02 00:00:00')",
+            "INSERT INTO notes (id, pattern_id, project_id, page_number, body, is_deleted, "
+            "created_at) VALUES (4, 7, 3, 2, 'Lengthen 2cm', 0, '2026-01-03 00:00:00')",
+        ]:
+            connection.execute(text(statement))
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        project = connection.execute(
+            text("SELECT owner_id, name, fabric FROM projects WHERE id = 3")
+        ).one()
+        filed = connection.execute(
+            text("SELECT project_id, pattern_id, size FROM project_patterns")
+        ).all()
+        note = connection.execute(text("SELECT project_id FROM notes WHERE id = 4")).one()
+    assert tuple(project) == (1, "Linen dress", "Linen")
+    assert [tuple(row) for row in filed] == [(3, 7, "12")]
+    assert tuple(note) == (3,)
+
+    # A second pattern in the project cannot survive a downgrade; its project note
+    # becomes a note about its own pattern instead of being lost.
+    with engine.begin() as connection:
+        for statement in [
+            "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+            "original_filename, created_at) "
+            "VALUES (8, 1, 'Skirt', 'k2', 1, 's.pdf', '2026-01-01 00:00:00')",
+            "INSERT INTO project_patterns (project_id, pattern_id, size, created_at) "
+            "VALUES (3, 8, '14', '2026-01-05 00:00:00')",
+            "INSERT INTO notes (id, pattern_id, project_id, page_number, body, is_deleted, "
+            "created_at) VALUES (5, 8, 3, 1, 'Skirt note', 0, '2026-01-06 00:00:00')",
+        ]:
+            connection.execute(text(statement))
+
+    command.downgrade(config, "0013")
+
+    with engine.connect() as connection:
+        project = connection.execute(
+            text("SELECT pattern_id, name, size, fabric FROM projects WHERE id = 3")
+        ).one()
+        notes = connection.execute(text("SELECT id, project_id FROM notes ORDER BY id")).all()
+    assert tuple(project) == (7, "Linen dress", "12", "Linen")
+    assert [tuple(row) for row in notes] == [(4, 3), (5, None)]
+    engine.dispose()

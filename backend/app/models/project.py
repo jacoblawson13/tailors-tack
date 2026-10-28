@@ -2,9 +2,10 @@ from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.pattern import Pattern
 from app.models.types import UTCDateTime, utc_now
 
 # Guesses pending product owner review (see DECISIONS.md, backlog item 7).
@@ -14,23 +15,42 @@ PROJECT_FABRIC_MAX_LENGTH = 1000
 
 
 class Project(Base):
-    """One time she makes a pattern: which size she cut and which fabric she used.
+    """Something she is making, with the fabric she is using.
 
-    A pattern can have any number of projects (AT-7.2). Size and fabric are free
-    text, because sizing differs between designers ("12", "M", "Bust 38").
+    A project can use several of her patterns (a bodice and a skirt), and a
+    pattern can be filed under several projects; `ProjectPattern` links them.
     """
 
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Ownership comes through the pattern, as for clips and notes.
-    pattern_id: Mapped[int] = mapped_column(
-        ForeignKey("patterns.id", ondelete="CASCADE"), index=True
-    )
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(PROJECT_NAME_MAX_LENGTH))
-    size: Mapped[str | None] = mapped_column(String(PROJECT_SIZE_MAX_LENGTH), default=None)
     fabric: Mapped[str | None] = mapped_column(String(PROJECT_FABRIC_MAX_LENGTH), default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+
+class ProjectPattern(Base):
+    """One pattern filed under one project, with the size she cut it in.
+
+    Size lives here, not on the project, because the patterns in one project
+    can be cut in different sizes. It is free text, because sizing differs
+    between designers ("12", "M", "Bust 38").
+    """
+
+    __tablename__ = "project_patterns"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    pattern_id: Mapped[int] = mapped_column(
+        ForeignKey("patterns.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    size: Mapped[str | None] = mapped_column(String(PROJECT_SIZE_MAX_LENGTH), default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+    project: Mapped[Project] = relationship(lazy="joined")
+    pattern: Mapped[Pattern] = relationship(lazy="joined")
 
 
 class ProjectSort(StrEnum):
@@ -40,3 +60,12 @@ class ProjectSort(StrEnum):
     CREATED_AT_DESC = "-created_at"
     NAME = "name"
     NAME_DESC = "-name"
+
+
+class ProjectPatternSort(StrEnum):
+    """Whitelisted sort keys for the patterns in a project."""
+
+    CREATED_AT = "created_at"
+    CREATED_AT_DESC = "-created_at"
+    TITLE = "title"
+    TITLE_DESC = "-title"

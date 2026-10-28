@@ -2,19 +2,38 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import PatternNotFoundError, ProjectNotFoundError
+from app.core.errors import (
+    PatternAlreadyInProjectError,
+    PatternNotFoundError,
+    PatternNotInProjectError,
+    ProjectNotFoundError,
+)
+from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
-from app.models.project import Project, ProjectSort
+from app.models.project import Project, ProjectPattern, ProjectPatternSort, ProjectSort
 from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.user_repository import UserRepository
+from app.services.note_service import NoteService
 from app.services.project_service import ProjectService
 
 
 def _user(db: Session, name: str) -> User:
     return UserRepository(db).add(
         User(username=name, email=f"{name}@example.com", password_hash="x")
+    )
+
+
+def _pattern(db: Session, owner: User, title: str) -> Pattern:
+    return PatternRepository(db).add(
+        Pattern(
+            owner_id=owner.id,
+            title=title,
+            file_key=f"k{title.encode().hex()}{owner.id}",
+            file_size_bytes=1,
+            original_filename="p.pdf",
+        )
     )
 
 
@@ -30,15 +49,7 @@ def other(db_session: Session) -> User:
 
 @pytest.fixture
 def pattern(db_session: Session, owner: User) -> Pattern:
-    return PatternRepository(db_session).add(
-        Pattern(
-            owner_id=owner.id,
-            title="Chloe Dress",
-            file_key="k1",
-            file_size_bytes=1,
-            original_filename="p.pdf",
-        )
-    )
+    return _pattern(db_session, owner, "Chloe Dress")
 
 
 @pytest.fixture
@@ -46,113 +57,248 @@ def service(db_session: Session) -> ProjectService:
     return ProjectService(db_session)
 
 
-def _names(service: ProjectService, owner: User, pattern: Pattern) -> list[str]:
-    page = service.list(
+def _names_for(service: ProjectService, owner: User, pattern: Pattern) -> list[str]:
+    page = service.list_for_pattern(
         owner, pattern.id, q=None, sort=ProjectSort.CREATED_AT, page=1, page_size=25
     )
-    return [p.name for p in page.items]
+    return [f.project.name for f in page.items]
 
 
-# --- Create ----------------------------------------------------------------------
-
-
-def test_create_saves_name_size_and_fabric_under_the_pattern(
-    service: ProjectService, owner: User, pattern: Pattern
-) -> None:
-    project = service.create(
-        owner, pattern.id, name="Linen dress", size="12", fabric="Washed linen, olive"
+def _titles_in(service: ProjectService, owner: User, project: Project) -> list[str]:
+    page = service.list_patterns(
+        owner, project.id, q=None, sort=ProjectPatternSort.CREATED_AT, page=1, page_size=25
     )
+    return [f.pattern.title for f in page.items]
+
+
+# --- Projects of her own ---------------------------------------------------------
+
+
+def test_create_saves_name_and_fabric_for_her(service: ProjectService, owner: User) -> None:
+    project = service.create(owner, name="Summer outfit", fabric="Washed linen, olive")
 
     assert project.id is not None
-    assert (project.pattern_id, project.name, project.size, project.fabric) == (
-        pattern.id,
-        "Linen dress",
-        "12",
+    assert (project.owner_id, project.name, project.fabric) == (
+        owner.id,
+        "Summer outfit",
         "Washed linen, olive",
     )
     assert project.created_at.tzinfo is not None
 
 
-def test_a_pattern_can_have_several_projects_even_with_the_same_name(
+def test_get_another_users_project_says_project_not_found(
+    service: ProjectService, owner: User, other: User
+) -> None:
+    project = service.create(owner, name="Private", fabric=None)
+
+    with pytest.raises(ProjectNotFoundError) as caught:
+        service.get(other, project.id)
+
+    assert caught.value.code == "project_not_found"
+    assert service.get(owner, project.id).name == "Private"
+
+
+def test_list_returns_only_her_projects(service: ProjectService, owner: User, other: User) -> None:
+    service.create(owner, name="Mine", fabric=None)
+    service.create(other, name="Theirs", fabric=None)
+
+    page = service.list(owner, q=None, sort=ProjectSort.CREATED_AT, page=1, page_size=25)
+
+    assert [p.name for p in page.items] == ["Mine"]
+
+
+# --- Filing patterns under projects (business rules) ------------------------------
+
+
+def test_one_project_can_hold_several_patterns_each_at_its_own_size(
+    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    skirt = _pattern(db_session, owner, "Gathered Skirt")
+    outfit = service.create(owner, name="Summer outfit", fabric="Linen")
+
+    service.file_pattern(owner, outfit.id, pattern.id, size="12")
+    service.file_pattern(owner, outfit.id, skirt.id, size="14")
+
+    assert _titles_in(service, owner, outfit) == ["Chloe Dress", "Gathered Skirt"]
+    assert service.get_filed(owner, outfit.id, skirt.id).size == "14"
+
+
+def test_one_pattern_can_be_in_several_projects(
     service: ProjectService, owner: User, pattern: Pattern
 ) -> None:
-    first = service.create(owner, pattern.id, name="Summer dress", size="12", fabric="Linen")
-    second = service.create(owner, pattern.id, name="Summer dress", size="14", fabric="Cotton")
+    linen = service.create(owner, name="Linen", fabric=None)
+    wool = service.create(owner, name="Wool", fabric=None)
 
-    assert first.id != second.id
-    assert _names(service, owner, pattern) == ["Summer dress", "Summer dress"]
+    service.file_pattern(owner, linen.id, pattern.id, size="12")
+    service.file_pattern(owner, wool.id, pattern.id, size="14")
+
+    assert _names_for(service, owner, pattern) == ["Linen", "Wool"]
 
 
-def test_create_on_another_users_pattern_is_refused_as_not_found(
-    service: ProjectService, db_session: Session, other: User, pattern: Pattern
+def test_filing_the_same_pattern_twice_is_refused(
+    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
 ) -> None:
+    outfit = service.create(owner, name="Outfit", fabric=None)
+    service.file_pattern(owner, outfit.id, pattern.id, size="12")
+
+    with pytest.raises(PatternAlreadyInProjectError) as caught:
+        service.file_pattern(owner, outfit.id, pattern.id, size="14")
+
+    assert caught.value.code == "pattern_already_in_project"
+    assert service.get_filed(owner, outfit.id, pattern.id).size == "12"
+
+
+def test_filing_another_users_pattern_is_refused_as_not_found(
+    service: ProjectService, db_session: Session, owner: User, other: User, pattern: Pattern
+) -> None:
+    theirs = service.create(other, name="Theirs", fabric=None)
+
     with pytest.raises(PatternNotFoundError) as caught:
-        service.create(other, pattern.id, name="Mine now", size=None, fabric=None)
+        service.file_pattern(other, theirs.id, pattern.id, size=None)
 
     assert caught.value.code == "pattern_not_found"
-    assert db_session.scalars(select(Project)).all() == []
+    assert db_session.scalars(select(ProjectPattern)).all() == []
 
 
-def test_create_on_a_pattern_in_recently_deleted_is_refused_as_not_found(
-    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
-) -> None:
-    pattern.deleted_at = utc_now()
-    db_session.commit()
-
-    with pytest.raises(PatternNotFoundError):
-        service.create(owner, pattern.id, name="Too late", size=None, fabric=None)
-
-
-# --- Read ------------------------------------------------------------------------
-
-
-def test_list_on_another_users_pattern_is_refused_as_not_found(
+def test_filing_into_another_users_project_is_refused_as_not_found(
     service: ProjectService, owner: User, other: User, pattern: Pattern
 ) -> None:
-    service.create(owner, pattern.id, name="Private", size=None, fabric=None)
+    theirs = service.create(other, name="Theirs", fabric=None)
 
-    with pytest.raises(PatternNotFoundError):
-        _names(service, other, pattern)
+    with pytest.raises(ProjectNotFoundError):
+        service.file_pattern(owner, theirs.id, pattern.id, size=None)
 
 
-def test_projects_are_hidden_while_their_pattern_is_deleted_and_back_after_restore(
+def test_filing_a_pattern_in_recently_deleted_is_refused_as_not_found(
     service: ProjectService, db_session: Session, owner: User, pattern: Pattern
 ) -> None:
-    service.create(owner, pattern.id, name="Keep me", size=None, fabric=None)
+    outfit = service.create(owner, name="Outfit", fabric=None)
+    pattern.deleted_at = utc_now()
+    db_session.commit()
+
+    with pytest.raises(PatternNotFoundError):
+        service.file_pattern(owner, outfit.id, pattern.id, size=None)
+
+
+def test_a_deleted_pattern_leaves_its_projects_and_comes_back_on_restore(
+    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    outfit = service.create(owner, name="Outfit", fabric=None)
+    service.file_pattern(owner, outfit.id, pattern.id, size=None)
 
     pattern.deleted_at = utc_now()
     db_session.commit()
-    with pytest.raises(PatternNotFoundError):
-        _names(service, owner, pattern)
+    assert _titles_in(service, owner, outfit) == []
 
     pattern.deleted_at = None
     db_session.commit()
-    assert _names(service, owner, pattern) == ["Keep me"]
+    assert _titles_in(service, owner, outfit) == ["Chloe Dress"]
 
 
-def test_get_returns_the_saved_details(
+# --- Taking a pattern out of a project ---------------------------------------------
+
+
+def test_unfiling_keeps_the_pattern_and_the_project(
+    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    outfit = service.create(owner, name="Outfit", fabric=None)
+    service.file_pattern(owner, outfit.id, pattern.id, size=None)
+
+    service.unfile_pattern(owner, outfit.id, pattern.id)
+
+    assert _titles_in(service, owner, outfit) == []
+    assert service.get(owner, outfit.id).name == "Outfit"
+    assert PatternRepository(db_session).get_for_owner(owner.id, pattern.id) is pattern
+
+
+def test_unfiling_a_pattern_not_in_the_project_says_so(
     service: ProjectService, owner: User, pattern: Pattern
 ) -> None:
-    created = service.create(owner, pattern.id, name="Linen dress", size="12", fabric="Linen")
+    outfit = service.create(owner, name="Outfit", fabric=None)
 
-    found = service.get(owner, pattern.id, created.id)
+    with pytest.raises(PatternNotInProjectError) as caught:
+        service.unfile_pattern(owner, outfit.id, pattern.id)
 
-    assert (found.name, found.size, found.fabric) == ("Linen dress", "12", "Linen")
+    assert caught.value.code == "pattern_not_in_project"
 
 
-def test_get_a_missing_project_says_project_not_found(
+def test_unfiling_hides_the_projects_notes_on_it_until_filed_again(
+    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    notes = NoteService(db_session)
+    outfit = service.create(owner, name="Outfit", fabric=None)
+    service.file_pattern(owner, outfit.id, pattern.id, size=None)
+    notes.create(owner, pattern.id, page_number=1, body="Mine", project_id=outfit.id)
+
+    service.unfile_pattern(owner, outfit.id, pattern.id)
+
+    assert _note_bodies(notes, owner, pattern) == []
+    # Kept, not deleted: the note row is still there.
+    assert [n.body for n in db_session.scalars(select(Note))] == ["Mine"]
+
+    service.file_pattern(owner, outfit.id, pattern.id, size=None)
+
+    assert _note_bodies(notes, owner, pattern) == ["Mine"]
+
+
+def _note_bodies(notes: NoteService, owner: User, pattern: Pattern) -> list[str]:
+    page = notes.list(
+        owner,
+        pattern.id,
+        page_number=None,
+        q=None,
+        sort=NoteSort.CREATED_AT,
+        page=1,
+        page_size=25,
+    )
+    return [n.body for n in page.items]
+
+
+# --- Seen from one pattern ------------------------------------------------------------
+
+
+def test_create_for_pattern_starts_a_project_holding_that_pattern(
     service: ProjectService, owner: User, pattern: Pattern
 ) -> None:
-    with pytest.raises(ProjectNotFoundError) as caught:
-        service.get(owner, pattern.id, 999)
+    filed = service.create_for_pattern(
+        owner, pattern.id, name="Linen dress", size="12", fabric="Linen"
+    )
 
-    assert caught.value.code == "project_not_found"
+    assert (filed.pattern_id, filed.size, filed.project.name, filed.project.fabric) == (
+        pattern.id,
+        "12",
+        "Linen dress",
+        "Linen",
+    )
+    assert _titles_in(service, owner, filed.project) == ["Chloe Dress"]
 
 
-def test_get_another_users_project_is_refused_as_not_found(
-    service: ProjectService, owner: User, other: User, pattern: Pattern
+def test_a_pattern_can_start_several_projects_even_with_the_same_name(
+    service: ProjectService, owner: User, pattern: Pattern
 ) -> None:
-    created = service.create(owner, pattern.id, name="Private", size=None, fabric=None)
+    first = service.create_for_pattern(owner, pattern.id, name="Dress", size="12", fabric=None)
+    second = service.create_for_pattern(owner, pattern.id, name="Dress", size="14", fabric=None)
 
+    assert first.project_id != second.project_id
+    assert _names_for(service, owner, pattern) == ["Dress", "Dress"]
+
+
+def test_create_for_another_users_pattern_is_refused_as_not_found(
+    service: ProjectService, db_session: Session, other: User, pattern: Pattern
+) -> None:
     with pytest.raises(PatternNotFoundError):
-        service.get(other, pattern.id, created.id)
+        service.create_for_pattern(other, pattern.id, name="Mine now", size=None, fabric=None)
+
+    assert db_session.scalars(select(Project)).all() == []
+
+
+def test_get_for_pattern_needs_the_pattern_filed_under_the_project(
+    service: ProjectService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    sweater = _pattern(db_session, owner, "Sarah Sweater")
+    knit = service.create_for_pattern(owner, sweater.id, name="Knit", size=None, fabric=None)
+
+    with pytest.raises(ProjectNotFoundError):
+        service.get_for_pattern(owner, pattern.id, knit.project_id)
+
+    assert service.get_for_pattern(owner, sweater.id, knit.project_id).project.name == "Knit"

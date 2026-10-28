@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
-from app.models.project import Project
+from app.models.project import Project, ProjectPattern
 from app.models.user import User
 from app.repositories.note_repository import NoteRepository
 from app.repositories.pattern_repository import PatternRepository
@@ -256,11 +256,19 @@ def test_pagination_boundaries(
 # --- Filter by project (backlog item 7) ---------------------------------------------
 
 
+def _project_with(db: Session, owner: User, pattern: Pattern, name: str) -> Project:
+    """A project of hers with this one pattern filed under it."""
+    repo = ProjectRepository(db)
+    project = repo.add(Project(owner_id=owner.id, name=name))
+    repo.file(ProjectPattern(project_id=project.id, pattern_id=pattern.id))
+    return project
+
+
 def test_project_filter_returns_only_that_projects_notes(
     db_session: Session, owner: User, pattern: Pattern
 ) -> None:
-    project_one = ProjectRepository(db_session).add(Project(pattern_id=pattern.id, name="One"))
-    project_two = ProjectRepository(db_session).add(Project(pattern_id=pattern.id, name="Two"))
+    project_one = _project_with(db_session, owner, pattern, "One")
+    project_two = _project_with(db_session, owner, pattern, "Two")
     repo = NoteRepository(db_session)
     repo.add(Note(pattern_id=pattern.id, page_number=1, body="Pattern note"))
     repo.add(Note(pattern_id=pattern.id, project_id=project_one.id, page_number=1, body="One"))
@@ -270,3 +278,26 @@ def test_project_filter_returns_only_that_projects_notes(
     assert _bodies(db_session, owner, pattern, project_id=project_two.id) == ["Two"]
     # Without the filter, every note of the pattern, whichever it belongs to.
     assert _bodies(db_session, owner, pattern) == ["Pattern note", "One", "Two"]
+
+
+def test_a_project_note_hides_while_its_pattern_is_out_of_the_project(
+    db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    project = _project_with(db_session, owner, pattern, "One")
+    repo = NoteRepository(db_session)
+    repo.add(Note(pattern_id=pattern.id, page_number=1, body="Pattern note"))
+    note = repo.add(
+        Note(pattern_id=pattern.id, project_id=project.id, page_number=1, body="Project note")
+    )
+    projects = ProjectRepository(db_session)
+
+    filed = projects.get_filed(owner.id, project.id, pattern.id)
+    assert filed is not None
+    projects.unfile(filed)
+
+    assert _bodies(db_session, owner, pattern) == ["Pattern note"]
+    assert repo.get_for_owner(owner.id, pattern.id, note.id) is None
+
+    projects.file(ProjectPattern(project_id=project.id, pattern_id=pattern.id))
+
+    assert _bodies(db_session, owner, pattern) == ["Pattern note", "Project note"]
