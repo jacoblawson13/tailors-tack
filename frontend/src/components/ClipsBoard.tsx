@@ -57,9 +57,21 @@ const clipLabel = (clip: Clip) => `${clipName(clip)}, page ${String(clip.page_nu
 /**
  * The pattern's whiteboard (AT-3.5, AT-3.6): its clips at their printed size, which
  * she can drag anywhere and resize. Where she leaves a clip, and how big, is saved.
- * Clicking a clip opens its name and its Rename and Delete buttons.
+ * Clicking a clip opens its name and its Show in PDF, Rename and Delete buttons.
  */
-export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: number }) {
+export function ClipsBoard({
+  doc,
+  patternId,
+  restoreClipId = null,
+  onShowInPdf,
+}: {
+  doc: PdfDocument;
+  patternId: number;
+  /** Coming back with "Back to clips": this clip opens, in view and focused. */
+  restoreClipId?: number | null;
+  /** Open the PDF at the clip's page with the clip outlined (backlog item 8). */
+  onShowInPdf: (clip: Clip) => void;
+}) {
   const clips = useClips(patternId);
   const whiteboard = useWhiteboard(patternId);
 
@@ -111,6 +123,8 @@ export function ClipsBoard({ doc, patternId }: { doc: PdfDocument; patternId: nu
       whiteboard={whiteboard.data}
       doc={doc}
       patternId={patternId}
+      restoreClipId={restoreClipId}
+      onShowInPdf={onShowInPdf}
     />
   );
 }
@@ -147,16 +161,23 @@ function Board({
   whiteboard,
   doc,
   patternId,
+  restoreClipId,
+  onShowInPdf,
 }: {
   clips: Clip[];
   total: number;
   whiteboard: Whiteboard;
   doc: PdfDocument;
   patternId: number;
+  restoreClipId: number | null;
+  onShowInPdf: (clip: Clip) => void;
 }) {
   const move = useMoveClip(patternId, whiteboard.id);
   const hintId = useId();
-  const [selected, setSelected] = useState<number | null>(null);
+  // Back from the PDF, the clip she looked at is open again, as she left it.
+  const [selected, setSelected] = useState<number | null>(() =>
+    clips.some((clip) => clip.id === restoreClipId) ? restoreClipId : null,
+  );
   const { pages, failed } = usePages(
     doc,
     clips.map((clip) => clip.page_number),
@@ -229,11 +250,15 @@ function Board({
               stacking={stacking.get(clip.id) ?? 0}
               hintId={hintId}
               selected={selected === clip.id}
+              restored={restoreClipId === clip.id}
               onSelect={(on) => {
                 setSelected(on ? clip.id : null);
               }}
               onPlace={(spot, width, failed) => {
                 move.mutate({ clipId: clip.id, ...spot, width }, { onError: failed });
+              }}
+              onShowInPdf={() => {
+                onShowInPdf(clip);
               }}
             />
           ))}
@@ -260,12 +285,15 @@ interface BoardClipProps {
   stacking: number;
   hintId: string;
   selected: boolean;
+  /** The clip she came back to from the PDF: brought into view and focused. */
+  restored: boolean;
   onSelect: (selected: boolean) => void;
   /**
    * Save where it sits and how wide it is (null: its printed size). `failed` runs if
    * the save is refused, once the old spot and size are back.
    */
   onPlace: (spot: Spot, width: number | null, failed?: () => void) => void;
+  onShowInPdf: () => void;
 }
 
 function BoardClip({
@@ -280,8 +308,10 @@ function BoardClip({
   stacking,
   hintId,
   selected,
+  restored,
   onSelect,
   onPlace,
+  onShowInPdf,
 }: BoardClipProps) {
   // Where the pointer went down, while she is pressing on this clip.
   const grab = useRef<{ x: number; y: number } | null>(null);
@@ -319,6 +349,14 @@ function BoardClip({
       setHeldSize(null);
     });
   };
+
+  // As the board opens (`restored` holds while it is open): the board scrolls inside
+  // its own box, and the page with it.
+  useEffect(() => {
+    if (!restored) return;
+    clipButton.current?.scrollIntoView({ block: "center", inline: "center" });
+    clipButton.current?.focus({ preventScroll: true });
+  }, [restored]);
 
   // Each runs only mid-gesture: the browser also reports a lost capture after a
   // normal release, which must not undo the hold.
@@ -496,6 +534,7 @@ function BoardClip({
           clip={clip}
           patternId={patternId}
           below={spot.y < TOOLBAR_ROOM}
+          onShowInPdf={onShowInPdf}
           onResetSize={
             resized
               ? () => {
@@ -520,12 +559,14 @@ function ClipToolbar({
   clip,
   patternId,
   below,
+  onShowInPdf,
   onResetSize,
   onClose,
 }: {
   clip: Clip;
   patternId: number;
   below: boolean;
+  onShowInPdf: () => void;
   /** Put a resized clip back to its printed size; absent when it already is. */
   onResetSize?: () => void;
   onClose: () => void;
@@ -578,6 +619,14 @@ function ClipToolbar({
       )}
       {mode === "view" && (
         <div className="mt-3 flex flex-wrap gap-2">
+          {/* First, so it is one Tab from the clip (backlog item 8). */}
+          <Button
+            className="text-sm"
+            aria-label={`Show in PDF, ${clipLabel(clip)}`}
+            onClick={onShowInPdf}
+          >
+            Show in PDF
+          </Button>
           <Button
             ref={tagsButton}
             variant="secondary"

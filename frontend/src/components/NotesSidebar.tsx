@@ -38,10 +38,13 @@ const scopeKey = (projectId: number | null) => (projectId === null ? "pattern" :
 export function NotesSidebar({
   patternId,
   currentPage,
+  onShowPage,
   className = "",
 }: {
   patternId: number;
   currentPage: number;
+  /** Bring a note's page into view in the PDF (backlog item 8). */
+  onShowPage: (pageNumber: number) => void;
   className?: string;
 }) {
   const online = useOnlineStatus();
@@ -199,6 +202,7 @@ export function NotesSidebar({
             onStart={start}
             onFinish={finish}
             onCancel={cancel}
+            onShowPage={onShowPage}
             registerEditButton={registerEditButton}
             registerAddButton={registerAddButton}
           />
@@ -248,6 +252,7 @@ function NoteSectionView({
   onStart,
   onFinish,
   onCancel,
+  onShowPage,
   registerEditButton,
   registerAddButton,
 }: {
@@ -263,6 +268,7 @@ function NoteSectionView({
   onStart: (next: Mode) => void;
   onFinish: (text: string) => void;
   onCancel: (focus: FocusTarget) => void;
+  onShowPage: (pageNumber: number) => void;
   registerEditButton: (noteId: number, button: HTMLButtonElement | null) => void;
   registerAddButton: (projectId: number | null, button: HTMLButtonElement | null) => void;
 }) {
@@ -321,6 +327,9 @@ function NoteSectionView({
                   }}
                   onDelete={() => {
                     onStart({ kind: "deleting", pageNumber: shownPage, noteId: note.id });
+                  }}
+                  onShowPage={() => {
+                    onShowPage(note.page_number);
                   }}
                 />
               )}
@@ -408,12 +417,14 @@ function NoteItem({
   editRef,
   onEdit,
   onDelete,
+  onShowPage,
 }: {
   note: Note;
   readOnly: boolean;
   editRef: (button: HTMLButtonElement | null) => void;
   onEdit: () => void;
   onDelete: () => void;
+  onShowPage: () => void;
 }) {
   const textId = useId();
   return (
@@ -422,17 +433,28 @@ function NoteItem({
       <p id={textId} className="break-words whitespace-pre-wrap">
         {note.body}
       </p>
-      {!readOnly && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {/* The note's text describes each button, so a screen reader knows which note. */}
-          <Button ref={editRef} variant="secondary" aria-describedby={textId} onClick={onEdit}>
-            Edit
-          </Button>
-          <Button variant="secondary" aria-describedby={textId} onClick={onDelete}>
-            Delete
-          </Button>
-        </div>
-      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {/* The note's text describes each button, so a screen reader knows which note. */}
+        {/* Reading only, so it stays while offline (backlog item 8). */}
+        <Button
+          variant="secondary"
+          aria-label={`Show in PDF, page ${String(note.page_number)}`}
+          aria-describedby={textId}
+          onClick={onShowPage}
+        >
+          Show in PDF
+        </Button>
+        {!readOnly && (
+          <>
+            <Button ref={editRef} variant="secondary" aria-describedby={textId} onClick={onEdit}>
+              Edit
+            </Button>
+            <Button variant="secondary" aria-describedby={textId} onClick={onDelete}>
+              Delete
+            </Button>
+          </>
+        )}
+      </div>
     </>
   );
 }

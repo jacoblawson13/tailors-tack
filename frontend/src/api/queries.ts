@@ -46,6 +46,8 @@ export const queryKeys = {
   designerTags: ["designer-tags"] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
+  // Not under `clips`, so nothing that reshapes the clip list ever touches it.
+  clip: (patternId: number, clipId: number) => ["patterns", patternId, "clip", clipId] as const,
   whiteboard: (patternId: number) => ["patterns", patternId, "whiteboard"] as const,
   notes: (patternId: number) => ["patterns", patternId, "notes"] as const,
   notesOnPage: (patternId: number, pageNumber: number) =>
@@ -556,6 +558,25 @@ export function useClips(patternId: number) {
       }
       return { ...first, items };
     },
+  });
+}
+
+/**
+ * One clip, read when she follows "Show in PDF" from outside the pattern (backlog
+ * item 8). Another sewist's clip, or one from another pattern, answers 404.
+ */
+export function useClip(patternId: number, clipId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.clip(patternId, clipId ?? 0),
+    queryFn: async () => {
+      if (clipId === null) throw new Error("No clip to read.");
+      return unwrap(
+        await api.GET("/api/v1/patterns/{pattern_id}/clips/{clip_id}", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+        }),
+      );
+    },
+    enabled: clipId !== null,
   });
 }
 

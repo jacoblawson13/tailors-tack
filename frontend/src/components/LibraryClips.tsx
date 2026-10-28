@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { errorMessage, type Clip } from "../api/client";
 import { useLibraryClips, usePattern } from "../api/queries";
+import { readReturningToClip, type CameFromLibrary } from "../lib/clipReturn";
 import { Button } from "./Button";
 import { ClipThumbnail } from "./ClipThumbnail";
 import { ClipTagsEditor } from "./ClipTagsEditor";
@@ -53,7 +54,22 @@ export function LibraryClips({ page, q, tag }: { page: number; q: string; tag: s
 
 function LibraryClip({ clip }: { clip: Clip }) {
   const pattern = usePattern(clip.pattern_id);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const showButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
+  const returning = readReturningToClip(location.state) === clip.id;
+  const here = `${location.pathname}${location.search}`;
+
+  // Back from the PDF with "Back to clips": this card comes into view with focus on the
+  // button she pressed. The state is then dropped, so a later search or a reload does
+  // not pull focus here again.
+  useEffect(() => {
+    if (!returning) return;
+    showButton.current?.scrollIntoView({ block: "center" });
+    showButton.current?.focus({ preventScroll: true });
+    void navigate(here, { replace: true, state: null });
+  }, [returning, here, navigate]);
   return (
     <li className="rounded-lg border border-ink/20 bg-white p-4">
       <ClipThumbnail clip={clip} />
@@ -70,6 +86,23 @@ function LibraryClip({ clip }: { clip: Clip }) {
       </p>
       {pattern.data?.designer && <p className="text-sm text-muted">by {pattern.data.designer}</p>}
       <p className="mt-2">Clip tags: {clip.tags.length ? clip.tags.join(", ") : "None"}</p>
+      {/* The pattern's PDF, at this clip's page with the clip outlined (backlog item 8). */}
+      <Button
+        ref={showButton}
+        className="mt-3 mr-2"
+        aria-label={`Show in PDF, ${clip.title ?? "Untitled clip"}, page ${String(clip.page_number)}`}
+        onClick={() => {
+          const target = new URLSearchParams({
+            page: String(clip.page_number),
+            clip: String(clip.id),
+          });
+          // So the pattern can offer "Back to clips" to these same results.
+          const state: CameFromLibrary = { backToClips: { from: here, clipId: clip.id } };
+          void navigate(`/patterns/${String(clip.pattern_id)}?${target.toString()}`, { state });
+        }}
+      >
+        Show in PDF
+      </Button>
       {editing ? (
         <ClipTagsEditor
           clip={clip}
