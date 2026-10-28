@@ -14,6 +14,7 @@ from app.core.database import SessionLocal, engine
 from app.repositories.file_store import build_file_store
 from app.schemas.common import ErrorResponse
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
+from app.services.project_service import ProjectService
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +25,12 @@ CLEAN_UP_EVERY_SECONDS = 24 * 60 * 60
 
 
 def remove_expired_patterns() -> int:
-    """One clean-up pass over every user's Recently Deleted."""
+    """One clean-up pass over every user's Recently Deleted: patterns, then folders."""
     settings = get_settings()
     with SessionLocal() as db:
         store = build_file_store(settings)
-        return PatternService(db, store, MAX_UPLOAD_BYTES).remove_expired()
+        patterns = PatternService(db, store, MAX_UPLOAD_BYTES).remove_expired()
+        return patterns + ProjectService(db).remove_expired()
 
 
 async def clean_up_repeatedly(clean_up: Callable[[], int], every_seconds: float) -> None:
@@ -41,7 +43,7 @@ async def clean_up_repeatedly(clean_up: Callable[[], int], every_seconds: float)
         try:
             removed = await anyio.to_thread.run_sync(clean_up)
             if removed:
-                logger.info("Removed %d expired pattern(s) from Recently Deleted", removed)
+                logger.info("Removed %d expired item(s) from Recently Deleted", removed)
         except Exception:
             logger.exception("Recently Deleted clean-up failed; it will run again later")
         await anyio.sleep(every_seconds)

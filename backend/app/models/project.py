@@ -5,7 +5,7 @@ from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.pattern import Pattern
+from app.models.pattern import RECENTLY_DELETED_FOR, Pattern
 from app.models.types import UTCDateTime, utc_now
 
 # Guesses pending product owner review (see DECISIONS.md, backlog item 7).
@@ -19,6 +19,8 @@ class Project(Base):
 
     A project can use several of her patterns (a bodice and a skirt), and a
     pattern can be filed under several projects; `ProjectPattern` links them.
+    Projects work like folders: one can sit inside another (`parent_id`), and a
+    project with no parent is at the top of her Projects.
     """
 
     __tablename__ = "projects"
@@ -27,7 +29,18 @@ class Project(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(PROJECT_NAME_MAX_LENGTH))
     fabric: Mapped[str | None] = mapped_column(String(PROJECT_FABRIC_MAX_LENGTH), default=None)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    # Set when she deletes the folder: it and the folders inside wait in Recently
+    # Deleted for 30 days, as patterns do, then are removed for good.
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+    @property
+    def purge_at(self) -> datetime | None:
+        """When it leaves Recently Deleted for good. Worked out, never stored."""
+        return None if self.deleted_at is None else self.deleted_at + RECENTLY_DELETED_FOR
 
 
 class ProjectPattern(Base):
@@ -60,6 +73,8 @@ class ProjectSort(StrEnum):
     CREATED_AT_DESC = "-created_at"
     NAME = "name"
     NAME_DESC = "-name"
+    DELETED_AT = "deleted_at"
+    DELETED_AT_DESC = "-deleted_at"
 
 
 class ProjectPatternSort(StrEnum):

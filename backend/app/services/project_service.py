@@ -1,9 +1,15 @@
 """Project rules: a project is something she is making from one or more of her own
 patterns, and only she can see it. A pattern can be filed under any number of
-her projects, once each.
+her projects, once each. Projects work like folders: one can sit inside another,
+to any depth, but never inside itself or a folder within it.
 
 No HTTP here.
 """
+
+import builtins
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -11,12 +17,39 @@ from app.core.errors import (
     PatternAlreadyInProjectError,
     PatternNotFoundError,
     PatternNotInProjectError,
+    ProjectMoveCycleError,
+    ProjectNotDeletedError,
     ProjectNotFoundError,
 )
+from app.models.pattern import RECENTLY_DELETED_FOR
 from app.models.project import Project, ProjectPattern, ProjectPatternSort, ProjectSort
+from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
-from app.repositories.project_repository import FiledPage, ProjectPage, ProjectRepository
+from app.repositories.project_repository import (
+    FiledPage,
+    ProjectCounts,
+    ProjectPage,
+    ProjectRepository,
+)
+
+
+@dataclass(frozen=True)
+class DeleteResult:
+    """What deleting a folder did, so she can be told."""
+
+    project: Project
+    # Folders inside it that went to Recently Deleted with it.
+    folders: int
+    # Patterns in no other project, now in Recently Deleted.
+    trashed: list[str] = field(default_factory=list)
+    # Patterns also in another project, which stay in her library.
+    kept: list[str] = field(default_factory=list)
+
+
+def _cutoff(now: datetime) -> datetime:
+    """Projects deleted at or before this moment have used up their 30 days."""
+    return now - RECENTLY_DELETED_FOR
 
 
 class ProjectService:
@@ -32,18 +65,92 @@ class ProjectService:
 
     # --- Projects ------------------------------------------------------------------
 
-    def create(self, owner: User, *, name: str, fabric: str | None) -> Project:
-        """Any number of projects, even with the same name (AT-7.2)."""
-        project = self._projects.add(Project(owner_id=owner.id, name=name, fabric=fabric))
+    def create(
+        self, owner: User, *, name: str, fabric: str | None, parent_id: int | None = None
+    ) -> Project:
+        """Any number of projects, even with the same name (AT-7.2), at the top level
+        or inside one of her folders."""
+        if parent_id is not None:
+            self.get(owner, parent_id)
+        project = self._projects.add(
+            Project(owner_id=owner.id, name=name, fabric=fabric, parent_id=parent_id)
+        )
         self._db.commit()
         return project
 
     def list(
-        self, owner: User, *, q: str | None, sort: ProjectSort, page: int, page_size: int
+        self,
+        owner: User,
+        *,
+        q: str | None,
+        sort: ProjectSort,
+        page: int,
+        page_size: int,
+        top_level: bool = False,
     ) -> ProjectPage:
         return self._projects.list_for_owner(
-            owner.id, q=q, sort=sort, page=page, page_size=page_size
+            owner.id, q=q, sort=sort, page=page, page_size=page_size, top_level=top_level
         )
+
+    def list_folders(
+        self,
+        owner: User,
+        project_id: int,
+        *,
+        q: str | None,
+        sort: ProjectSort,
+        page: int,
+        page_size: int,
+    ) -> ProjectPage:
+        """The folders directly inside one of hers."""
+        self.get(owner, project_id)
+        return self._projects.list_for_owner(
+            owner.id, q=q, sort=sort, page=page, page_size=page_size, parent_id=project_id
+        )
+
+    def counts(self, owner: User, projects: Sequence[Project]) -> dict[int, ProjectCounts]:
+        return self._projects.counts(owner.id, [p.id for p in projects])
+
+    def path(self, owner: User, project: Project) -> Sequence[Project]:
+        """The folders above this one, outermost first, for the breadcrumb."""
+        above: builtins.list[Project] = []
+        parent_id = project.parent_id
+        while parent_id is not None:
+            parent = self.get(owner, parent_id)
+            above.append(parent)
+            parent_id = parent.parent_id
+        return above[::-1]
+
+    def update(
+        self,
+        owner: User,
+        project_id: int,
+        *,
+        name: str | None,
+        fabric: str | None,
+        fabric_set: bool,
+    ) -> Project:
+        """Rename a project or change its fabric. A field left out stays as it was."""
+        project = self.get(owner, project_id)
+        if name is not None:
+            project.name = name
+        if fabric_set:
+            project.fabric = fabric
+        self._db.commit()
+        return project
+
+    def move(self, owner: User, project_id: int, *, parent_id: int | None) -> Project:
+        """Put a folder inside another of hers, or back at the top level (no parent)."""
+        project = self.get(owner, project_id)
+        if parent_id is not None:
+            parent = self.get(owner, parent_id)
+            if parent.id == project.id or project in self.path(owner, parent):
+                raise ProjectMoveCycleError(
+                    f"Project {project_id} cannot go inside itself or a folder within it."
+                )
+        project.parent_id = parent_id
+        self._db.commit()
+        return project
 
     def get(self, owner: User, project_id: int) -> Project:
         project = self._projects.get_for_owner(owner.id, project_id)
@@ -84,6 +191,100 @@ class ProjectService:
         """
         self._projects.unfile(self.get_filed(owner, project_id, pattern_id))
         self._db.commit()
+
+    # --- Deleting a folder (Jacob's rule, 2026-10-28) --------------------------------
+
+    def delete(self, owner: User, project_id: int) -> DeleteResult:
+        """Move a folder and every folder inside it to Recently Deleted.
+
+        Each pattern in them goes to Recently Deleted too, unless it is also in a
+        project outside them; then it stays in her library and in that project.
+        """
+        project = self.get(owner, project_id)
+        inside = self._projects.inside(owner.id, project.id, deleted_at=None)
+        going = [project, *inside]
+        ids = [p.id for p in going]
+        now = utc_now()
+        result = DeleteResult(project=project, folders=len(inside))
+        for pattern in self._projects.patterns_in(owner.id, ids):
+            if self._projects.filed_elsewhere(pattern.id, ids):
+                result.kept.append(pattern.title)
+            else:
+                pattern.deleted_at = now
+                result.trashed.append(pattern.title)
+        for folder in going:
+            folder.deleted_at = now
+        self._db.commit()
+        return result
+
+    def list_deleted(
+        self, owner: User, *, sort: ProjectSort, page: int, page_size: int
+    ) -> ProjectPage:
+        """The folders she deleted in the last 30 days, without those inside them."""
+        return self._projects.list_for_owner(
+            owner.id,
+            q=None,
+            sort=sort,
+            page=page,
+            page_size=page_size,
+            deleted_after=_cutoff(utc_now()),
+        )
+
+    def restore(self, owner: User, project_id: int) -> Project:
+        """Bring a deleted folder back, with the folders that were deleted with it.
+
+        If the folder it was in is still deleted, it comes back at the top level.
+        Patterns that went to Recently Deleted with it are restored one by one from
+        there, and show in the folder again when they are.
+        """
+        if self._projects.get_for_owner(owner.id, project_id) is not None:
+            raise ProjectNotDeletedError(
+                f"Project {project_id} is in your projects, not in Recently Deleted."
+            )
+        project = self._projects.get_deleted_for_owner(
+            owner.id, project_id, cutoff=_cutoff(utc_now())
+        )
+        if project is None:
+            raise ProjectNotFoundError(f"Project {project_id} does not exist.")
+        went_with_it = self._projects.inside(owner.id, project.id, deleted_at=project.deleted_at)
+        if project.parent_id is not None and (
+            self._projects.get_for_owner(owner.id, project.parent_id) is None
+        ):
+            project.parent_id = None
+        for folder in [project, *went_with_it]:
+            folder.deleted_at = None
+        self._db.commit()
+        return project
+
+    def remove_expired(self, *, now: datetime | None = None) -> int:
+        """The daily clean-up: remove every user's folders whose 30 days are up.
+
+        Their links to patterns and their project notes go with them; the patterns
+        do not. Returns how many were removed.
+        """
+        removed = self._projects.delete_expired(cutoff=_cutoff(now or utc_now()))
+        self._db.commit()
+        return removed
+
+    def move_pattern(
+        self, owner: User, project_id: int, pattern_id: int, *, to_project_id: int
+    ) -> ProjectPattern:
+        """Move a pattern from one of her projects to another, keeping its size.
+
+        As when it is taken out, the old project's notes on it stay with that project.
+        """
+        filed = self.get_filed(owner, project_id, pattern_id)
+        self.get(owner, to_project_id)
+        if self._projects.is_filed(to_project_id, pattern_id):
+            raise PatternAlreadyInProjectError(
+                f"Pattern {pattern_id} is already in project {to_project_id}."
+            )
+        moved = self._projects.file(
+            ProjectPattern(project_id=to_project_id, pattern_id=pattern_id, size=filed.size)
+        )
+        self._projects.unfile(filed)
+        self._db.commit()
+        return moved
 
     def list_patterns(
         self,

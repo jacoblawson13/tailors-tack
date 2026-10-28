@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
@@ -7,6 +7,7 @@ from app.models.project import (
     PROJECT_FABRIC_MAX_LENGTH,
     PROJECT_NAME_MAX_LENGTH,
     PROJECT_SIZE_MAX_LENGTH,
+    Project,
     ProjectPattern,
 )
 
@@ -31,20 +32,73 @@ ProjectFabric = Annotated[
 ]
 
 
+ParentId = Annotated[int | None, Field(ge=1, description="The folder it sits in; null for none.")]
+
+
 class ProjectCreate(BaseModel):
     """A new project on its own. Patterns are filed under it afterwards, each with a size."""
 
     name: Annotated[ProjectName, Field(examples=["Linen summer dress"])]
     fabric: Annotated[ProjectFabric, Field(examples=["Mid-weight washed linen, olive"])] = None
+    parent_id: ParentId = None
+
+
+class ProjectUpdate(BaseModel):
+    """Rename a project or change its fabric. A field left out stays as it was."""
+
+    name: Annotated[ProjectName | None, Field(examples=["Linen summer dress"])] = None
+    fabric: Annotated[ProjectFabric, Field(examples=["Mid-weight washed linen, olive"])] = None
+
+
+class ProjectMove(BaseModel):
+    """Put a project inside another folder of hers, or at the top level with null."""
+
+    parent_id: ParentId
 
 
 class ProjectRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    """A project, with what a folder tile shows. The counts are worked out on every read."""
 
     id: int
     name: str
     fabric: str | None
+    parent_id: int | None
+    # Patterns in her library (not Recently Deleted) and folders directly inside.
+    pattern_count: int
+    folder_count: int
     created_at: datetime
+    # Set only in Recently Deleted: when she deleted it, and when it goes for good.
+    deleted_at: datetime | None
+    purge_at: datetime | None
+
+    @classmethod
+    def from_project(cls, project: Project, *, pattern_count: int, folder_count: int) -> Self:
+        return cls(
+            id=project.id,
+            name=project.name,
+            fabric=project.fabric,
+            parent_id=project.parent_id,
+            pattern_count=pattern_count,
+            folder_count=folder_count,
+            created_at=project.created_at,
+            deleted_at=project.deleted_at,
+            purge_at=project.purge_at,
+        )
+
+
+class ProjectCrumb(BaseModel):
+    """One folder in the breadcrumb above a project."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class ProjectDetailRead(ProjectRead):
+    """One project, with the folders above it, outermost first."""
+
+    path: list[ProjectCrumb]
 
 
 class PatternFile(BaseModel):
@@ -52,6 +106,24 @@ class PatternFile(BaseModel):
 
     pattern_id: Annotated[int, Field(ge=1)]
     size: Annotated[ProjectSize, Field(examples=["12, graded to 14 at the hip"])] = None
+
+
+class ProjectDeleteRead(BaseModel):
+    """What deleting a folder did, for the message she sees."""
+
+    project_id: int
+    # Folders inside it that went to Recently Deleted with it.
+    folder_count: int
+    # Titles of patterns in no other project, now in Recently Deleted.
+    trashed_patterns: list[str]
+    # Titles of patterns also in another project, which stay in her library.
+    kept_patterns: list[str]
+
+
+class FiledPatternMove(BaseModel):
+    """Move a pattern from this project to another of hers, keeping its size."""
+
+    project_id: Annotated[int, Field(ge=1)]
 
 
 class FiledPatternRead(BaseModel):

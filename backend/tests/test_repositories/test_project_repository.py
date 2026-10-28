@@ -362,3 +362,77 @@ def test_filed_pattern_pagination_boundaries(
 
     assert [f.pattern.title for f in result.items] == expected
     assert result.total == 5
+
+
+# --- Folders inside folders ---------------------------------------------------------
+
+
+def _inside(db: Session, owner: User, name: str, parent: Project) -> Project:
+    return ProjectRepository(db).add(Project(owner_id=owner.id, name=name, parent_id=parent.id))
+
+
+def test_top_level_leaves_out_folders_inside_others(db_session: Session, owner: User) -> None:
+    sewing = _add(db_session, owner, "Sewing")
+    _inside(db_session, owner, "Dresses", sewing)
+
+    assert _project_names(db_session, owner, top_level=True) == ["Sewing"]
+    assert _project_names(db_session, owner) == ["Sewing", "Dresses"]
+
+
+def test_parent_id_keeps_only_folders_directly_inside(db_session: Session, owner: User) -> None:
+    sewing = _add(db_session, owner, "Sewing")
+    dresses = _inside(db_session, owner, "Dresses", sewing)
+    _inside(db_session, owner, "Linen dress", dresses)
+
+    assert _project_names(db_session, owner, parent_id=sewing.id) == ["Dresses"]
+
+
+def test_counts_cover_every_project_asked_for_even_empty_ones(
+    db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    sewing = _add(db_session, owner, "Sewing")
+    dresses = _inside(db_session, owner, "Dresses", sewing)
+    _file(db_session, sewing, pattern)
+    _file(db_session, sewing, _pattern(db_session, owner, "Skirt"))
+
+    counts = ProjectRepository(db_session).counts(owner.id, [sewing.id, dresses.id])
+
+    assert (counts[sewing.id].patterns, counts[sewing.id].folders) == (2, 1)
+    assert (counts[dresses.id].patterns, counts[dresses.id].folders) == (0, 0)
+
+
+def test_counts_leave_out_patterns_in_recently_deleted(
+    db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    sewing = _add(db_session, owner, "Sewing")
+    _file(db_session, sewing, pattern)
+    pattern.deleted_at = utc_now()
+    db_session.flush()
+
+    assert ProjectRepository(db_session).counts(owner.id, [sewing.id])[sewing.id].patterns == 0
+
+
+def test_counts_of_no_projects_is_empty(db_session: Session, owner: User) -> None:
+    assert ProjectRepository(db_session).counts(owner.id, []) == {}
+
+
+@pytest.mark.parametrize(
+    ("sort", "expected"),
+    [
+        (ProjectSort.DELETED_AT, ["First", "Second"]),
+        (ProjectSort.DELETED_AT_DESC, ["Second", "First"]),
+    ],
+)
+def test_recently_deleted_sorts_by_when_each_was_deleted(
+    db_session: Session, owner: User, sort: ProjectSort, expected: list[str]
+) -> None:
+    _add(db_session, owner, "Second").deleted_at = T0 + timedelta(days=2)
+    _add(db_session, owner, "First").deleted_at = T0 + timedelta(days=1)
+    _add(db_session, owner, "Live")
+    db_session.flush()
+
+    page = ProjectRepository(db_session).list_for_owner(
+        owner.id, q=None, sort=sort, page=1, page_size=25, deleted_after=T0
+    )
+
+    assert [p.name for p in page.items] == expected
