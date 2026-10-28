@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Clip } from "../api/client";
 import type { Size } from "../lib/boardLayout";
+import { paintClipAnnotations } from "../lib/clipAnnotations";
 import type { PdfPage } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
 
 // Draw a clip once it is within one screen of being visible.
 const NEAR_SCREEN = "100% 0px";
 
-/** The clipped area, drawn from the PDF each time: only the box is stored. */
+/** The PDF crop with its saved drawing snapshot, also used by the sidebar and drag preview. */
 export function ClipPicture({
   clip,
   page,
@@ -29,16 +30,31 @@ export function ClipPicture({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!near || !page || !canvas) return;
-    const task = page.render(canvas, drawnWidth, { x, y, width, height });
-    task.promise.catch(() => {
-      setRenderFailed(true);
-    });
+    let active = true;
+    let task: ReturnType<PdfPage["render"]> | undefined;
+    // The PDF and saved annotations share one canvas. Paint the ink only after
+    // the PDF finishes, so a late page render cannot erase the annotations.
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return;
+        task = page.render(canvas, drawnWidth, { x, y, width, height });
+        return task.promise;
+      })
+      .then(() => {
+        if (!active || !task) return;
+        paintClipAnnotations(canvas, clip);
+        setRenderFailed(false);
+      })
+      .catch(() => {
+        if (active) setRenderFailed(true);
+      });
     return () => {
-      task.cancel();
+      active = false;
+      task?.cancel();
       canvas.width = 0;
       canvas.height = 0;
     };
-  }, [near, page, drawnWidth, x, y, width, height]);
+  }, [near, page, clip, drawnWidth, x, y, width, height]);
 
   return (
     <span className="relative block" style={{ width: size.width, height: size.height }}>

@@ -271,3 +271,41 @@ def test_projects_migration_keeps_existing_notes_as_pattern_notes(tmp_path: Path
         ).one()
     assert tuple(saved) == (7, 3, "Ease the sleeve cap", None)
     engine.dispose()
+
+
+def test_annotation_migration_keeps_preexisting_clips(tmp_path: Path) -> None:
+    """On Render, an old clip must remain visible without any attached lines."""
+    url = f"sqlite:///{tmp_path / 'clip-snapshot.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0012")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO clips (id, pattern_id, page_number, x, y, width, height, "
+                "title, is_deleted, created_at) "
+                "VALUES (9, 7, 1, 0.1, 0.2, 0.5, 0.25, 'old', 0, '2026-01-01 00:00:00')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert (
+            connection.execute(
+                text("SELECT annotation_strokes FROM clips WHERE id = 9")
+            ).scalar_one()
+            == "[]"
+        )
+    engine.dispose()

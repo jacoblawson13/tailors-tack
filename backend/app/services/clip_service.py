@@ -5,13 +5,35 @@ No HTTP here.
 
 from collections.abc import Sequence
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ClipNotFoundError, PatternNotFoundError
 from app.models.clip import Clip, ClipSort
+from app.models.stroke import Stroke
 from app.models.user import User
 from app.repositories.clip_repository import ClipPage, ClipRepository
 from app.repositories.pattern_repository import PatternRepository
+
+
+def _touches_clip(stroke: Stroke, region: tuple[float, float, float, float]) -> bool:
+    """Keep lines whose bounds overlap the clip, including dots and crossing lines.
+
+    A conservative pen-width margin handles strokes touching the boundary; the
+    canvas crops the actual ink, so including a little extra data is harmless.
+    """
+    if not stroke.points:
+        return False
+    left, top, right, bottom = region
+    margin = stroke.width
+    xs = [point[0] for point in stroke.points]
+    ys = [point[1] for point in stroke.points]
+    return (
+        min(xs) <= right + margin
+        and max(xs) >= left - margin
+        and min(ys) <= bottom + margin
+        and max(ys) >= top - margin
+    )
 
 
 class ClipService:
@@ -39,6 +61,27 @@ class ClipService:
         tags: list[str] | None = None,
     ) -> Clip:
         self._require_pattern(owner, pattern_id)
+        # Snapshot only visible, saved lines from this page. A later erase, undo,
+        # or new drawing must not change an existing clip. Keep drawing order.
+        strokes = self._db.scalars(
+            select(Stroke)
+            .where(
+                Stroke.pattern_id == pattern_id,
+                Stroke.page_number == page_number,
+                Stroke.is_deleted.is_(False),
+            )
+            .order_by(Stroke.created_at, Stroke.id)
+        ).all()
+        region = (x, y, x + width, y + height)
+        snapshot = [
+            {
+                "points": [list(point) for point in stroke.points],
+                "color": stroke.color,
+                "width": stroke.width,
+            }
+            for stroke in strokes
+            if _touches_clip(stroke, region)
+        ]
         clip = self._clips.add(
             Clip(
                 pattern_id=pattern_id,
@@ -49,6 +92,7 @@ class ClipService:
                 height=height,
                 title=title,
                 tags=tags or [],
+                annotation_strokes=snapshot,
             )
         )
         self._db.commit()

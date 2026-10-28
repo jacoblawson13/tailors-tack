@@ -34,8 +34,8 @@
             "title": "Designer Tags"
           },
           "file": {
-            "contentMediaType": "application/octet-stream",
             "description": "The pattern PDF, up to 100 MB.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -138,6 +138,13 @@
       },
       "ClipRead": {
         "properties": {
+          "annotation_strokes": {
+            "items": {
+              "$ref": "#/components/schemas/ClipStrokeRead"
+            },
+            "title": "Annotation Strokes",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -200,6 +207,7 @@
           "height",
           "title",
           "tags",
+          "annotation_strokes",
           "created_at"
         ],
         "title": "ClipRead",
@@ -238,6 +246,36 @@
         ],
         "title": "ClipSort",
         "type": "string"
+      },
+      "ClipStrokeRead": {
+        "description": "One saved line over a clip, in the original page's fractional coordinates.",
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "color",
+          "width"
+        ],
+        "title": "ClipStrokeRead",
+        "type": "object"
       },
       "ClipTags": {
         "properties": {

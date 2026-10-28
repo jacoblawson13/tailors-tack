@@ -60,6 +60,14 @@ class ClipTags(BaseModel):
     tags: DesignerTags
 
 
+class ClipStrokeRead(BaseModel):
+    """One saved line over a clip, in the original page's fractional coordinates."""
+
+    points: list[list[float]]
+    color: str
+    width: float
+
+
 class ClipRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -72,4 +80,5 @@ class ClipRead(BaseModel):
     height: float
     title: str | None
     tags: list[str]
+    annotation_strokes: list[ClipStrokeRead]
     created_at: datetime

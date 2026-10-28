@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 
 import { usePatternFile } from "../api/queries";
+import { paintClipAnnotations } from "../lib/clipAnnotations";
 import { openPdf, type PdfDocument, type PdfPage, type RenderTask } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
 import { seedClip } from "../test/handlers";
@@ -9,6 +10,7 @@ import { ClipThumbnail } from "./ClipThumbnail";
 vi.mock("../api/queries", () => ({ usePatternFile: vi.fn() }));
 vi.mock("../lib/useInView", () => ({ useInView: vi.fn() }));
 vi.mock("../lib/pdf", () => ({ openPdf: vi.fn() }));
+vi.mock("../lib/clipAnnotations", () => ({ paintClipAnnotations: vi.fn() }));
 
 function deferred<T>() {
   let resolvePromise: ((value: T) => void) | undefined;
@@ -251,5 +253,64 @@ describe("Clip preview loading and cleanup", () => {
 
     expect(screen.getByRole("img", { name: "Preview of Second page" })).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("annotated clip previews", () => {
+  it("paints saved markings only after the underlying PDF finishes rendering", async () => {
+    const pending = deferred<undefined>();
+    renderPage.mockReturnValue({ promise: pending.promise, cancel: cancelDrawing });
+    const clip = seedClip(42, {
+      annotation_strokes: [{ points: [[0.2, 0.3]], color: "#c01234", width: 0.004 }],
+    });
+    render(<ClipThumbnail clip={clip} />);
+    await waitFor(() => {
+      expect(renderPage).toHaveBeenCalledOnce();
+    });
+    expect(paintClipAnnotations).not.toHaveBeenCalled();
+    await act(async () => {
+      pending.resolve(undefined);
+      await pending.promise;
+    });
+    await waitFor(() => {
+      expect(paintClipAnnotations).toHaveBeenCalledWith(
+        screen.getByRole("img", { name: "Preview of untitled clip" }),
+        clip,
+      );
+    });
+  });
+
+  it("does not paint annotations after the preview is unmounted", async () => {
+    const pending = deferred<undefined>();
+    renderPage.mockReturnValue({ promise: pending.promise, cancel: cancelDrawing });
+    const clip = seedClip(42, {
+      annotation_strokes: [{ points: [[0.2, 0.3]], color: "#c01234", width: 0.004 }],
+    });
+    const view = render(<ClipThumbnail clip={clip} />);
+    await waitFor(() => {
+      expect(renderPage).toHaveBeenCalledOnce();
+    });
+    view.unmount();
+    await act(async () => {
+      pending.resolve(undefined);
+      await pending.promise;
+    });
+    expect(paintClipAnnotations).not.toHaveBeenCalled();
+  });
+});
+
+describe("annotated preview failures", () => {
+  it("reports a drawing-overlay failure instead of showing a PDF without its saved ink", async () => {
+    vi.mocked(paintClipAnnotations).mockImplementationOnce(() => {
+      throw new Error("Canvas context missing");
+    });
+    render(
+      <ClipThumbnail
+        clip={seedClip(42, {
+          annotation_strokes: [{ points: [[0.2, 0.3]], color: "#c01234", width: 0.004 }],
+        })}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Preview unavailable");
   });
 });

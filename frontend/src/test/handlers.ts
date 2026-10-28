@@ -129,6 +129,7 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
     id: fake.nextId++,
     pattern_id: patternId,
     tags: [],
+    annotation_strokes: [],
     page_number: 1,
     x: 0.1,
     y: 0.2,
@@ -269,6 +270,7 @@ function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
     height: clip.height,
     title: clip.title,
     tags: clip.tags,
+    annotation_strokes: clip.annotation_strokes,
     created_at: clip.created_at,
   };
 }
@@ -662,6 +664,30 @@ export const handlers: RequestHandler[] = [
     const clip = {
       ...body,
       tags: body.tags ?? [],
+      annotation_strokes: fake.strokes
+        .filter((stroke) => {
+          if (
+            stroke.isDeleted ||
+            stroke.pattern_id !== pattern.id ||
+            stroke.page_number !== body.page_number
+          )
+            return false;
+          const xs = stroke.points.map((point) => point[0] ?? 0);
+          const ys = stroke.points.map((point) => point[1] ?? 0);
+          return (
+            xs.length > 0 &&
+            Math.min(...xs) <= body.x + body.width + stroke.width &&
+            Math.max(...xs) >= body.x - stroke.width &&
+            Math.min(...ys) <= body.y + body.height + stroke.width &&
+            Math.max(...ys) >= body.y - stroke.width
+          );
+        })
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+        .map((stroke) => ({
+          points: stroke.points.map((point) => [...point]),
+          color: stroke.color,
+          width: stroke.width,
+        })),
       id: fake.nextId++,
       pattern_id: pattern.id,
       title: cleanTitle(body.title),

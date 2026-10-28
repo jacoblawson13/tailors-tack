@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Clip } from "../api/client";
 import { usePatternFile } from "../api/queries";
+import { paintClipAnnotations } from "../lib/clipAnnotations";
 import type { PdfLoad, RenderTask } from "../lib/pdf";
 import { useInView } from "../lib/useInView";
 
@@ -30,6 +31,9 @@ export function ClipThumbnail({ clip }: { clip: Clip }) {
         if (isCancelled()) return;
         drawing = source.render(target, 280, { x, y, width, height });
         await drawing.promise;
+        if (isCancelled()) return;
+        paintClipAnnotations(target, clip);
+        setFailed(false);
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -39,7 +43,7 @@ export function ClipThumbnail({ clip }: { clip: Clip }) {
       drawing?.cancel();
       pdf?.destroy();
     };
-  }, [near, file.data, page, x, y, width, height]);
+  }, [near, file.data, clip, page, x, y, width, height]);
   return (
     <div className="mb-3 max-h-56 overflow-auto rounded border border-ink/10 bg-ink/5">
       <canvas

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
+import { paintClipAnnotations } from "../lib/clipAnnotations";
 import { fakePdf } from "../test/fakePdf";
 import {
   error,
@@ -9,6 +10,7 @@ import {
   seedClip,
   seedClipOnBoard,
   seedPatterns,
+  seedStroke,
   seedUser,
   TEST_PASSWORD,
 } from "../test/handlers";
@@ -17,6 +19,7 @@ import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
 vi.mock("../lib/pdf", () => import("../test/fakePdf"));
+vi.mock("../lib/clipAnnotations", () => ({ paintClipAnnotations: vi.fn() }));
 
 // In a fresh fake the user is id 1, so her patterns are ids 2, 3, ...
 const PATTERN_A = 2;
@@ -569,5 +572,104 @@ describe("Making a clip", () => {
       "aria-pressed",
       "false",
     );
+  });
+});
+
+describe("Clips preserve the drawing layer", () => {
+  it("snapshots saved strokes inside the clipped rectangle, not other pages or areas", async () => {
+    seedOwnPatterns();
+    seedStroke(PATTERN_A, {
+      page_number: 1,
+      points: [
+        [0.3, 0.2],
+        [0.4, 0.21],
+      ],
+      color: "#aa00cc",
+      width: 0.008,
+    });
+    seedStroke(PATTERN_A, { page_number: 2, color: "#222222" });
+    seedStroke(PATTERN_A, {
+      page_number: 1,
+      points: [[0.9, 0.9]],
+      color: "#333333",
+    });
+    const user = userEvent.setup();
+    await turnOnClipTool(user);
+    await dragOnPageOne(user, { x: 100, y: 100 }, { x: 300, y: 250 });
+    await user.click(screen.getByRole("button", { name: "Save clip" }));
+
+    await waitFor(() => {
+      expect(fake.clips).toHaveLength(1);
+      expect(fake.clips[0]?.annotation_strokes).toEqual([
+        {
+          points: [
+            [0.3, 0.2],
+            [0.4, 0.21],
+          ],
+          color: "#aa00cc",
+          width: 0.008,
+        },
+      ]);
+    });
+    // The clip retains its own snapshot even if the source ink is erased later.
+    const originalStroke = fake.strokes[0];
+    if (!originalStroke) throw new Error("Missing test stroke");
+    originalStroke.isDeleted = true;
+    expect(fake.clips[0]?.annotation_strokes).toEqual([
+      {
+        points: [
+          [0.3, 0.2],
+          [0.4, 0.21],
+        ],
+        color: "#aa00cc",
+        width: 0.008,
+      },
+    ]);
+  });
+
+  it("paints saved clip annotations in both the sidebar and the whiteboard", async () => {
+    seedOwnPatterns();
+    seedClipOnBoard(PATTERN_A, {
+      annotation_strokes: [{ points: [[0.2, 0.3]], color: "#cc0022", width: 0.006 }],
+    });
+    const user = userEvent.setup();
+    await openClipsView(user);
+    const saved = await savedList();
+    const sidebarCanvas = saved.querySelector("canvas");
+    const boardCanvas = (
+      await screen.findByRole("button", { name: "Untitled clip, page 1" })
+    ).querySelector("canvas");
+    expect(sidebarCanvas).not.toBeNull();
+    expect(boardCanvas).not.toBeNull();
+    const savedClip = fake.clips[0];
+    if (!savedClip) throw new Error("Missing test clip");
+    await waitFor(() => {
+      const calls = vi.mocked(paintClipAnnotations).mock.calls;
+      expect(
+        calls.some(([canvas, clip]) => canvas === sidebarCanvas && clip.id === savedClip.id),
+      ).toBe(true);
+      expect(
+        calls.some(([canvas, clip]) => canvas === boardCanvas && clip.id === savedClip.id),
+      ).toBe(true);
+    });
+  });
+
+  it("shows an error if the saved drawing layer cannot be rendered", async () => {
+    seedOwnPatterns();
+    seedClipOnBoard(PATTERN_A, {
+      annotation_strokes: [{ points: [[0.3, 0.3]], color: "#aabbcc", width: 0.005 }],
+    });
+    vi.mocked(paintClipAnnotations).mockImplementation(() => {
+      throw new Error("Unable to paint annotation");
+    });
+    const user = userEvent.setup();
+    await openClipsView(user);
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByRole("alert")
+          .some((node) => node.textContent.includes("This clip couldn’t be shown.")),
+      ).toBe(true);
+    });
   });
 });

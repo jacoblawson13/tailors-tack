@@ -633,6 +633,8 @@ export interface components {
     };
     /** ClipRead */
     ClipRead: {
+      /** Annotation Strokes */
+      annotation_strokes: components["schemas"]["ClipStrokeRead"][];
       /**
        * Created At
        * Format: date-time
@@ -656,6 +658,15 @@ export interface components {
       x: number;
       /** Y */
       y: number;
+    };
+    /** ClipStrokeRead */
+    ClipStrokeRead: {
+      /** Color */
+      color: string;
+      /** Points */
+      points: number[][];
+      /** Width */
+      width: number;
     };
     /** ClipRename */
     ClipRename: {

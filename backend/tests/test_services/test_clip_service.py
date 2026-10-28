@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ClipNotFoundError, PatternNotFoundError
 from app.models.clip import Clip, ClipSort
 from app.models.pattern import Pattern
+from app.models.stroke import Stroke
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.user_repository import UserRepository
@@ -186,3 +187,79 @@ def test_a_deleted_clip_cannot_be_renamed(
 
     with pytest.raises(ClipNotFoundError):
         service.rename(owner, pattern.id, clip.id, "Back again")
+
+
+# --- Clip drawing snapshots ------------------------------------------------------
+
+
+def _line(
+    db: Session,
+    pattern_id: int,
+    *,
+    page: int = 2,
+    points: list[list[float]] | None = None,
+    color: str = "#cc0033",
+    deleted: bool = False,
+) -> Stroke:
+    stroke = Stroke(
+        pattern_id=pattern_id,
+        page_number=page,
+        points=points if points is not None else [[0.2, 0.3], [0.3, 0.35]],
+        color=color,
+        width=0.004,
+        is_deleted=deleted,
+    )
+    db.add(stroke)
+    db.flush()
+    return stroke
+
+
+def test_clip_snapshots_visible_lines_on_its_page_in_drawing_order(
+    service: ClipService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    first = _line(db_session, pattern.id, color="#ff0000")
+    second = _line(db_session, pattern.id, color="#0000ff")
+    _line(db_session, pattern.id, page=1, color="#000000")
+    _line(db_session, pattern.id, deleted=True, color="#00ff00")
+    _line(db_session, pattern.id, points=[[0.8, 0.8]], color="#ffff00")
+
+    clip = service.create(owner, pattern.id, **BOX, title="Marked directions")
+
+    assert clip.annotation_strokes == [
+        {"points": first.points, "color": "#ff0000", "width": first.width},
+        {"points": second.points, "color": "#0000ff", "width": second.width},
+    ]
+    assert service.get(owner, pattern.id, clip.id).annotation_strokes == clip.annotation_strokes
+
+
+def test_crossing_stroke_and_dot_touching_edge_are_included(
+    service: ClipService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    crossing = _line(db_session, pattern.id, points=[[0.0, 0.3], [0.9, 0.3]])
+    dot = _line(db_session, pattern.id, points=[[0.599, 0.3]], color="#0000ff")
+
+    clip = service.create(owner, pattern.id, **BOX, title=None)
+
+    assert [ink["points"] for ink in clip.annotation_strokes] == [crossing.points, dot.points]
+
+
+def test_erasing_or_adding_strokes_does_not_rewrite_an_existing_clip(
+    service: ClipService, db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    old = _line(db_session, pattern.id)
+    first = service.create(owner, pattern.id, **BOX, title=None)
+    old.points[0][0] = 0.95  # In-memory changes to the original must not rewrite the snapshot.
+    old.is_deleted = True
+    _line(db_session, pattern.id, color="#00dd00")
+    db_session.flush()
+    second = service.create(owner, pattern.id, **BOX, title=None)
+
+    old_snapshot = service.get(owner, pattern.id, first.id).annotation_strokes
+    assert [ink["color"] for ink in old_snapshot] == ["#cc0033"]
+    assert [ink["color"] for ink in second.annotation_strokes] == ["#00dd00"]
+
+
+def test_plain_clip_has_an_empty_annotation_snapshot(
+    service: ClipService, owner: User, pattern: Pattern
+) -> None:
+    assert service.create(owner, pattern.id, **BOX, title=None).annotation_strokes == []

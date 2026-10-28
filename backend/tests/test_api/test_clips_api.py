@@ -18,6 +18,7 @@ CLIP_FIELDS = {
     "height",
     "title",
     "tags",
+    "annotation_strokes",
     "created_at",
 }
 
@@ -331,3 +332,32 @@ async def test_delete_when_signed_out_returns_401(
     client.cookies.clear()
 
     assert (await client.delete(f"{_clips(pattern_id)}/{created['id']}")).status_code == 401
+
+
+async def test_clip_api_returns_its_annotation_snapshot_after_source_is_erased(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    stroke = await client.post(
+        f"/api/v1/patterns/{pattern_id}/strokes",
+        json={
+            "page_number": 2,
+            "points": [[0.2, 0.2], [0.3, 0.3]],
+            "color": "#d81b60",
+            "width": 0.004,
+        },
+    )
+    assert stroke.status_code == 201
+
+    created = await _create(client, pattern_id, title="Annotated clip")
+    assert created.status_code == 201
+    expected = [{"points": [[0.2, 0.2], [0.3, 0.3]], "color": "#d81b60", "width": 0.004}]
+    assert created.json()["annotation_strokes"] == expected
+
+    erased = await client.delete(f"/api/v1/patterns/{pattern_id}/strokes/{stroke.json()['id']}")
+    assert erased.status_code == 204
+
+    clip_id = created.json()["id"]
+    read = await client.get(f"{_clips(pattern_id)}/{clip_id}")
+    listed = await client.get(_clips(pattern_id))
+    assert read.json()["annotation_strokes"] == expected
+    assert listed.json()["items"][0]["annotation_strokes"] == expected
