@@ -94,7 +94,7 @@ describe("Pattern page", () => {
     });
 
     expect(progress).toHaveAttribute("aria-valuenow", "33");
-    expect(screen.getByText("33%")).toBeVisible();
+    expect(screen.getByText("33%")).toBeInTheDocument();
 
     const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
     scrollMiddleTo(third);
@@ -104,6 +104,69 @@ describe("Pattern page", () => {
     });
 
     expect(screen.getByLabelText("PDF progress: 100%").textContent).toContain("100%");
+  });
+
+  it("keeps PDF and Clips in the compact sticky reading toolbar while pages scroll", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
+    const view = screen.getByRole("group", { name: "View" });
+    const toolbar = view.closest(".sticky");
+
+    expect(toolbar).toHaveClass("top-[var(--app-header-height)]");
+    expect(toolbar).toContainElement(screen.getByRole("button", { name: "Notes" }));
+    expect(toolbar).toContainElement(screen.getByRole("button", { name: "Draw" }));
+    expect(toolbar).toContainElement(screen.getByRole("button", { name: "Clip an area" }));
+    expect(toolbar).toContainElement(
+      screen.getByRole("progressbar", { name: "PDF reading progress" }),
+    );
+    expect(screen.getByRole("progressbar", { name: "PDF reading progress" })).toHaveClass("h-0.5");
+    expect(within(view).getByRole("button", { name: "PDF" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    scrollMiddleTo(third);
+    expect(await screen.findByText("Page 3 of 3")).toBeVisible();
+    expect(screen.getByRole("group", { name: "View" })).toBe(view);
+
+    await user.click(within(view).getByRole("button", { name: "Clips" }));
+    expect(screen.getByRole("button", { name: "Clips" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    const reopenedView = screen.getByRole("group", { name: "View" });
+    expect(reopenedView.closest(".sticky")).toContainElement(
+      screen.getByRole("button", { name: "Notes" }),
+    );
+  });
+
+  it("keeps secondary page controls folded into More without hiding the primary tools", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute("/patterns/2");
+    await screen.findByRole("figure", { name: "Page 1 of 3" });
+
+    const more = screen.getByRole("button", { name: "More" });
+    const controls = document.getElementById(more.getAttribute("aria-controls") ?? "");
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(controls).toHaveClass("hidden");
+    expect(controls).toHaveAttribute("hidden");
+    expect(screen.queryByRole("textbox", { name: "Go to page" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Notes" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Draw" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clip an area" })).toBeVisible();
+
+    await user.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(controls).not.toHaveClass("hidden");
+    expect(screen.getByLabelText("Go to page")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeVisible();
+
+    await user.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(controls).toHaveClass("hidden");
   });
 
   it("saves the active page before signing out and restores that page on sign-in", async () => {
@@ -191,6 +254,7 @@ describe("Pattern page", () => {
     await user.click(screen.getByRole("button", { name: "Draw" }));
     fireEvent.change(screen.getByLabelText("Colour"), { target: { value: "#336699" } });
     await user.click(screen.getByRole("button", { name: "Eraser" }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(screen.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
@@ -656,6 +720,7 @@ describe("Pattern page", () => {
       renderRoute(url);
 
       const first = await screen.findByRole("figure", { name: "Page 1 of 3" });
+      await user.click(screen.getByRole("button", { name: "More" }));
       const zoom = screen.getByRole("group", { name: "Zoom" });
       expect(within(zoom).getByText("100%")).toBeVisible();
       expect(first).toHaveStyle({ width: "100%" });
@@ -680,6 +745,7 @@ describe("Pattern page", () => {
       const user = userEvent.setup();
       renderRoute(url);
       await screen.findByRole("figure", { name: "Page 1 of 3" });
+      await user.click(screen.getByRole("button", { name: "More" }));
       const zoomIn = screen.getByRole("button", { name: "Zoom in" });
       const zoomOut = screen.getByRole("button", { name: "Zoom out" });
 
@@ -704,6 +770,7 @@ describe("Pattern page", () => {
       // She is reading page 3 before she zooms.
       expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
+      await user.click(screen.getByRole("button", { name: "More" }));
       await user.click(screen.getByRole("button", { name: "Zoom in" }));
 
       expect(scrollIntoView.mock.contexts).toEqual([third]);
@@ -711,19 +778,20 @@ describe("Pattern page", () => {
     });
   });
 
-  describe("more, on a phone", () => {
+  describe("more controls", () => {
     it("folds Go to page and zoom behind More, which says whether they are open", async () => {
       const url = seedOwnPattern();
       const user = userEvent.setup();
       renderRoute(url);
       const more = await screen.findByRole("button", { name: "More" });
 
-      // The fold itself is CSS (hidden below tablet width), which jsdom does not apply,
-      // so this checks what assistive technology is told about it.
+      // Zoom and page jump are folded at every viewport width.
       expect(more).toHaveAttribute("aria-expanded", "false");
       const folded = document.getElementById(more.getAttribute("aria-controls") ?? "");
       expect(folded).toContainElement(screen.getByLabelText("Go to page"));
-      expect(folded).toContainElement(screen.getByRole("button", { name: "Zoom in" }));
+      expect(folded).toContainElement(
+        screen.getByRole("button", { name: "Zoom in", hidden: true }),
+      );
 
       await user.click(more);
 
@@ -739,6 +807,7 @@ describe("Pattern page", () => {
       renderRoute(url);
       const target = await screen.findByRole("figure", { name: "Page 17 of 24" });
 
+      await user.click(screen.getByRole("button", { name: "More" }));
       await user.type(screen.getByLabelText("Go to page"), "17{Enter}");
 
       expect(scrollIntoView.mock.contexts).toEqual([target]);
@@ -759,6 +828,7 @@ describe("Pattern page", () => {
       const user = userEvent.setup();
       renderRoute(url);
       await screen.findAllByRole("figure");
+      await user.click(screen.getByRole("button", { name: "More" }));
       const box = screen.getByLabelText("Go to page");
 
       await user.type(box, typed);
@@ -776,6 +846,7 @@ describe("Pattern page", () => {
       const user = userEvent.setup();
       renderRoute(url);
       await screen.findAllByRole("figure");
+      await user.click(screen.getByRole("button", { name: "More" }));
 
       await user.type(screen.getByLabelText("Go to page"), "2{Enter}");
 
@@ -789,6 +860,7 @@ describe("Pattern page", () => {
       const user = userEvent.setup();
       renderRoute(url);
       await screen.findAllByRole("figure");
+      await user.click(screen.getByRole("button", { name: "More" }));
       const box = screen.getByLabelText("Go to page");
 
       await user.type(box, "9{Enter}");

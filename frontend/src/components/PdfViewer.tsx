@@ -270,39 +270,43 @@ function Workspace({
   // The board is only there online; the library is a page like any other.
   const offerBack = returnTo && (returnTo.to === "library" || online) ? returnTo : null;
 
+  function showClips() {
+    setView("clips");
+    // Coming back to the PDF resumes where she was, not at the last clip.
+    setTarget(null);
+    // Switching views herself ends the trip: no Back to clips, a plain board.
+    setReturnTo(null);
+    setRestoreClipId(null);
+  }
+
   return (
     <div>
-      <div role="group" aria-label="View" className="mb-4 flex gap-2">
-        <ViewButton
-          pressed={selectedView === "pdf"}
-          onClick={() => {
-            setView("pdf");
-          }}
-        >
-          PDF
-        </ViewButton>
-        {online && (
+      {/* In PDF mode the view switch lives inside the sticky reader toolbar. */}
+      {selectedView === "clips" && (
+        <div role="group" aria-label="View" className="mb-4 flex gap-2">
           <ViewButton
-            pressed={view === "clips"}
+            pressed={false}
             onClick={() => {
-              setView("clips");
-              // Coming back to the PDF resumes where she was, not at the last clip.
-              setTarget(null);
-              // Switching views herself ends the trip: no Back to clips, a plain board.
-              setReturnTo(null);
-              setRestoreClipId(null);
+              setView("pdf");
             }}
           >
+            PDF
+          </ViewButton>
+          <ViewButton pressed onClick={showClips}>
             Clips
           </ViewButton>
-        )}
-      </div>
+        </div>
+      )}
       {selectedView === "pdf" ? (
         <PdfPages
           doc={doc}
           patternId={patternId}
           initialPage={target?.pageNumber ?? initialPage}
           source={source}
+          onShowPdf={() => {
+            setView("pdf");
+          }}
+          onShowClips={online ? showClips : null}
           onBackToClips={
             offerBack
               ? () => {
@@ -333,16 +337,20 @@ function ViewButton({
   pressed,
   onClick,
   children,
+  compact = false,
 }: {
   pressed: boolean;
   onClick: () => void;
   children: ReactNode;
+  compact?: boolean;
 }) {
   return (
     <Button
       variant={pressed ? "primary" : "secondary"}
       aria-pressed={pressed}
-      className={pressed ? "underline decoration-2 underline-offset-4" : ""}
+      className={`${pressed ? "underline decoration-2 underline-offset-4" : ""} ${
+        compact ? "!px-2 text-sm sm:!min-h-9" : ""
+      }`}
       onClick={onClick}
     >
       {children}
@@ -409,6 +417,8 @@ function PdfPages({
   patternId,
   initialPage,
   source,
+  onShowPdf,
+  onShowClips,
   onBackToClips,
   onPageChange,
 }: {
@@ -417,6 +427,9 @@ function PdfPages({
   initialPage: number;
   /** Set when she arrived with "Show in PDF"; `initialPage` is then the clip's page. */
   source: SourceView | null;
+  onShowPdf: () => void;
+  /** Offline reading has no Clips view. */
+  onShowClips: (() => void) | null;
   /** Back to where she pressed "Show in PDF"; null when she didn't come that way. */
   onBackToClips: (() => void) | null;
   onPageChange: (page: number) => void;
@@ -475,7 +488,7 @@ function PdfPages({
   const restoreStroke = useRestoreStroke(patternId);
   const drawHintId = useId();
   const moreId = useId();
-  // Phones only: whether Go to page and zoom are unfolded.
+  // Whether the secondary page-jump and zoom controls are unfolded.
   const [showMore, setShowMore] = useState(() =>
     readViewerPreference(viewerPreferenceKey(patternId, "more")),
   );
@@ -742,20 +755,39 @@ function PdfPages({
     >
       <div
         ref={toolbarRef}
-        className="sticky top-[var(--app-header-height)] z-40 flex flex-wrap items-center gap-x-2 gap-y-2 border-b sm:gap-x-6 border-ink/10 bg-paper/95 py-2 backdrop-blur"
+        className="sticky top-[var(--app-header-height)] z-40 rounded-b-md border-x border-b border-ink/10 bg-paper/95 px-2 py-1 shadow-sm backdrop-blur sm:px-3"
       >
-        <div className="basis-full" aria-label={`PDF progress: ${String(progress)}%`}>
-          <div className="mb-1 flex items-center justify-between gap-2 text-sm">
+        {/* Keep the reading bar to one row on a desktop and two on a phone. More
+          opens the less frequent page-jump and zoom controls only when needed. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+          <div
+            role="group"
+            aria-label="View"
+            className="order-1 flex shrink-0 gap-0.5 rounded-md bg-ink/5 p-0.5"
+          >
+            <ViewButton pressed compact onClick={onShowPdf}>
+              PDF
+            </ViewButton>
+            {onShowClips && (
+              <ViewButton pressed={false} compact onClick={onShowClips}>
+                Clips
+              </ViewButton>
+            )}
+          </div>
+          <div
+            className="order-2 flex shrink-0 items-center gap-1 text-xs text-muted sm:gap-1.5 sm:text-sm"
+            aria-label={`PDF progress: ${String(progress)}%`}
+          >
             {drawing ? (
               // In draw mode a finger on a page draws, so these move through the pattern.
               <div
                 role="group"
                 aria-label="Move through the pattern"
-                className="flex items-center gap-2"
+                className="flex items-center gap-1"
               >
                 <Button
                   variant="secondary"
-                  className="px-3 text-lg"
+                  className="!px-2 sm:!min-h-9"
                   aria-label="Previous page"
                   onClick={() => {
                     stepPage(-1);
@@ -768,7 +800,7 @@ function PdfPages({
                 </span>
                 <Button
                   variant="secondary"
-                  className="px-3 text-lg"
+                  className="!px-2 sm:!min-h-9"
                   aria-label="Next page"
                   onClick={() => {
                     stepPage(1);
@@ -782,39 +814,79 @@ function PdfPages({
                 Page {current} of {doc.pageCount}
               </span>
             )}
-            <span>{progress}%</span>
+            <span className="sr-only">{progress}%</span>
           </div>
-
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-            aria-label="PDF reading progress"
-            className="h-2 w-full overflow-hidden rounded-full bg-ink/10"
+          <Button
+            variant="secondary"
+            className="order-3 ml-auto !px-2 text-sm sm:ml-0 sm:!min-h-9"
+            aria-expanded={showMore}
+            aria-controls={moreId}
+            onClick={() => {
+              setShowMore(!showMore);
+            }}
           >
-            <div
-              className="h-full rounded-full bg-thread transition-[width] duration-200"
-              style={{ width: `${String(progress)}%` }}
-            />
+            More
+          </Button>
+          <div className="order-4 flex basis-full items-center gap-1 sm:ml-auto sm:basis-auto">
+            <Button
+              variant={showNotes ? "primary" : "secondary"}
+              aria-pressed={showNotes}
+              className={`!px-2 text-sm sm:!min-h-9 ${showNotes ? "underline decoration-2 underline-offset-4" : ""}`}
+              onClick={() => {
+                setShowNotes(!showNotes);
+              }}
+            >
+              Notes
+            </Button>
+            {online && (
+              <Button
+                variant={drawing ? "primary" : "secondary"}
+                aria-pressed={drawing}
+                className={`!px-2 text-sm sm:!min-h-9 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
+                onClick={toggleDrawing}
+              >
+                Draw
+              </Button>
+            )}
+            {/* With the clip tool on, the next Tab after it still reaches page 1. */}
+            {online && (
+              <Button
+                variant={clipping ? "primary" : "secondary"}
+                aria-pressed={clipping}
+                className={`!px-2 text-sm sm:!min-h-9 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
+                onClick={() => {
+                  if (!clipping) {
+                    setDrawing(false);
+                    setSourceDismissed(true);
+                  }
+                  setClipping(!clipping);
+                  setSelection(null);
+                  setSaved(false);
+                  createClip.reset();
+                }}
+              >
+                Clip an area
+              </Button>
+            )}
           </div>
         </div>
-        <Button
-          variant="secondary"
-          className="max-sm:px-3 sm:hidden"
-          aria-expanded={showMore}
-          aria-controls={moreId}
-          onClick={() => {
-            setShowMore(!showMore);
-          }}
+        <div
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          aria-label="PDF reading progress"
+          className="mt-1 h-0.5 w-full overflow-hidden rounded-full bg-ink/10"
         >
-          More
-        </Button>
-        {/* On a phone, Go to page and zoom fold away behind More, so the toolbar leaves
-          room for the pattern. From tablet width up they are always shown. */}
+          <div
+            className="h-full rounded-full bg-thread transition-[width] duration-200"
+            style={{ width: `${String(progress)}%` }}
+          />
+        </div>
         <div
           id={moreId}
-          className={`${showMore ? "flex" : "hidden"} basis-full flex-wrap items-center gap-x-6 gap-y-2 sm:contents`}
+          hidden={!showMore}
+          className={`${showMore ? "flex" : "hidden"} mt-2 flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink/10 pt-2`}
         >
           <PageJump
             pageCount={doc.pageCount}
@@ -823,10 +895,10 @@ function PdfPages({
               scrollToPage(pageNumber);
             }}
           />
-          <div role="group" aria-label="Zoom" className="flex items-center gap-2">
+          <div role="group" aria-label="Zoom" className="flex items-center gap-1.5">
             <Button
               variant="secondary"
-              className="px-3"
+              className="!px-2 text-sm sm:!min-h-9"
               aria-label="Zoom out"
               disabled={zoomLevel === 0}
               onClick={() => {
@@ -835,13 +907,13 @@ function PdfPages({
             >
               <span aria-hidden="true">−</span>
             </Button>
-            <p aria-live="polite" className="w-14 text-center text-sm">
+            <p aria-live="polite" className="w-12 text-center text-sm">
               <span className="sr-only">Zoom </span>
               {Math.round(zoom * 100)}%
             </p>
             <Button
               variant="secondary"
-              className="px-3"
+              className="!px-2 text-sm sm:!min-h-9"
               aria-label="Zoom in"
               disabled={zoomLevel === ZOOM_LEVELS.length - 1}
               onClick={() => {
@@ -852,7 +924,7 @@ function PdfPages({
             </Button>
             <Button
               variant="secondary"
-              className="px-3"
+              className="!px-2 text-sm sm:!min-h-9"
               disabled={zoomLevel === FIT_WIDTH}
               onClick={() => {
                 changeZoom(FIT_WIDTH);
@@ -862,46 +934,6 @@ function PdfPages({
             </Button>
           </div>
         </div>
-        <Button
-          variant={showNotes ? "primary" : "secondary"}
-          aria-pressed={showNotes}
-          className={`max-sm:px-3 ${showNotes ? "underline decoration-2 underline-offset-4" : ""}`}
-          onClick={() => {
-            setShowNotes(!showNotes);
-          }}
-        >
-          Notes
-        </Button>
-        {online && (
-          <Button
-            variant={drawing ? "primary" : "secondary"}
-            aria-pressed={drawing}
-            className={`max-sm:px-3 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
-            onClick={toggleDrawing}
-          >
-            Draw
-          </Button>
-        )}
-        {/* Last in the toolbar: with the tool on, the next Tab reaches page 1. */}
-        {online && (
-          <Button
-            variant={clipping ? "primary" : "secondary"}
-            aria-pressed={clipping}
-            className={`max-sm:px-3 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
-            onClick={() => {
-              if (!clipping) {
-                setDrawing(false);
-                setSourceDismissed(true);
-              }
-              setClipping(!clipping);
-              setSelection(null);
-              setSaved(false);
-              createClip.reset();
-            }}
-          >
-            Clip an area
-          </Button>
-        )}
         {online && clipping && (
           <p id={clipHintId} className="basis-full text-sm text-muted max-lg:sr-only">
             Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
@@ -909,9 +941,10 @@ function PdfPages({
           </p>
         )}
         {online && drawing && (
-          <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink/10 pt-1 sm:gap-x-3">
             <div role="group" aria-label="Drawing tool" className="flex gap-2">
               <ViewButton
+                compact
                 pressed={tool === "pen"}
                 onClick={() => {
                   setTool("pen");
@@ -920,6 +953,7 @@ function PdfPages({
                 Pen
               </ViewButton>
               <ViewButton
+                compact
                 pressed={tool === "eraser"}
                 onClick={() => {
                   setTool("eraser");
@@ -941,10 +975,15 @@ function PdfPages({
                   setPenColor(event.target.value);
                   setTool("pen");
                 }}
-                className="h-11 w-14 cursor-pointer rounded-md border border-ink/30 bg-white p-1"
+                className="h-11 w-12 cursor-pointer rounded-md border border-ink/30 bg-white p-1 sm:h-9"
               />
             </div>
-            <Button variant="secondary" disabled={history.length === 0 || undoing} onClick={undo}>
+            <Button
+              variant="secondary"
+              className="!px-2 text-sm sm:!min-h-9"
+              disabled={history.length === 0 || undoing}
+              onClick={undo}
+            >
               Undo
             </Button>
             <p id={drawHintId} className="basis-full text-sm text-muted max-lg:sr-only">
