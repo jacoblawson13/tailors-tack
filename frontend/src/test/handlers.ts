@@ -675,6 +675,16 @@ export const handlers: RequestHandler[] = [
     });
   }),
 
+  http.get(`${API}/patterns/:id/clips/:clipId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    return HttpResponse.json(publicClip(clip));
+  }),
+
   http.patch(`${API}/patterns/:id/clips/:clipId`, async ({ params, request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
