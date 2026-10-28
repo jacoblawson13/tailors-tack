@@ -145,15 +145,15 @@ class ProjectRepository:
 
     def patterns_in(self, owner_id: int, project_ids: list[int]) -> list[Pattern]:
         """Her patterns in her library filed under any of these projects, each once."""
+        # A subquery rather than DISTINCT: PostgreSQL cannot compare the JSON tag column.
+        filed = select(ProjectPattern.pattern_id).where(ProjectPattern.project_id.in_(project_ids))
         statement = (
             select(Pattern)
-            .join(ProjectPattern, ProjectPattern.pattern_id == Pattern.id)
             .where(
-                ProjectPattern.project_id.in_(project_ids),
+                Pattern.id.in_(filed),
                 Pattern.owner_id == owner_id,
                 Pattern.deleted_at.is_(None),
             )
-            .distinct()
             .order_by(Pattern.id)
         )
         return list(self._db.scalars(statement))
