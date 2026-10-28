@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NoteNotFoundError, PatternNotFoundError, ProjectNotFoundError
 from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
-from app.models.project import Project
+from app.models.project import Project, ProjectPattern
 from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
@@ -221,8 +221,16 @@ def test_delete_another_users_note_is_refused_and_keeps_it(
 
 
 @pytest.fixture
-def project(db_session: Session, pattern: Pattern) -> Project:
-    return ProjectRepository(db_session).add(Project(pattern_id=pattern.id, name="Project One"))
+def project(db_session: Session, owner: User, pattern: Pattern) -> Project:
+    return _project_with(db_session, owner, pattern, name="Project One")
+
+
+def _project_with(db: Session, owner: User, pattern: Pattern, *, name: str) -> Project:
+    """A project of hers with this one pattern filed under it."""
+    repo = ProjectRepository(db)
+    project = repo.add(Project(owner_id=owner.id, name=name))
+    repo.file(ProjectPattern(project_id=project.id, pattern_id=pattern.id))
+    return project
 
 
 def test_a_note_without_a_project_is_a_pattern_note(
@@ -243,7 +251,7 @@ def test_a_note_with_a_project_belongs_to_that_project_and_its_page(
     assert (note.project_id, note.page_number) == (project.id, 3)
 
 
-def test_a_note_cannot_use_a_project_of_another_pattern(
+def test_a_note_cannot_use_a_project_its_pattern_is_not_filed_under(
     service: NoteService, db_session: Session, owner: User, pattern: Pattern
 ) -> None:
     sweater = PatternRepository(db_session).add(
@@ -255,9 +263,7 @@ def test_a_note_cannot_use_a_project_of_another_pattern(
             original_filename="s.pdf",
         )
     )
-    sweater_project = ProjectRepository(db_session).add(
-        Project(pattern_id=sweater.id, name="Wool sweater")
-    )
+    sweater_project = _project_with(db_session, owner, sweater, name="Wool sweater")
 
     with pytest.raises(ProjectNotFoundError) as caught:
         service.create(

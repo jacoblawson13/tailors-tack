@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Added
+- A "New project" button on the library screen and a Projects page (`/projects`, also in the main navigation) listing each project with its fabric and the patterns filed under it, with sizes.
+- The upload form can file the new pattern under existing projects or a new one, with the size being cut.
+- Projects can hold several patterns, and a pattern can be filed under several projects (backlog item 7, changed by the team; stage 1, backend). New endpoints: `POST/GET /api/v1/projects`, `GET /api/v1/projects/{id}`, and `POST/GET /api/v1/projects/{id}/patterns`, `GET/DELETE /api/v1/projects/{id}/patterns/{pattern_id}`. Each filed pattern has its own size; name and fabric stay on the project. Migration `0014` turns every existing project into one holding its old pattern.
 - Clip sidebar on the whiteboard (off-backlog): the Clips view lists the pattern's saved clips in a "Your clips" sidebar with a search box. Drag a clip onto the board, or press "Add to board"; clips on the board are marked "On board". Each clip's options on the board have "Remove from board", which sends it back to the sidebar without deleting it.
 - `DELETE /api/v1/patterns/{id}/whiteboards/{board_id}/items/{clip_id}` takes a clip off the board (204).
 - Hosting on Render's free plan: `render.yaml` blueprint for a static site and the API, with the database and PDFs in Supabase. See README, "Hosting on Render".
@@ -10,6 +13,7 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- Deleting a pattern forever now takes it out of its projects instead of deleting them; the projects stay.
 - New clips go to the whiteboard's sidebar instead of straight onto the board. Clips that were never moved on an existing board move to the sidebar too; dragged or resized clips stay where they were.
 - The app is now called Tailor's Tack (was Tailors Tac): header, browser tab, loading and "couldn't reach" messages, and nginx's restarting message. The hosted site moves to https://tailorstack.onrender.com.
 - The backend container listens on `$PORT` when it is set (Render sets it), and on 8000 otherwise.

@@ -95,9 +95,14 @@ export function Layout() {
                   My patterns
                 </NavLink>
                 {online && (
-                  <NavLink to="/patterns/new" className={navLink}>
-                    Add pattern
-                  </NavLink>
+                  <>
+                    <NavLink to="/patterns/new" className={navLink}>
+                      Add pattern
+                    </NavLink>
+                    <NavLink to="/projects" className={navLink}>
+                      Projects
+                    </NavLink>
+                  </>
                 )}
                 <span className="px-2 text-sm text-muted">
                   {online ? "Signed in as" : "Offline reader:"} {user.username}

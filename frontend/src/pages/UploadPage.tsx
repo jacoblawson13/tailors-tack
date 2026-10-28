@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
-import { useCurrentUser, useDesignerTags, useUploadPattern } from "../api/queries";
+import {
+  useCurrentUser,
+  useDesignerTags,
+  useFileNewPattern,
+  useMyProjects,
+  useUploadPattern,
+} from "../api/queries";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { DesignerTagsField } from "../components/DesignerTagsField";
@@ -14,12 +20,14 @@ import {
   hasErrors,
   validateDesigner,
   validatePdfFile,
+  validateProjectName,
+  validateProjectSize,
   validateTitle,
   type FieldErrors,
 } from "../lib/validation";
 import type { AddedState } from "./LibraryPage";
 
-type Field = "title" | "designer" | "file";
+type Field = "title" | "designer" | "file" | "newProject" | "size";
 
 const FIELD_FOR_CODE: Record<string, Field> = {
   duplicate_title: "title",
@@ -35,6 +43,8 @@ export function UploadPage() {
   const [restoredDraft] = useState(() => readUploadDraft(ownerId));
   const upload = useUploadPattern();
   const savedTags = useDesignerTags();
+  const projects = useMyProjects();
+  const fileNewPattern = useFileNewPattern();
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
 
@@ -45,6 +55,10 @@ export function UploadPage() {
   const [file, setFile] = useState<File | null>(restoredDraft?.file ?? null);
   const [errors, setErrors] = useState<FieldErrors<Field>>(restoredDraft?.errors ?? {});
   const [formError, setFormError] = useState<string | null>(restoredDraft?.formError ?? null);
+  // Not kept in the session draft: the projects list is fetched fresh each visit.
+  const [projectIds, setProjectIds] = useState<number[]>([]);
+  const [newProject, setNewProject] = useState("");
+  const [size, setSize] = useState("");
 
   useEffect(() => {
     rememberUploadDraft(ownerId, {
@@ -65,6 +79,8 @@ export function UploadPage() {
       title: validateTitle(title),
       designer: validateDesigner(designer),
       file: validatePdfFile(file),
+      newProject: newProject.trim() ? validateProjectName(newProject) : undefined,
+      size: validateProjectSize(size),
     };
     setErrors(found);
     if (hasErrors(found) || !file) {
@@ -77,7 +93,21 @@ export function UploadPage() {
         onSuccess: (pattern) => {
           forgetUploadDraft(ownerId);
           const state: AddedState = { added: pattern.title };
-          void navigate("/patterns", { state });
+          if (projectIds.length === 0 && !newProject.trim()) {
+            void navigate("/patterns", { state });
+            return;
+          }
+          // The pattern is saved either way; filing reports its own failures.
+          fileNewPattern.mutate(
+            { patternId: pattern.id, projectIds, newProjectName: newProject, size },
+            {
+              onSuccess: (result) => {
+                state.filedUnder = result.filed.map((f) => f.project_id);
+                state.notFiled = result.failed;
+              },
+              onSettled: () => void navigate("/patterns", { state }),
+            },
+          );
         },
         onError: (error) => {
           const field = error instanceof ApiError ? FIELD_FOR_CODE[error.code] : undefined;
@@ -138,6 +168,72 @@ export function UploadPage() {
           savedTags={savedTags.data?.items.map(({ tag }) => tag)}
           disabled={upload.isPending}
         />
+        <fieldset className="space-y-3 rounded-md border border-ink/20 p-4">
+          <legend className="px-1 font-semibold">File under projects (optional)</legend>
+          {projects.isPending ? (
+            <p role="status" className="text-sm text-muted">
+              Loading your projects…
+            </p>
+          ) : projects.isError ? (
+            <Alert>
+              <span>We couldn’t load your projects. {errorMessage(projects.error)}</span>{" "}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={projects.isRefetching}
+                onClick={() => void projects.refetch()}
+              >
+                {projects.isRefetching ? "Trying again…" : "Try again"}
+              </Button>
+            </Alert>
+          ) : projects.data.items.length === 0 ? (
+            <p className="text-sm text-muted">You have no projects yet. Start one below.</p>
+          ) : (
+            <ul className="space-y-1">
+              {projects.data.items.map((project) => (
+                <li key={project.id}>
+                  <label className="inline-flex min-h-11 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={projectIds.includes(project.id)}
+                      disabled={upload.isPending}
+                      onChange={(event) => {
+                        const { checked } = event.target;
+                        setProjectIds((ids) =>
+                          checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
+                        );
+                      }}
+                    />
+                    {project.name}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          <TextField
+            label="Start a new project (optional)"
+            name="newProject"
+            hint="Give it a name to start a project and file this pattern under it."
+            value={newProject}
+            error={errors.newProject}
+            disabled={upload.isPending}
+            onChange={(e) => {
+              setNewProject(e.target.value);
+            }}
+          />
+          <TextField
+            label="Size you are cutting (optional)"
+            name="size"
+            hint="As the pattern names it, such as 12 or M. Used for every project chosen here."
+            value={size}
+            error={errors.size}
+            disabled={upload.isPending}
+            onChange={(e) => {
+              setSize(e.target.value);
+            }}
+          />
+        </fieldset>
         <FileField
           label="Pattern PDF"
           hint="PDF files up to 100 MB."
@@ -150,8 +246,13 @@ export function UploadPage() {
             Uploading… Large PDFs can take a minute. Keep this page open.
           </p>
         )}
+        {fileNewPattern.isPending && (
+          <p role="status" className="text-muted">
+            Filing it under your projects…
+          </p>
+        )}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={upload.isPending}>
+          <Button type="submit" disabled={upload.isPending || fileNewPattern.isPending}>
             {upload.isPending ? "Uploading…" : "Upload pattern"}
           </Button>
           <Link

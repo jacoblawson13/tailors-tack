@@ -10,8 +10,14 @@ export type Clip = components["schemas"]["ClipRead"];
 export type ClipCreate = components["schemas"]["ClipCreate"];
 export type Note = components["schemas"]["NoteRead"];
 export type NotePage = components["schemas"]["Page_NoteRead_"];
-export type Project = components["schemas"]["ProjectRead"];
-export type ProjectPage = components["schemas"]["Page_ProjectRead_"];
+export type Project = components["schemas"]["PatternProjectRead"];
+export type ProjectPage = components["schemas"]["Page_PatternProjectRead_"];
+/** One of her projects on its own, which can hold several patterns. */
+export type OwnProject = components["schemas"]["ProjectRead"];
+export type OwnProjectPage = components["schemas"]["Page_ProjectRead_"];
+/** One pattern filed under a project, at the size she cut it. */
+export type FiledPattern = components["schemas"]["FiledPatternRead"];
+export type FiledPatternPage = components["schemas"]["Page_FiledPatternRead_"];
 export type Stroke = components["schemas"]["StrokeRead"];
 export type StrokeCreate = components["schemas"]["StrokeCreate"];
 export type Whiteboard = components["schemas"]["WhiteboardDetail"];

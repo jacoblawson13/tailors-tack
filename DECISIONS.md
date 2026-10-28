@@ -645,6 +645,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 33. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
 34. **Clip sidebar on the whiteboard** (off-backlog, asked for by Jacob on 2026-10-28; see "2026-10-28 — Clip sidebar on the whiteboard"). New clips now wait in a sidebar and only go on the board when she drags them there or presses "Add to board". Before, every clip appeared on the board by itself. Is she happy with that change?
 35. **Drawings in clips: snapshot or live** (bug fix asked for by Jacob on 2026-10-28; see "2026-10-28 — Drawings kept in clips"). A clip now keeps a copy of the drawn lines it covered when she made it, so erasing or drawing on the page later does not change the clip. Jacob chose this over a clip that always shows the page's current drawings. Is a frozen copy what she expects? Clips made before the fix show no drawings.
+36. **Projects hold patterns** (team change asked for by Franklin on 2026-10-28; see "2026-10-28 — Patterns filed under projects"). A project is now something she is making from one or more patterns, and a pattern can be filed under several projects, each at its own size. Before, a project was one make of one pattern. AT-7.1 to AT-7.8 need rewording to match. Is this what she wants?
 
 ## 2026-10-28 — Name corrected to Tailor's Tack; hosted address tailorstack.onrender.com
 
@@ -892,3 +893,34 @@ Bug fix asked for by Jacob: a line drawn on the PDF (item 5, Draw mode) vanished
 **A line still saving when the clip is made is not in it.** Lines save as soon as the pen lifts, so this needs a clip made within a moment of drawing. *Noticed, not handled.*
 
 **Size.** Each clip in a list now carries its copied lines. A line holds at most 10,000 points, so a heavily drawn area makes clip lists larger. Not limited for now; worth watching if the whiteboard gets slow to load.
+
+## 2026-10-28 — Patterns filed under projects
+
+Asked for by Franklin (2026-10-28): "when you add a pattern, you can file it under a project". This changes backlog item 7 as built on 2026-10-22, so it is a team decision awaiting the product owner (follow-up 36). Franklin chose a many-to-many model over two alternatives: starting one make from the upload form (keeps item 7 as built, but a project still holds one pattern) and a project as a folder where each pattern sits in at most one project. He also chose the defaults below. Built in stages: stage 1 is the backend; stages 2 and 3 are the upload form and the Projects page, added to the same PR after Franklin asked (2026-10-28) that "the option to create a project should be visually available on the screen".
+
+**A project belongs to her, and `project_patterns` files patterns under it** (`project_id`, `pattern_id`, `size`, `created_at`, one row per pair). A pattern is filed under a project once; filing it again answers 409 `pattern_already_in_project`. Alternative: allow the same pattern twice in a project, for two sizes. Not taken: nothing asked for it, and the sidebar could not tell the two apart.
+
+**Name and fabric stay on the project; size moves to each pattern in it,** because a bodice and a skirt in one outfit can be cut in different sizes (Franklin's choice).
+
+**A pattern keeps one set of clips, notes and drawings, wherever it is filed.** Editing it from one project changes it in all of them (Franklin's default for "edited separately"). Alternative: a copy of the pattern per project. Not taken.
+
+**Migration `0014` turns each existing project into a project holding just its old pattern, at its old size,** so every project and project note survives. Downgrading keeps the first-filed pattern per project, drops projects that hold none, and turns any other project note into a note about its own pattern rather than losing its text.
+
+**New endpoints under `/api/v1/projects`:** create, list (standard envelope, `q` over name and fabric, `sort` by `created_at` or `name`) and read a project; file a pattern (`POST /projects/{id}/patterns` with `pattern_id` and `size`, 201 with `Location`), list a project's patterns (`q` over title and size, `sort` by `created_at` or `title`), read one, and take one out (`DELETE /projects/{id}/patterns/{pattern_id}`, 204). Edit and delete of a project itself are still not built (follow-up 30).
+
+**`/api/v1/patterns/{id}/projects` keeps its old shape,** now meaning "the projects this pattern is filed under", with `size` being this pattern's size there. Creating there starts a new project holding the pattern. The pattern page and offline copy work unchanged until stage 3; the frontend only renames its type alias to `PatternProjectRead`.
+
+**Taking a pattern out of a project removes the link, not the pattern; that project's notes on it are kept but hidden,** and come back if it is filed again (Franklin's default: "those notes go with it"). The link is a join row, not her content, so it is a hard delete; nothing she wrote is deleted. A project note on a pattern that is not filed under its project is also not found by note id. Alternative: delete those notes. Not taken: soft deletes over hard deletes.
+
+**A pattern in Recently Deleted drops out of its projects and returns on restore;** delete forever removes its links (`ON DELETE CASCADE`), and the project stays, possibly empty, since it may hold other patterns. Before, delete forever removed the pattern's projects too.
+
+**Notes still point at a project through `notes.project_id`.** A note can use a project only if its pattern is filed under it; otherwise 404 `project_not_found`, as before for a project of another pattern.
+
+**Filing at upload will be two requests** (upload, then file) in stage 2, rather than a `project_ids` field on the upload form. Alternative: one multipart request. Not taken: it would couple the upload endpoint to projects, and a failed filing leaves a normal uploaded pattern she can file later.
+
+**Screens (stages 2 and 3).** "New project" is a button on the library screen, beside "Add pattern", and opens the form on a new Projects page (`/projects?new=1`); "Projects" is also in the main navigation. Franklin did not name a screen, so the library was picked as the one she sees first; he can move it. The Projects page lists each project with its fabric and the patterns filed under it, each with its size and a link to the pattern. Alternative: a form inline on the library. Not taken: the library already holds search, two views and the pattern list.
+
+**The upload form has an optional "File under projects" group:** a checkbox per existing project, a "Start a new project" name box, and one "Size you are cutting" box used for every project chosen there. Alternative: a size per chosen project. Not taken: one pattern is usually cut in one size at a time, and more boxes make the form longer. The API already stores a size per project, so a per-project box can be added later. The chosen projects are not kept in the unfinished-upload draft that survives a sign-out; the project list is fetched fresh.
+
+**Filing happens after the upload succeeds, one project at a time.** If one fails, the pattern stays in her library, the others still file, and the library says which project it was not filed under. The pattern page's Projects panel is unchanged: "New project" there still starts a project holding that pattern. Filing an existing pattern under an existing project, editing a project and taking a pattern out of one have API endpoints but no screen yet.
+

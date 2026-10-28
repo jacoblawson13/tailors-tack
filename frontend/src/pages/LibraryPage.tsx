@@ -12,6 +12,10 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export interface AddedState {
   added?: string;
+  /** Projects the new pattern was filed under from the upload form. */
+  filedUnder?: number[];
+  /** Projects it could not be filed under, each with the reason. */
+  notFiled?: string[];
 }
 
 export function LibraryPage() {
@@ -22,7 +26,10 @@ export function LibraryPage() {
   const clipsView = params.get("view") === "clips";
   const page = readPage(params);
   const location = useLocation();
-  const added = (location.state as AddedState | null)?.added;
+  const addedState = location.state as AddedState | null;
+  const added = addedState?.added;
+  const filedCount = addedState?.filedUnder?.length ?? 0;
+  const notFiled = addedState?.notFiled ?? [];
   const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const deletedRef = useRef<HTMLParagraphElement>(null);
@@ -43,6 +50,12 @@ export function LibraryPage() {
             <>
               <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
                 Recently Deleted
+              </Link>
+              <Link
+                to="/projects?new=1"
+                className="inline-flex min-h-11 items-center rounded-md border border-thread bg-white px-5 font-medium text-thread"
+              >
+                New project
               </Link>
               <Link
                 to="/patterns/new"
@@ -130,7 +143,21 @@ export function LibraryPage() {
 
       {added && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
-          <span aria-hidden="true">✓ </span>Added “{added}” to your library.
+          <span aria-hidden="true">✓ </span>Added “{added}” to your library
+          {filedCount > 0 &&
+            ` and filed it under ${String(filedCount)} ${filedCount === 1 ? "project" : "projects"}`}
+          .{" "}
+          {filedCount > 0 && (
+            <Link to="/projects" className="text-thread underline">
+              See your projects
+            </Link>
+          )}
+        </p>
+      )}
+      {added && !deletedTitle && notFiled.length > 0 && (
+        <p role="alert" className="mt-2 rounded-md border border-danger/40 bg-white p-3">
+          <span aria-hidden="true">! </span>It’s in your library, but it wasn’t filed under{" "}
+          {notFiled.join(", ")}.
         </p>
       )}
 

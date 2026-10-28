@@ -1,5 +1,5 @@
 """Note rules: notes belong to one of your own patterns, and only you can see them.
-A note can also belong to one project of that pattern (backlog item 7).
+A note can also belong to one project the pattern is filed under (backlog item 7).
 
 No HTTP here.
 """
@@ -27,8 +27,8 @@ class NoteService:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
 
     def _require_project(self, owner: User, pattern_id: int, project_id: int) -> None:
-        """A project of another pattern is not found here, even if it is hers."""
-        if self._projects.get_for_owner(owner.id, pattern_id, project_id) is None:
+        """A project this pattern is not filed under is not found here, even if it is hers."""
+        if self._projects.get_filed(owner.id, project_id, pattern_id) is None:
             raise ProjectNotFoundError(f"Project {project_id} does not exist.")
 
     def create(
