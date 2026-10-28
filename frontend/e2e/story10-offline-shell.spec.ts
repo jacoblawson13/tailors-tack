@@ -22,6 +22,6 @@ test("Story 10: the application shell loads after Safari is closed while offline
   // Use a fresh URL so the document itself cannot have been HTTP-cached.
   await offlinePage.goto(`/patterns?offline_boot=${String(Date.now())}`);
   await expect(offlinePage.getByRole("navigation", { name: "Main" })).toBeVisible();
-  await expect(offlinePage.getByRole("link", { name: "Tailors Tac" })).toBeVisible();
+  await expect(offlinePage.getByRole("link", { name: "Tailor’s Tack" })).toBeVisible();
   await context.setOffline(false);
 });

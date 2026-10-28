@@ -24,7 +24,7 @@
  * Design tokens. Tailwind v4 reads these and generates utilities from them,
  * e.g. --color-ink becomes bg-ink / text-ink. There is no tailwind.config.js in v4.
  *
- * Brand colours are sampled from the Tailors Tac logo. Sky and coral are too light
+ * Brand colours are sampled from the Tailor’s Tack logo. Sky and coral are too light
  * to read as text on white (2.3:1 and 3.0:1), so they are used as fills and lines
  * only, and text on top of them is ink. See DECISIONS.md, "Visual refresh".
  */

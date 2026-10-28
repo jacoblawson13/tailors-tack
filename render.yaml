@@ -1,7 +1,8 @@
-# Render Blueprint: hosts Tailors Tac on Render's free plan.
+# Render Blueprint: hosts Tailor's Tack on Render's free plan.
 # Step-by-step setup (Supabase first, then this file): README.md, "Hosting on Render".
 #
-#   tailors-tac      static site, free. Serves the built React app and forwards
+#   tailorstack      static site, free, at https://tailorstack.onrender.com.
+#                    Serves the built React app and forwards
 #                    /api/* to the backend, so the browser sees one site and the
 #                    HttpOnly, SameSite=Lax session cookie keeps working.
 #   tailors-tac-api  web service, free, from the same Dockerfile as Docker Compose.
@@ -45,7 +46,10 @@ services:
         value: patterns
 
   - type: web
-    name: tailors-tac
+    # Render builds the onrender.com address from this name when it creates the
+    # site. Render matches Blueprint services by name, so a new name here makes a
+    # new site; the old one is left running, unmanaged, until it is deleted.
+    name: tailorstack
     runtime: static
     buildCommand: cd frontend && corepack pnpm install --frozen-lockfile && corepack pnpm build
     staticPublishPath: ./frontend/dist

@@ -78,7 +78,7 @@ export function Layout() {
             >
               <img src="/tailors-tac-mark.png" alt="" width={36} height={36} className="size-9" />
               <span>
-                <span className="text-navy">Tailors</span> <span className="text-sky">Tac</span>
+                <span className="text-navy">Tailor’s</span> <span className="text-sky">Tack</span>
               </span>
             </Link>
             {!online && (

@@ -644,6 +644,16 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 32. **Project notes elsewhere:** should a project also list all of its notes across pages in one place, rather than only page by page in the sidebar?
 33. **Largest PDF when hosted:** the hosted app keeps PDFs in Supabase, whose free plan refuses files over 50 MB, so a 50 to 100 MB pattern fails to upload there with "could not be saved right now" (locally the limit is still 100 MB). Are her patterns ever over 50 MB? If so, the options are a paid Supabase plan, another storage host, or a 50 MB limit for everyone.
 
+## 2026-10-28 — Name corrected to Tailor's Tack; hosted address tailorstack.onrender.com
+
+Outside the backlog: a team request (Jacob, 2026-10-28: "fix the logos so they say Tailor's Tack" and host at https://tailorstack.onrender.com/patterns). Follow-up 28 now covers this name.
+
+**User-facing text says Tailor’s Tack, with a curly apostrophe** like the app's other messages ("couldn’t"). The header wordmark keeps the logo's split colours: "TAILOR’S" in navy, "TACK" in sky. The round logo mark has no lettering, so the favicon, iPad icon and header mark are unchanged. A full logo with the corrected wording is kept in the project's shared design folder.
+
+**Internal names keep "tailors-tac"**: the offline IndexedDB database (`tailors-tac-offline`), the service-worker cache prefix, the mark's file name and the API service `tailors-tac-api`. Alternative: rename them too. Not taken: renaming the IndexedDB database would silently drop every saved offline copy, and renaming the API service would create a second free web service. Nobody sees these names.
+
+**The hosted site moves by renaming the static site in `render.yaml` to `tailorstack`.** Render builds a service's onrender.com address from its name when the service is created, so the existing `tailors-tac` site cannot simply be relabelled; the Blueprint creates a new site instead, and the old one stays up, unmanaged, until someone deletes it in the dashboard. Alternative: a custom domain. Not taken: it costs money and the request names an onrender.com address. The `/patterns` part needs no change: the app already sends `/` to `/patterns`. Cookies are tied to the site's address, so everyone signs in once on the new address; accounts and patterns are unaffected because the API and Supabase do not change. Not verified before the merge: that Render gives this exact address (if the name is taken it may differ).
+
 ## Open decisions for the team
 
 **Designer Tags are stored as an ordered JSON list on each pattern, not as a separate tag catalog.** Custom tags are suggested from the signed-in user's active patterns and become reusable when first applied; removing a tag from every pattern removes it from suggestions. Alternative: a normalized, permanent per-user tag catalog with pattern associations. Not taken because no independent tag lifecycle was requested; `GET /patterns/designer-tags` derives suggestions from the metadata already attached to patterns. Built-in presets are available on every PDF. Tags are displayed in selection order and compared case-insensitively for duplicates.
