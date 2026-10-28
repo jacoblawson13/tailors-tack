@@ -55,6 +55,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
     // Zooming to 200% redraws the page at about twice the pixels (give or take one for
     // rounding), so it stays sharp instead of being stretched.
+    await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("button", { name: "Zoom in" }).click();
     await page.getByRole("button", { name: "Zoom in" }).click();
     await page.getByRole("button", { name: "Zoom in" }).click();

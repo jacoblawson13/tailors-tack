@@ -39,6 +39,7 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.getByRole("button", { name: "Notes" }).click();
   await page.getByRole("button", { name: "Draw" }).click();
   await page.getByRole("button", { name: "Eraser" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("textbox", { name: "Go to page" }).fill("2");
   await page.getByRole("button", { name: "Go", exact: true }).click();
