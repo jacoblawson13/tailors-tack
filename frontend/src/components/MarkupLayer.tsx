@@ -293,7 +293,8 @@ export function MarkupLayer({
   );
 }
 
-function Line({
+/** One saved or drawn line, in the page's own units (`shape`). */
+export function Line({
   points,
   color,
   width,

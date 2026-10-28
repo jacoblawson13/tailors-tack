@@ -135,6 +135,7 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
     width: 0.5,
     height: 0.25,
     title: null,
+    strokes_snapshot: [],
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
     ...changes,
     isDeleted: false,
@@ -269,8 +270,27 @@ function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
     height: clip.height,
     title: clip.title,
     tags: clip.tags,
+    strokes_snapshot: clip.strokes_snapshot,
     created_at: clip.created_at,
   };
+}
+
+/** As the API does: copy the lines on the page that cross the box, half a pen on every side. */
+function snapshotLines(patternId: number, box: ClipCreate): Clip["strokes_snapshot"] {
+  return liveStrokes(patternId)
+    .filter((stroke) => stroke.page_number === box.page_number)
+    .filter((stroke) => {
+      const reach = stroke.width / 2;
+      const xs = stroke.points.map(([x = 0]) => x);
+      const ys = stroke.points.map(([, y = 0]) => y);
+      return (
+        Math.min(...xs) - reach < box.x + box.width &&
+        Math.max(...xs) + reach > box.x &&
+        Math.min(...ys) - reach < box.y + box.height &&
+        Math.max(...ys) + reach > box.y
+      );
+    })
+    .map(({ points, color, width }) => ({ points, color, width }));
 }
 
 /** The fake PDF module never parses these bytes; they only need to arrive. */
@@ -665,6 +685,7 @@ export const handlers: RequestHandler[] = [
       id: fake.nextId++,
       pattern_id: pattern.id,
       title: cleanTitle(body.title),
+      strokes_snapshot: snapshotLines(pattern.id, body),
       created_at: new Date().toISOString(),
       isDeleted: false,
     };

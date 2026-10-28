@@ -186,3 +186,29 @@ def test_pagination_boundaries(
 
     assert [s.id for s in result.items] == [strokes[i].id for i in expected]
     assert result.total == 5
+
+
+def test_list_on_page_returns_every_showing_line_on_that_page_in_drawing_order(
+    db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    later = _add(db_session, pattern, "#000002", created_at=T0 + timedelta(minutes=1))
+    earlier = _add(db_session, pattern, "#000001")
+    _add(db_session, pattern, "#000003", is_deleted=True)
+    _add(db_session, pattern, "#000004", page_number=2)
+    _add(db_session, _pattern(db_session, owner, "Other"), "#000005")
+    for i in range(30):  # More than one page of the paged list.
+        _add(db_session, pattern, "#00000f", created_at=T0 + timedelta(hours=1, seconds=i))
+
+    lines = StrokeRepository(db_session).list_on_page(owner.id, pattern.id, 1)
+
+    assert lines[:2] == [earlier, later]
+    assert len(lines) == 32
+
+
+def test_list_on_page_shows_nothing_to_another_owner(
+    db_session: Session, owner: User, pattern: Pattern
+) -> None:
+    _add(db_session, pattern)
+    stranger = _user(db_session, "stranger")
+
+    assert StrokeRepository(db_session).list_on_page(stranger.id, pattern.id, 1) == []

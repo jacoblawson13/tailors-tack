@@ -10,6 +10,7 @@ pytestmark = pytest.mark.anyio
 BOX: dict[str, Any] = {"page_number": 2, "x": 0.1, "y": 0.2, "width": 0.5, "height": 0.25}
 CLIP_FIELDS = {
     "id",
+    "strokes_snapshot",
     "pattern_id",
     "page_number",
     "x",
@@ -331,3 +332,50 @@ async def test_delete_when_signed_out_returns_401(
     client.cookies.clear()
 
     assert (await client.delete(f"{_clips(pattern_id)}/{created['id']}")).status_code == 401
+
+
+# --- Drawings copied into a clip ------------------------------------------------
+
+
+async def test_create_copies_the_lines_drawn_across_the_box(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    strokes = f"/api/v1/patterns/{pattern_id}/strokes"
+    # BOX is page 2, x 0.1 to 0.6, y 0.2 to 0.45.
+    across = {
+        "page_number": 2,
+        "points": [[0.2, 0.3], [0.4, 0.35]],
+        "color": "#1e88e5",
+        "width": 0.004,
+    }
+    await client.post(strokes, json=across)
+    await client.post(strokes, json={**across, "points": [[0.8, 0.8], [0.9, 0.9]]})
+    await client.post(strokes, json={**across, "page_number": 1})
+
+    response = await _create(client, pattern_id)
+
+    assert response.status_code == 201
+    assert response.json()["strokes_snapshot"] == [
+        {"points": [[0.2, 0.3], [0.4, 0.35]], "color": "#1e88e5", "width": 0.004}
+    ]
+
+
+async def test_the_copy_stays_as_it_was_when_lines_are_erased_or_drawn_later(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    strokes = f"/api/v1/patterns/{pattern_id}/strokes"
+    line = {
+        "page_number": 2,
+        "points": [[0.2, 0.3], [0.4, 0.35]],
+        "color": "#1e88e5",
+        "width": 0.004,
+    }
+    drawn = (await client.post(strokes, json=line)).json()
+    clip = (await _create(client, pattern_id)).json()
+
+    await client.delete(f"{strokes}/{drawn['id']}")
+    await client.post(strokes, json={**line, "color": "#000000"})
+    response = await client.get(f"{_clips(pattern_id)}/{clip['id']}")
+
+    assert response.json()["strokes_snapshot"] == clip["strokes_snapshot"]
+    assert [line["color"] for line in clip["strokes_snapshot"]] == ["#1e88e5"]

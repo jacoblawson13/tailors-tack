@@ -60,6 +60,15 @@ class ClipTags(BaseModel):
     tags: DesignerTags
 
 
+class SnapshotLineRead(BaseModel):
+    """A drawn line copied into the clip when it was made. Points are fractions of
+    the whole page, like a stroke's; draw them through the clip's box."""
+
+    points: list[list[float]]
+    color: str
+    width: float
+
+
 class ClipRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -72,4 +81,5 @@ class ClipRead(BaseModel):
     height: float
     title: str | None
     tags: list[str]
+    strokes_snapshot: list[SnapshotLineRead]
     created_at: datetime

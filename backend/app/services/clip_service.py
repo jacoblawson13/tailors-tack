@@ -8,10 +8,31 @@ from collections.abc import Sequence
 from sqlalchemy.orm import Session
 
 from app.core.errors import ClipNotFoundError, PatternNotFoundError
-from app.models.clip import Clip, ClipSort
+from app.models.clip import Clip, ClipSort, SnapshotLine
+from app.models.stroke import Stroke
 from app.models.user import User
 from app.repositories.clip_repository import ClipPage, ClipRepository
 from app.repositories.pattern_repository import PatternRepository
+from app.repositories.stroke_repository import StrokeRepository
+
+
+def _crosses_box(stroke: Stroke, x: float, y: float, width: float, height: float) -> bool:
+    """Whether any part of the line, counting its thickness, may fall inside the box.
+
+    The thickness is a fraction of the page's width, and the page's height is not
+    known here, so half of it is allowed on every side. On a portrait page that
+    leans towards keeping a line that only just misses the box; the clip's own
+    edges cut off whatever falls outside.
+    """
+    reach = stroke.width / 2
+    xs = [point[0] for point in stroke.points]
+    ys = [point[1] for point in stroke.points]
+    return (
+        min(xs) - reach < x + width
+        and max(xs) + reach > x
+        and min(ys) - reach < y + height
+        and max(ys) + reach > y
+    )
 
 
 class ClipService:
@@ -19,6 +40,7 @@ class ClipService:
         self._db = db
         self._clips = ClipRepository(db)
         self._patterns = PatternRepository(db)
+        self._strokes = StrokeRepository(db)
 
     def _require_pattern(self, owner: User, pattern_id: int) -> None:
         """Someone else's pattern is reported as not found, like one that never existed."""
@@ -39,6 +61,12 @@ class ClipService:
         tags: list[str] | None = None,
     ) -> Clip:
         self._require_pattern(owner, pattern_id)
+        # A snapshot, by product decision: the clip keeps the drawings as they are now.
+        snapshot: list[SnapshotLine] = [
+            {"points": stroke.points, "color": stroke.color, "width": stroke.width}
+            for stroke in self._strokes.list_on_page(owner.id, pattern_id, page_number)
+            if stroke.points and _crosses_box(stroke, x, y, width, height)
+        ]
         clip = self._clips.add(
             Clip(
                 pattern_id=pattern_id,
@@ -49,6 +77,7 @@ class ClipService:
                 height=height,
                 title=title,
                 tags=tags or [],
+                strokes_snapshot=snapshot,
             )
         )
         self._db.commit()
