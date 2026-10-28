@@ -32,12 +32,17 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
   const projects = page.getByRole("region", { name: "Projects" });
 
   await test.step("create a project with a name, size and fabric", async () => {
-    await projects.getByRole("button", { name: "New project" }).click();
-    await projects.getByLabel("Project name").fill("Linen dress");
-    await projects.getByLabel(/^Size/).fill("12");
-    await projects.getByLabel("Fabric description").fill("Washed linen, olive");
-    await projects.getByRole("button", { name: "Save project" }).click();
-    await expect(projects.getByText(/Project “Linen dress” saved/)).toBeVisible();
+    await projects.getByRole("button", { name: "Assign to project" }).click();
+    const assign = page.getByRole("dialog", { name: `Assign “${title}” to projects` });
+    await assign.getByRole("button", { name: "New project" }).click();
+    await assign.getByLabel("Project name").fill("Linen dress");
+    await assign.getByLabel(/^Fabric description/).fill("Washed linen, olive");
+    await assign.getByRole("button", { name: "Save project" }).click();
+    await expect(assign.getByRole("checkbox", { name: "Linen dress" })).toBeChecked();
+    await assign.getByLabel("Size you are cutting").fill("12");
+    await assign.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(projects.getByText(/added to “Linen dress”/)).toBeVisible();
+    await projects.getByRole("button", { name: "Show its notes" }).click();
   });
 
   await test.step("write a pattern note and a project note on page 1", async () => {

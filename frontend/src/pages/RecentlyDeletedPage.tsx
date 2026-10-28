@@ -6,6 +6,7 @@ import { useDeletedPatterns, useDeletePatternForever, useRestorePattern } from "
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
+import { DeletedProjects } from "../components/DeletedProjects";
 import { Pagination, readPage } from "../components/Pagination";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
@@ -103,6 +104,7 @@ export function RecentlyDeletedPage() {
           </>
         )}
       </div>
+      <DeletedProjects />
     </section>
   );
 }

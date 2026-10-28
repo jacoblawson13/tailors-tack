@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
@@ -7,6 +7,40 @@ import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
 const PROJECTS_URL = "*/api/v1/projects";
+
+const folderGrid = () => screen.getByRole("list", { name: "Folders" });
+const patternGrid = () => screen.getByRole("list", { name: "Patterns" });
+const sidebar = () => screen.getByRole("navigation", { name: "Project folders" });
+
+/** A stand-in for the browser's drag data, which jsdom does not provide. */
+function dragData() {
+  const data = new Map<string, string>();
+  return {
+    setData: (type: string, value: string) => data.set(type, value),
+    getData: (type: string) => data.get(type) ?? "",
+    get types() {
+      return [...data.keys()];
+    },
+    effectAllowed: "",
+    dropEffect: "",
+  };
+}
+
+function drag(from: HTMLElement, to: HTMLElement) {
+  const dataTransfer = dragData();
+  fireEvent.dragStart(from, { dataTransfer });
+  fireEvent.dragOver(to, { dataTransfer });
+  fireEvent.drop(to, { dataTransfer });
+}
+
+/** Two patterns: "Pattern 1" and "Pattern 2". */
+function seedLibrary() {
+  const owner = seedUser();
+  seedPatterns(2, owner.id);
+  const [one, two] = fake.patterns;
+  if (!one || !two) throw new Error("Missing seeded patterns");
+  return { owner, one, two };
+}
 
 describe("The Projects page", () => {
   it("says it is loading until the projects arrive", async () => {
@@ -21,7 +55,11 @@ describe("The Projects page", () => {
     renderRoute("/projects");
 
     expect(await screen.findByText("Loading your projects…")).toBeVisible();
-    expect(await screen.findByRole("heading", { name: "Arrived" })).toBeVisible();
+    expect(
+      await within(await screen.findByRole("list", { name: "Folders" })).findByRole("link", {
+        name: /Arrived/,
+      }),
+    ).toBeVisible();
   });
 
   it("shows an empty state that points at New project", async () => {
@@ -35,9 +73,13 @@ describe("The Projects page", () => {
   it("offers a working retry when the projects fail to load", async () => {
     const owner = seedUser();
     seedOwnProject(owner.id, { name: "Back again" });
+    let failed = false;
     server.use(
-      http.get(PROJECTS_URL, () => error(500, "server_error", "Something broke."), {
-        once: true,
+      http.get(PROJECTS_URL, ({ request }) => {
+        // Only the folders on the page, once; not the folder tree beside them.
+        if (failed || new URL(request.url).searchParams.get("top_level") !== "true") return;
+        failed = true;
+        return error(500, "server_error", "Something broke.");
       }),
     );
     renderRoute("/projects");
@@ -46,32 +88,35 @@ describe("The Projects page", () => {
     expect(alert).toHaveTextContent("We couldn’t load your projects.");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("heading", { name: "Back again" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Back again");
   });
 
-  it("lists each project with its fabric and the patterns filed under it, with sizes", async () => {
-    const owner = seedUser();
-    seedPatterns(2, owner.id);
-    const [dress, skirt] = fake.patterns;
-    if (!dress || !skirt) throw new Error("Missing seeded patterns");
-    const outfit = seedOwnProject(owner.id, { name: "Summer outfit", fabric: "Linen" });
-    seedFiled(outfit.id, dress.id, "12");
-    seedFiled(outfit.id, skirt.id, null);
-    seedOwnProject(owner.id, { name: "Not started", fabric: null });
+  it("shows only top-level projects as folders, each saying what is inside", async () => {
+    const { owner, one, two } = seedLibrary();
+    const outfit = seedOwnProject(owner.id, { name: "Summer outfit" });
+    seedOwnProject(owner.id, { name: "Tops", parent_id: outfit.id });
+    seedFiled(outfit.id, one.id, "12");
+    seedFiled(outfit.id, two.id);
+    seedOwnProject(owner.id, { name: "Coats" });
     renderRoute("/projects");
 
-    const card = await screen.findByRole("listitem", { name: "Summer outfit" });
-    expect(within(card).getByText(/Linen/)).toBeVisible();
-    expect(await within(card).findByRole("link", { name: dress.title })).toHaveAttribute(
-      "href",
-      `/patterns/${String(dress.id)}`,
-    );
-    expect(within(card).getByText("· Size 12")).toBeVisible();
-    expect(within(card).getByText("· Size not recorded")).toBeVisible();
+    const folders = await screen.findByRole("list", { name: "Folders" });
+    const tiles = within(folders).getAllByRole("link");
+    expect(tiles.map((t) => t.textContent)).toEqual([
+      "Coats0 patterns",
+      "Summer outfit2 patterns · 1 folder",
+    ]);
+    expect(tiles[1]).toHaveAttribute("href", `/projects/${String(outfit.id)}`);
+  });
 
-    const empty = screen.getByRole("listitem", { name: "Not started" });
-    expect(await within(empty).findByText("No patterns filed here yet.")).toBeVisible();
-    expect(within(empty).getByText(/Not recorded/)).toBeVisible();
+  it("links to View all patterns", async () => {
+    seedUser();
+    renderRoute("/projects");
+
+    expect(await screen.findByRole("link", { name: "View all patterns" })).toHaveAttribute(
+      "href",
+      "/projects/all",
+    );
   });
 });
 
@@ -86,7 +131,7 @@ describe("Starting a project", () => {
     expect(within(form).getByLabelText("Project name")).toHaveFocus();
   });
 
-  it("saves a project and lists it", async () => {
+  it("saves a project at the top level and shows it as a folder", async () => {
     seedUser();
     renderRoute("/projects");
     const user = userEvent.setup();
@@ -98,9 +143,11 @@ describe("Starting a project", () => {
     await user.click(within(form).getByRole("button", { name: "Save project" }));
 
     expect(await screen.findByText("Project “Wool coat” saved.")).toHaveFocus();
-    expect(await screen.findByRole("heading", { name: "Wool coat" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Wool coat");
     expect(screen.queryByRole("form", { name: "New project" })).not.toBeInTheDocument();
-    expect(fake.ownProjects.map((p) => [p.name, p.fabric])).toEqual([["Wool coat", "Melton wool"]]);
+    expect(fake.ownProjects.map((p) => [p.name, p.fabric, p.parent_id])).toEqual([
+      ["Wool coat", "Melton wool", null],
+    ]);
   });
 
   it("ties a missing name's error to the name box", async () => {
@@ -158,5 +205,556 @@ describe("Starting a project", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.getByRole("button", { name: "New project" })).toHaveFocus();
+  });
+});
+
+describe("Inside a project", () => {
+  it("says it is loading, then shows the breadcrumb, fabric, folders and patterns", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing", fabric: null });
+    const dresses = seedOwnProject(owner.id, {
+      name: "Dresses",
+      parent_id: sewing.id,
+      fabric: "Linen",
+    });
+    seedOwnProject(owner.id, { name: "Summer", parent_id: dresses.id });
+    seedFiled(dresses.id, one.id, "12");
+    server.use(
+      http.get(`${PROJECTS_URL}/:id`, async () => {
+        await delay(50);
+        return undefined;
+      }),
+    );
+    renderRoute(`/projects/${String(dresses.id)}`);
+
+    expect(await screen.findByText("Loading this project…")).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Dresses" })).toBeVisible();
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(
+      within(crumbs)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["Projects", "Sewing"]);
+    expect(within(crumbs).getByText("Dresses")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Fabric:").parentElement).toHaveTextContent("Fabric: Linen");
+    expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Summer");
+    const patterns = patternGrid();
+    expect(within(patterns).getByRole("link", { name: /Pattern 1/ })).toHaveAttribute(
+      "href",
+      `/patterns/${String(one.id)}`,
+    );
+    expect(within(patterns).getByText("Size 12")).toBeVisible();
+  });
+
+  it("says when a project is empty", async () => {
+    const owner = seedUser();
+    const empty = seedOwnProject(owner.id, { name: "Empty" });
+    renderRoute(`/projects/${String(empty.id)}`);
+
+    expect(await screen.findByRole("heading", { name: "This project is empty" })).toBeVisible();
+  });
+
+  it("says a missing project was not found", async () => {
+    seedUser();
+    renderRoute("/projects/999");
+
+    expect(await screen.findByRole("heading", { name: "Project not found" })).toBeVisible();
+  });
+
+  it("offers a working retry when what is inside fails to load", async () => {
+    const { owner, one } = seedLibrary();
+    const project = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(project.id, one.id);
+    server.use(
+      http.get(`${PROJECTS_URL}/:id/patterns`, () => error(500, "server_error", "Broke."), {
+        once: true,
+      }),
+    );
+    renderRoute(`/projects/${String(project.id)}`);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn’t load what’s in this project. Broke.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("list", { name: "Patterns" })).toHaveTextContent("Pattern 1");
+  });
+
+  it("starts a folder inside this one", async () => {
+    const owner = seedUser();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute(`/projects/${String(sewing.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "New folder" }));
+    const form = screen.getByRole("form", { name: "New folder in Sewing" });
+    await user.type(within(form).getByLabelText("Project name"), "Dresses");
+    await user.click(within(form).getByRole("button", { name: "Save project" }));
+
+    expect(await screen.findByText("Project “Dresses” saved in “Sewing”.")).toHaveFocus();
+    expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Dresses");
+    expect(fake.ownProjects.find((p) => p.name === "Dresses")?.parent_id).toBe(sewing.id);
+  });
+
+  it("adds patterns chosen from the library, at the size given", async () => {
+    const { owner, one, two } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(sewing.id, one.id);
+    renderRoute(`/projects/${String(sewing.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Add patterns" }));
+    const dialog = screen.getByRole("dialog", { name: "Add patterns to “Sewing”" });
+    expect(await within(dialog).findByRole("checkbox", { name: /Pattern 1/ })).toBeDisabled();
+    await user.click(within(dialog).getByRole("checkbox", { name: "Pattern 2" }));
+    await user.type(within(dialog).getByLabelText("Size you are cutting"), "14");
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 pattern" }));
+
+    expect(await screen.findByText("Added 1 pattern to “Sewing”.")).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fake.filed.find((f) => f.pattern_id === two.id)).toMatchObject({
+      project_id: sewing.id,
+      size: "14",
+    });
+  });
+
+  it("ties a too-long size to its box in Add patterns", async () => {
+    const { owner } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute(`/projects/${String(sewing.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Add patterns" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(await within(dialog).findByRole("checkbox", { name: "Pattern 1" }));
+    await user.click(within(dialog).getByLabelText("Size you are cutting"));
+    await user.paste("x".repeat(101));
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 pattern" }));
+
+    expect(within(dialog).getByLabelText("Size you are cutting")).toHaveAccessibleDescription(
+      /Sizes must be 100 characters or fewer\./,
+    );
+    expect(fake.filed).toEqual([]);
+  });
+});
+
+describe("Menus on folders and patterns", () => {
+  it("opens a pattern's menu with a right-click, and Remove takes it out of the project only", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(sewing.id, one.id);
+    renderRoute(`/projects/${String(sewing.id)}`);
+    const user = userEvent.setup();
+
+    const tile = (await screen.findByRole("link", { name: /Pattern 1/ })).closest("li");
+    if (!tile) throw new Error("No tile");
+    fireEvent.contextMenu(tile, { clientX: 20, clientY: 20 });
+    const menu = screen.getByRole("menu", { name: "Pattern 1" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Open", "Add to projects…", "Move to…", "Remove from this project"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Remove from this project" }));
+
+    expect(
+      await screen.findByText("Took “Pattern 1” out of “Sewing”. It’s still in your library."),
+    ).toBeVisible();
+    expect(fake.filed).toEqual([]);
+    expect(fake.patterns.map((p) => p.deleted_at)).toEqual([null, null]);
+  });
+
+  it("works from the keyboard: ⋯ opens it, arrows move, Escape closes back on ⋯", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    const more = await within(await screen.findByRole("list", { name: "Folders" })).findByRole(
+      "button",
+      { name: "More for Sewing" },
+    );
+    await user.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(items[0]).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(items[1]).toHaveFocus();
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(items[items.length - 1]).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(items[0]).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(items[items.length - 1]).toHaveFocus();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+  });
+
+  it("renames a folder from its menu", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing", fabric: "Linen" });
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename “Sewing”" });
+    const name = within(dialog).getByLabelText("Project name");
+    await user.clear(name);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(name).toHaveAccessibleDescription(/Enter a name for this project\./);
+
+    await user.type(name, "Summer sewing");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Saved “Summer sewing”.")).toBeVisible();
+    expect(fake.ownProjects.map((p) => [p.name, p.fabric])).toEqual([["Summer sewing", "Linen"]]);
+  });
+
+  it("moves a folder into another with Move to…, never offering itself or a folder within it", async () => {
+    const owner = seedUser();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    const coats = seedOwnProject(owner.id, { name: "Coats" });
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Move to…" }));
+    const dialog = screen.getByRole("dialog", { name: "Move “Sewing”" });
+    const options = await within(dialog).findAllByRole("radio");
+    expect(options.map((o) => o.closest("label")?.textContent)).toEqual([
+      "Projects (top level)",
+      "Coats",
+    ]);
+    await user.click(within(dialog).getByRole("radio", { name: "Coats" }));
+    await user.click(within(dialog).getByRole("button", { name: "Move here" }));
+
+    expect(await screen.findByText("Moved “Sewing” to “Coats”.")).toBeVisible();
+    expect(fake.ownProjects.find((p) => p.id === sewing.id)?.parent_id).toBe(coats.id);
+  });
+
+  it("explains a move the server refused (409)", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    seedOwnProject(owner.id, { name: "Coats" });
+    server.use(
+      http.post(`${PROJECTS_URL}/:id/move`, () =>
+        error(409, "project_move_cycle", "A folder cannot go inside itself."),
+      ),
+    );
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("radio", { name: "Coats" }));
+    await user.click(screen.getByRole("button", { name: "Move here" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "“Sewing” wasn’t moved. A folder cannot go inside itself.",
+    );
+  });
+
+  it("moves a pattern to another project with Move to…, keeping its size", async () => {
+    const { owner, one } = seedLibrary();
+    const summer = seedOwnProject(owner.id, { name: "Summer" });
+    const winter = seedOwnProject(owner.id, { name: "Winter" });
+    seedFiled(summer.id, one.id, "12");
+    renderRoute(`/projects/${String(summer.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Move to…" }));
+    const dialog = screen.getByRole("dialog", { name: "Move “Pattern 1”" });
+    expect(await within(dialog).findAllByRole("radio")).toHaveLength(1);
+    await user.click(within(dialog).getByRole("radio", { name: "Winter" }));
+    await user.click(within(dialog).getByRole("button", { name: "Move here" }));
+
+    expect(await screen.findByText("Moved “Pattern 1” to “Winter”.")).toBeVisible();
+    expect(fake.filed.map((f) => [f.project_id, f.pattern_id, f.size])).toEqual([
+      [winter.id, one.id, "12"],
+    ]);
+  });
+});
+
+describe("Dragging onto folders", () => {
+  it("moves a pattern dragged from one folder onto another", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    const dresses = seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    seedFiled(sewing.id, one.id);
+    renderRoute(`/projects/${String(sewing.id)}`);
+
+    const pattern = (await screen.findByRole("link", { name: /Pattern 1/ })).closest("li");
+    const folder = within(folderGrid())
+      .getByRole("link", { name: /Dresses/ })
+      .closest("li");
+    if (!pattern || !folder) throw new Error("Missing tiles");
+    drag(pattern, folder);
+
+    expect(await screen.findByText("Moved “Pattern 1” to “Dresses”.")).toBeVisible();
+    expect(fake.filed.map((f) => f.project_id)).toEqual([dresses.id]);
+  });
+
+  it("adds a pattern dragged from All patterns onto a folder in the tree", async () => {
+    const { owner, two } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects/all");
+
+    const pattern = (await screen.findByRole("link", { name: /Pattern 2/ })).closest("li");
+    const folder = (await within(sidebar()).findByRole("link", { name: "Sewing" })).closest("li");
+    if (!pattern || !folder) throw new Error("Missing tiles");
+    drag(pattern, folder);
+
+    expect(await screen.findByText("Added “Pattern 2” to “Sewing”.")).toBeVisible();
+    expect(fake.filed.map((f) => [f.project_id, f.pattern_id])).toEqual([[sewing.id, two.id]]);
+  });
+
+  it("says so when the pattern is already in that folder (409)", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(sewing.id, one.id);
+    renderRoute("/projects/all");
+
+    const pattern = (await screen.findByRole("link", { name: /Pattern 1/ })).closest("li");
+    const folder = (await within(sidebar()).findByRole("link", { name: "Sewing" })).closest("li");
+    if (!pattern || !folder) throw new Error("Missing tiles");
+    drag(pattern, folder);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "“Pattern 1” wasn’t added to “Sewing”.",
+    );
+    expect(fake.filed).toHaveLength(1);
+  });
+
+  it("puts a folder dragged onto another folder inside it", async () => {
+    const owner = seedUser();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    const coats = seedOwnProject(owner.id, { name: "Coats" });
+    renderRoute("/projects");
+
+    const grid = await screen.findByRole("list", { name: "Folders" });
+    const from = (await within(grid).findByRole("link", { name: /Coats/ })).closest("li");
+    const to = within(grid)
+      .getByRole("link", { name: /Sewing/ })
+      .closest("li");
+    if (!from || !to) throw new Error("Missing tiles");
+    drag(from, to);
+
+    expect(await screen.findByText("Moved “Coats” to “Sewing”.")).toBeVisible();
+    expect(fake.ownProjects.find((p) => p.id === coats.id)?.parent_id).toBe(sewing.id);
+  });
+
+  it("ignores a drag that is not a pattern or folder, such as a link from another site", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+
+    const grid = await screen.findByRole("list", { name: "Folders" });
+    const to = (await within(grid).findByRole("link", { name: /Sewing/ })).closest("li");
+    if (!to) throw new Error("Missing tile");
+    const dataTransfer = dragData();
+    dataTransfer.setData("text/uri-list", "https://example.com");
+    fireEvent.dragOver(to, { dataTransfer });
+    fireEvent.drop(to, { dataTransfer });
+
+    expect(screen.queryByText(/Moved|Added/)).not.toBeInTheDocument();
+    expect(fake.ownProjects.map((p) => p.parent_id)).toEqual([null]);
+  });
+});
+
+describe("All patterns in the Projects section", () => {
+  it("says it is loading, then lists every pattern with a breadcrumb back to Projects", async () => {
+    seedLibrary();
+    server.use(
+      http.get("*/api/v1/patterns", async () => {
+        await delay(50);
+        return undefined;
+      }),
+    );
+    renderRoute("/projects/all");
+
+    expect(await screen.findByText("Loading your patterns…")).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Patterns" })).toHaveTextContent("Pattern 1");
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "Projects" })).toHaveAttribute(
+      "href",
+      "/projects",
+    );
+  });
+
+  it("shows an empty state", async () => {
+    seedUser();
+    renderRoute("/projects/all");
+
+    expect(await screen.findByRole("heading", { name: "No patterns yet" })).toBeVisible();
+  });
+
+  it("offers a working retry when the patterns fail to load", async () => {
+    seedLibrary();
+    server.use(
+      http.get("*/api/v1/patterns", () => error(500, "server_error", "Broke."), { once: true }),
+    );
+    renderRoute("/projects/all");
+
+    const alert = await screen.findByRole("alert");
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("list", { name: "Patterns" })).toHaveTextContent("Pattern 2");
+  });
+
+  it("offers Open and Add to projects, but not Move or Remove, on each pattern", async () => {
+    seedLibrary();
+    renderRoute("/projects/all");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+
+    expect(
+      within(screen.getByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Open", "Add to projects…"]);
+  });
+});
+
+describe("Deleting a folder (Jacob's rule)", () => {
+  it("moves patterns in no other folder to Recently Deleted and says which stayed", async () => {
+    const { owner, one, two } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    const elsewhere = seedOwnProject(owner.id, { name: "Elsewhere" });
+    seedFiled(sewing.id, one.id);
+    seedFiled(sewing.id, two.id);
+    seedFiled(elsewhere.id, two.id);
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete “Sewing”?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete project" }));
+
+    expect(
+      await screen.findByText(
+        "Deleted “Sewing”. Your patterns in this folder have been moved to Recently Deleted: “Pattern 1”. “Pattern 2” stays in your library, because it is in another project too.",
+      ),
+    ).toBeVisible();
+    expect(fake.patterns.map((p) => [p.title, p.deleted_at === null])).toEqual([
+      ["Pattern 1", false],
+      ["Pattern 2", true],
+    ]);
+    await waitFor(() => {
+      expect(within(folderGrid()).queryByText("Sewing")).not.toBeInTheDocument();
+    });
+  });
+
+  it("Cancel keeps the folder", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fake.ownProjects[0]?.deleted_at).toBeNull();
+  });
+
+  it("explains a delete the server refused, and keeps the window open", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    server.use(
+      http.post(`${PROJECTS_URL}/:id/delete`, () => error(500, "server_error", "Try later.")),
+    );
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    await user.click(screen.getByRole("button", { name: "Delete project" }));
+
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "The project wasn’t deleted. Try later.",
+    );
+  });
+
+  it("deleting the folder on screen goes up to the folder it was in, with the message", async () => {
+    const owner = seedUser();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    const dresses = seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    const { router } = renderRoute(`/projects/${String(dresses.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Dresses" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    await user.click(screen.getByRole("button", { name: "Delete project" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Sewing" })).toBeVisible();
+    expect(router.state.location.pathname).toBe(`/projects/${String(sewing.id)}`);
+    expect(screen.getByText("Deleted “Dresses”.")).toBeVisible();
+  });
+});
+
+describe("Deleted projects in Recently Deleted", () => {
+  it("lists deleted folders and restores one with the folders deleted with it", async () => {
+    const owner = seedUser();
+    const sewing = seedOwnProject(owner.id, {
+      name: "Sewing",
+      deleted_at: new Date().toISOString(),
+    });
+    seedOwnProject(owner.id, {
+      name: "Dresses",
+      parent_id: sewing.id,
+      deleted_at: sewing.deleted_at,
+    });
+    renderRoute("/patterns/deleted");
+    const user = userEvent.setup();
+
+    const list = await screen.findByRole("list", { name: "Deleted projects" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByText(/30 days left/)).toBeVisible();
+    await user.click(within(list).getByRole("button", { name: "Restore Sewing" }));
+
+    expect(await screen.findByText(/Restored/)).toHaveTextContent(
+      "Restored “Sewing” to your projects.",
+    );
+    expect(fake.ownProjects.map((p) => p.deleted_at)).toEqual([null, null]);
+    expect(await screen.findByText("No deleted projects.")).toBeVisible();
+  });
+
+  it("explains a restore that failed", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing", deleted_at: new Date().toISOString() });
+    server.use(
+      http.post(`${PROJECTS_URL}/:id/restore`, () =>
+        error(409, "project_not_deleted", "It is already in your projects."),
+      ),
+    );
+    renderRoute("/patterns/deleted");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Restore Sewing" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "“Sewing” wasn’t restored. It is already in your projects.",
+    );
+  });
+
+  it("offers a working retry when deleted projects fail to load", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing", deleted_at: new Date().toISOString() });
+    server.use(http.get(PROJECTS_URL, () => error(500, "server_error", "Broke."), { once: true }));
+    renderRoute("/patterns/deleted");
+
+    const alert = await screen.findByText(/We couldn’t load deleted projects/);
+    await userEvent.click(
+      within(alert.closest("div") as HTMLElement).getByRole("button", { name: "Try again" }),
+    );
+
+    expect(await screen.findByRole("button", { name: "Restore Sewing" })).toBeVisible();
   });
 });

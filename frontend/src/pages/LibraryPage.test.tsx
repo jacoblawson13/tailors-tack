@@ -1,8 +1,8 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
-import { error, fake, seedPatterns, seedUser } from "../test/handlers";
+import { error, fake, seedOwnProject, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
@@ -231,5 +231,45 @@ describe("Deleting a pattern from the library", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
     expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Delete pattern" })).toBeEnabled();
+  });
+});
+
+describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
+  it("right-click opens the pattern's menu, and Add to projects files it", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    const row = (await screen.findByRole("link", { name: "Pattern 1" })).closest("li");
+    if (!row) throw new Error("No row");
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    await user.click(screen.getByRole("menuitem", { name: "Add to projects…" }));
+    const dialog = screen.getByRole("dialog", { name: "Assign “Pattern 1” to projects" });
+    await user.click(await within(dialog).findByRole("checkbox", { name: "Sewing" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/“Pattern 1” added to “Sewing”\./)).toBeVisible();
+    expect(screen.getByRole("link", { name: "See your projects" })).toHaveAttribute(
+      "href",
+      "/projects",
+    );
+    expect(fake.filed.map((f) => f.project_id)).toEqual([sewing.id]);
+  });
+
+  it("offers the same menu from the ⋯ button for touch and keyboard", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+
+    expect(
+      within(screen.getByRole("menu", { name: "Pattern 1" }))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Open", "Add to projects…"]);
   });
 });

@@ -1,0 +1,56 @@
+import { Link } from "react-router";
+
+import { startDrag } from "../lib/dragData";
+import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
+import { PatternIcon } from "./icons";
+
+/**
+ * A pattern shown as a file in a folder: open it, right-click or press ⋯ for
+ * more, or drag it onto a folder.
+ */
+export function PatternTile({
+  patternId,
+  title,
+  detail,
+  fromProjectId,
+  menuItems,
+}: {
+  patternId: number;
+  title: string;
+  /** A second line, such as the designer or the size she cut. */
+  detail: string;
+  /** The project this tile is shown in; null in a list of all her patterns. */
+  fromProjectId: number | null;
+  menuItems: MenuItem[];
+}) {
+  const menu = useActionMenu();
+  return (
+    <li
+      draggable
+      onDragStart={(event) => {
+        startDrag(event.dataTransfer, { kind: "pattern", patternId, title, fromProjectId });
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        menu.openAt(event.clientX, event.clientY);
+      }}
+      className="flex items-center gap-2 rounded-card border border-line bg-surface p-3 shadow-card"
+    >
+      <Link
+        to={`/patterns/${String(patternId)}`}
+        draggable={false}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
+      >
+        <PatternIcon className="size-10 shrink-0" />
+        <span className="min-w-0">
+          <span className="block font-semibold break-words text-thread underline underline-offset-4">
+            {title}
+          </span>
+          <span className="block text-sm text-muted">{detail}</span>
+        </span>
+      </Link>
+      <MenuButton menu={menu} label={`More for ${title}`} />
+      {menu.open && <ActionMenu menu={menu} label={title} items={menuItems} />}
+    </li>
+  );
+}

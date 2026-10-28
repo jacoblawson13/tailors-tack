@@ -2,8 +2,10 @@ import { Navigate, type RouteObject } from "react-router";
 
 import { PublicOnly, RequireAuth } from "./components/AuthGuards";
 import { Layout } from "./components/Layout";
+import { AllPatternsPage } from "./pages/AllPatternsPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { ProjectFolderPage } from "./pages/ProjectFolderPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RecentlyDeletedPage } from "./pages/RecentlyDeletedPage";
 import { SignInPage } from "./pages/SignInPage";
@@ -36,6 +38,8 @@ export const routes: RouteObject[] = [
           { path: "patterns/new", element: <UploadPage /> },
           { path: "patterns/deleted", element: <RecentlyDeletedPage /> },
           { path: "projects", element: <ProjectsPage /> },
+          { path: "projects/all", element: <AllPatternsPage /> },
+          { path: "projects/:projectId", element: <ProjectFolderPage /> },
           {
             path: "patterns/:patternId",
             // Loaded on first use: PDF.js is most of the app's size, and the sign-in

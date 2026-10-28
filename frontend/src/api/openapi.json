@@ -301,6 +301,21 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FiledPatternMove": {
+        "description": "Move a pattern from this project to another of hers, keeping its size.",
+        "properties": {
+          "project_id": {
+            "minimum": 1.0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "FiledPatternMove",
+        "type": "object"
+      },
       "FiledPatternRead": {
         "description": "One pattern in a project.",
         "properties": {
@@ -1063,12 +1078,195 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder it sits in; null for none.",
+            "title": "Parent Id"
           }
         },
         "required": [
           "name"
         ],
         "title": "ProjectCreate",
+        "type": "object"
+      },
+      "ProjectCrumb": {
+        "description": "One folder in the breadcrumb above a project.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ProjectCrumb",
+        "type": "object"
+      },
+      "ProjectDeleteRead": {
+        "description": "What deleting a folder did, for the message she sees.",
+        "properties": {
+          "folder_count": {
+            "title": "Folder Count",
+            "type": "integer"
+          },
+          "kept_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kept Patterns",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "trashed_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Trashed Patterns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "folder_count",
+          "trashed_patterns",
+          "kept_patterns"
+        ],
+        "title": "ProjectDeleteRead",
+        "type": "object"
+      },
+      "ProjectDetailRead": {
+        "description": "One project, with the folders above it, outermost first.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "fabric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fabric"
+          },
+          "folder_count": {
+            "title": "Folder Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCrumb"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "pattern_count": {
+            "title": "Pattern Count",
+            "type": "integer"
+          },
+          "purge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purge At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "fabric",
+          "parent_id",
+          "pattern_count",
+          "folder_count",
+          "created_at",
+          "deleted_at",
+          "purge_at",
+          "path"
+        ],
+        "title": "ProjectDetailRead",
+        "type": "object"
+      },
+      "ProjectMove": {
+        "description": "Put a project inside another folder of hers, or at the top level with null.",
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder it sits in; null for none.",
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "parent_id"
+        ],
+        "title": "ProjectMove",
         "type": "object"
       },
       "ProjectPatternSort": {
@@ -1083,11 +1281,24 @@
         "type": "string"
       },
       "ProjectRead": {
+        "description": "A project, with what a folder tile shows. The counts are worked out on every read.",
         "properties": {
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
           },
           "fabric": {
             "anyOf": [
@@ -1100,6 +1311,10 @@
             ],
             "title": "Fabric"
           },
+          "folder_count": {
+            "title": "Folder Count",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1107,13 +1322,45 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "pattern_count": {
+            "title": "Pattern Count",
+            "type": "integer"
+          },
+          "purge_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purge At"
           }
         },
         "required": [
           "id",
           "name",
           "fabric",
-          "created_at"
+          "parent_id",
+          "pattern_count",
+          "folder_count",
+          "created_at",
+          "deleted_at",
+          "purge_at"
         ],
         "title": "ProjectRead",
         "type": "object"
@@ -1124,10 +1371,50 @@
           "created_at",
           "-created_at",
           "name",
-          "-name"
+          "-name",
+          "deleted_at",
+          "-deleted_at"
         ],
         "title": "ProjectSort",
         "type": "string"
+      },
+      "ProjectUpdate": {
+        "description": "Rename a project or change its fabric. A field left out stays as it was.",
+        "properties": {
+          "fabric": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Mid-weight washed linen, olive"
+            ],
+            "title": "Fabric"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Linen summer dress"
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "ProjectUpdate",
+        "type": "object"
       },
       "ReadingPositionUpdate": {
         "properties": {
@@ -4422,7 +4709,7 @@
     },
     "/api/v1/projects": {
       "get": {
-        "description": "All her projects, oldest first by default.",
+        "description": "All her projects, oldest first by default, wherever they are filed.",
         "operationId": "list_projects_api_v1_projects_get",
         "parameters": [
           {
@@ -4475,6 +4762,30 @@
               "title": "Page Size",
               "type": "integer"
             }
+          },
+          {
+            "description": "Only projects that are not inside another folder.",
+            "in": "query",
+            "name": "top_level",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only projects that are not inside another folder.",
+              "title": "Top Level",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q` and `top_level` are ignored.",
+            "in": "query",
+            "name": "deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q` and `top_level` are ignored.",
+              "title": "Deleted",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4525,7 +4836,7 @@
         ]
       },
       "post": {
-        "description": "Start a project. File patterns under it with `POST /projects/{id}/patterns`.",
+        "description": "Start a project, inside one of her folders if `parent_id` is given.\n\nFile patterns under it with `POST /projects/{id}/patterns`.",
         "operationId": "create_project_api_v1_projects_post",
         "requestBody": {
           "content": {
@@ -4587,6 +4898,7 @@
     },
     "/api/v1/projects/{project_id}": {
       "get": {
+        "description": "One project, with the folders above it for the breadcrumb.",
         "operationId": "read_project_api_v1_projects__project_id__get",
         "parameters": [
           {
@@ -4604,7 +4916,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectRead"
+                  "$ref": "#/components/schemas/ProjectDetailRead"
                 }
               }
             },
@@ -4642,6 +4954,223 @@
           }
         },
         "summary": "Read Project",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "description": "Rename a project or change its fabric. Fields left out stay as they were.",
+        "operationId": "update_project_api_v1_projects__project_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A blank name, or a field too long"
+          }
+        },
+        "summary": "Update Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/delete": {
+      "post": {
+        "description": "Move a folder, and the folders inside it, to Recently Deleted for 30 days.\n\nIts patterns go to Recently Deleted too, unless they are also in another\nproject; those stay in her library. The answer lists which went and which stayed.",
+        "operationId": "delete_project_api_v1_projects__project_id__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDeleteRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Delete Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/move": {
+      "post": {
+        "description": "Put a project inside another of her folders, or at the top level.",
+        "operationId": "move_project_api_v1_projects__project_id__move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The folder would go inside itself or a folder within it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Move Project",
         "tags": [
           "projects"
         ]
@@ -4971,6 +5500,285 @@
           }
         },
         "summary": "Read Filed Pattern",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
+      "post": {
+        "description": "Move a pattern from this project to another, keeping its size there.",
+        "operationId": "move_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiledPatternMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiledPatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The pattern is already in that project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Move Filed Pattern",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/projects": {
+      "get": {
+        "description": "The folders directly inside this one, by name by default.",
+        "operationId": "list_folders_api_v1_projects__project_id__projects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Search name and fabric.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search name and fabric.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectSort",
+              "default": "name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProjectRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Folders",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/restore": {
+      "post": {
+        "description": "Bring a folder back from Recently Deleted, with the folders deleted with it.",
+        "operationId": "restore_project_api_v1_projects__project_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The project is not in Recently Deleted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Restore Project",
         "tags": [
           "projects"
         ]

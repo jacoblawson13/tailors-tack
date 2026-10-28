@@ -193,7 +193,7 @@ function Pattern({ id }: { id: number }) {
         </p>
       )}
       {online && <DesignerTagsEditor pattern={pattern.data} />}
-      <ProjectsPanel patternId={id} />
+      <ProjectsPanel patternId={id} title={pattern.data.title} />
       <div className="mt-6">
         {file.isPending ? (
           <p role="status" className="text-muted">

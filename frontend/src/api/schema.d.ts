@@ -497,13 +497,15 @@ export interface paths {
     };
     /**
      * List Projects
-     * @description All her projects, oldest first by default.
+     * @description All her projects, oldest first by default, wherever they are filed.
      */
     get: operations["list_projects_api_v1_projects_get"];
     put?: never;
     /**
      * Create Project
-     * @description Start a project. File patterns under it with `POST /projects/{id}/patterns`.
+     * @description Start a project, inside one of her folders if `parent_id` is given.
+     *
+     *     File patterns under it with `POST /projects/{id}/patterns`.
      */
     post: operations["create_project_api_v1_projects_post"];
     delete?: never;
@@ -519,10 +521,60 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read Project */
+    /**
+     * Read Project
+     * @description One project, with the folders above it for the breadcrumb.
+     */
     get: operations["read_project_api_v1_projects__project_id__get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Project
+     * @description Rename a project or change its fabric. Fields left out stay as they were.
+     */
+    patch: operations["update_project_api_v1_projects__project_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Delete Project
+     * @description Move a folder, and the folders inside it, to Recently Deleted for 30 days.
+     *
+     *     Its patterns go to Recently Deleted too, unless they are also in another
+     *     project; those stay in her library. The answer lists which went and which stayed.
+     */
+    post: operations["delete_project_api_v1_projects__project_id__delete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/move": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move Project
+     * @description Put a project inside another of her folders, or at the top level.
+     */
+    post: operations["move_project_api_v1_projects__project_id__move_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -573,6 +625,66 @@ export interface paths {
      *     This project's notes on the pattern stop showing, and come back if it is filed again.
      */
     delete: operations["unfile_pattern_api_v1_projects__project_id__patterns__pattern_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move Filed Pattern
+     * @description Move a pattern from this project to another, keeping its size there.
+     */
+    post: operations["move_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__move_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/projects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Folders
+     * @description The folders directly inside this one, by name by default.
+     */
+    get: operations["list_folders_api_v1_projects__project_id__projects_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Project
+     * @description Bring a folder back from Recently Deleted, with the folders deleted with it.
+     */
+    post: operations["restore_project_api_v1_projects__project_id__restore_post"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -785,6 +897,14 @@ export interface components {
        * @example Pattern 42 does not exist.
        */
       detail: string;
+    };
+    /**
+     * FiledPatternMove
+     * @description Move a pattern from this project to another of hers, keeping its size.
+     */
+    FiledPatternMove: {
+      /** Project Id */
+      project_id: number;
     };
     /**
      * FiledPatternRead
@@ -1093,6 +1213,75 @@ export interface components {
        * @example Linen summer dress
        */
       name: string;
+      /**
+       * Parent Id
+       * @description The folder it sits in; null for none.
+       */
+      parent_id?: number | null;
+    };
+    /**
+     * ProjectCrumb
+     * @description One folder in the breadcrumb above a project.
+     */
+    ProjectCrumb: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+    };
+    /**
+     * ProjectDeleteRead
+     * @description What deleting a folder did, for the message she sees.
+     */
+    ProjectDeleteRead: {
+      /** Folder Count */
+      folder_count: number;
+      /** Kept Patterns */
+      kept_patterns: string[];
+      /** Project Id */
+      project_id: number;
+      /** Trashed Patterns */
+      trashed_patterns: string[];
+    };
+    /**
+     * ProjectDetailRead
+     * @description One project, with the folders above it, outermost first.
+     */
+    ProjectDetailRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Deleted At */
+      deleted_at: string | null;
+      /** Fabric */
+      fabric: string | null;
+      /** Folder Count */
+      folder_count: number;
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Parent Id */
+      parent_id: number | null;
+      /** Path */
+      path: components["schemas"]["ProjectCrumb"][];
+      /** Pattern Count */
+      pattern_count: number;
+      /** Purge At */
+      purge_at: string | null;
+    };
+    /**
+     * ProjectMove
+     * @description Put a project inside another folder of hers, or at the top level with null.
+     */
+    ProjectMove: {
+      /**
+       * Parent Id
+       * @description The folder it sits in; null for none.
+       */
+      parent_id: number | null;
     };
     /**
      * ProjectPatternSort
@@ -1100,26 +1289,55 @@ export interface components {
      * @enum {string}
      */
     ProjectPatternSort: "created_at" | "-created_at" | "title" | "-title";
-    /** ProjectRead */
+    /**
+     * ProjectRead
+     * @description A project, with what a folder tile shows. The counts are worked out on every read.
+     */
     ProjectRead: {
       /**
        * Created At
        * Format: date-time
        */
       created_at: string;
+      /** Deleted At */
+      deleted_at: string | null;
       /** Fabric */
       fabric: string | null;
+      /** Folder Count */
+      folder_count: number;
       /** Id */
       id: number;
       /** Name */
       name: string;
+      /** Parent Id */
+      parent_id: number | null;
+      /** Pattern Count */
+      pattern_count: number;
+      /** Purge At */
+      purge_at: string | null;
     };
     /**
      * ProjectSort
      * @description Whitelisted sort keys. A leading '-' means descending.
      * @enum {string}
      */
-    ProjectSort: "created_at" | "-created_at" | "name" | "-name";
+    ProjectSort: "created_at" | "-created_at" | "name" | "-name" | "deleted_at" | "-deleted_at";
+    /**
+     * ProjectUpdate
+     * @description Rename a project or change its fabric. A field left out stays as it was.
+     */
+    ProjectUpdate: {
+      /**
+       * Fabric
+       * @example Mid-weight washed linen, olive
+       */
+      fabric?: string | null;
+      /**
+       * Name
+       * @example Linen summer dress
+       */
+      name?: string | null;
+    };
     /** ReadingPositionUpdate */
     ReadingPositionUpdate: {
       /** Page */
@@ -3150,6 +3368,10 @@ export interface operations {
         sort?: components["schemas"]["ProjectSort"];
         page?: number;
         page_size?: number;
+        /** @description Only projects that are not inside another folder. */
+        top_level?: boolean;
+        /** @description Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q` and `top_level` are ignored. */
+        deleted?: boolean;
       };
       header?: never;
       path?: never;
@@ -3263,7 +3485,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ProjectRead"];
+          "application/json": components["schemas"]["ProjectDetailRead"];
         };
       };
       /** @description Not signed in */
@@ -3277,6 +3499,170 @@ export interface operations {
       };
       /** @description No such project or pattern in her library */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_project_api_v1_projects__project_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectDetailRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A blank name, or a field too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_project_api_v1_projects__project_id__delete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectDeleteRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  move_project_api_v1_projects__project_id__move_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectMove"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectDetailRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The folder would go inside itself or a folder within it */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -3492,6 +3878,182 @@ export interface operations {
       };
       /** @description No such project or pattern in her library */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  move_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__move_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FiledPatternMove"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The pattern is already in that project */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_folders_api_v1_projects__project_id__projects_get: {
+    parameters: {
+      query?: {
+        /** @description Search name and fabric. */
+        q?: string | null;
+        sort?: components["schemas"]["ProjectSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ProjectRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  restore_project_api_v1_projects__project_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectDetailRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The project is not in Recently Deleted */
+      409: {
         headers: {
           [name: string]: unknown;
         };
