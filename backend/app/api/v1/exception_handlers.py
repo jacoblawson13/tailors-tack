@@ -1,5 +1,7 @@
 """Turn every error into the standard {"code", "detail"} envelope."""
 
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -13,6 +15,9 @@ from app.core.errors import (
     NotFoundError,
     TooLargeError,
 )
+from app.repositories.file_store import FileStoreUnavailableError
+
+logger = logging.getLogger(__name__)
 
 _DOMAIN_STATUS: dict[type[DomainError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
@@ -59,7 +64,18 @@ async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
     return _envelope(exc.status_code, code, str(exc.detail))
 
 
+async def _file_store_unavailable(_request: Request, exc: Exception) -> JSONResponse:
+    # The storage host's own message can name buckets and paths: log it, don't show it.
+    logger.error("File storage request failed: %s", exc)
+    return _envelope(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "file_storage_unavailable",
+        "The PDF could not be saved or opened right now. Try again in a minute.",
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DomainError, _domain_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
+    app.add_exception_handler(FileStoreUnavailableError, _file_store_unavailable)

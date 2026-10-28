@@ -32,7 +32,7 @@ Tag entry trims surrounding whitespace and rejects blanks and duplicates ignorin
 | --- | --- |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query |
 | API | FastAPI, Pydantic, SQLAlchemy |
-| Database and migrations | SQLite by default; Alembic migrations |
+| Database and migrations | SQLite by default, PostgreSQL when hosted; Alembic migrations |
 | API contract | Generated OpenAPI schema and TypeScript types |
 | Website | nginx serves the production frontend and proxies same-origin API requests |
 | Runtime | Docker Compose, with an optional Codespaces networking override |
@@ -64,6 +64,28 @@ bash infra/deploy-check.sh
 Open the private forwarded address for port **8080** in the Codespaces Ports panel. Port 8000 stays unpublished. The override shares the backend network namespace with nginx; it does not change the standard deployment configuration. Keep COMPOSE_FILE set for subsequent Compose commands. The deployment check restarts the backend before nginx and verifies that the session and uploaded PDF survive.
 
 Do not use docker compose down --volumes when preserving existing patterns.
+
+## Hosting on Render (free)
+
+`render.yaml` is a Render Blueprint for the free plan. Render's free web service wipes its disk whenever it sleeps, restarts or redeploys, so the hosted app keeps its data in Supabase instead:
+
+| Piece | Where | Free-plan limits (checked 2026-10-20) |
+| --- | --- | --- |
+| React app | Render static site `tailors-tac` | Never sleeps. Forwards `/api/*` to the backend so the browser sees one site. |
+| API | Render web service `tailors-tac-api` (the same Docker image as Compose) | Sleeps after 15 idle minutes; the next visit takes about a minute. 512 MB RAM. |
+| Database | Supabase Postgres | 500 MB. The project pauses after a week with no activity (un-pause it in the dashboard). |
+| PDFs | Supabase Storage, private bucket `patterns` | 1 GB in total, **50 MB per file** (the app itself allows 100 MB). |
+
+Setup, once:
+
+1. **Supabase:** create a project in the East US (Ohio) region. In Storage, create a **private** bucket named `patterns`. Copy three things: the project URL, a secret key (Project Settings, API Keys), and the **Session pooler** connection string (Connect button). Use the Session pooler, not the direct connection, because Render cannot reach IPv6-only addresses, and not the Transaction pooler, which breaks psycopg's prepared statements.
+2. **Render:** New, Blueprint, pick this repository. Render reads `render.yaml` and asks for `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Paste them.
+3. If Render named the backend anything other than `tailors-tac-api`, change the `/api/*` rewrite in `render.yaml` to its real address.
+4. Check it by hand: `https://tailors-tac.onrender.com/api/v1/health` shows `"database":"ok"`; then sign up, upload a small PDF and open it. (`infra/deploy-check.sh` expects nginx, so it does not fit this setup.)
+
+Both services redeploy on every push to `main` that touches their folder. The secret key gives full access to the bucket: keep it in Render's environment settings only, never in the repo or the frontend.
+
+To try the Supabase store locally, set `FILE_STORE=supabase` and the three `SUPABASE_*` values in `backend/.env`.
 
 ## Database upgrades
 

@@ -1,6 +1,5 @@
 """Shared FastAPI dependencies: services, the session cookie, and the current user."""
 
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Response
@@ -11,7 +10,7 @@ from app.core.database import get_db
 from app.core.security import PasswordHasher, default_password_hasher
 from app.models.user import User
 from app.models.user_session import UserSession
-from app.repositories.file_store import FileStore, LocalFileStore
+from app.repositories.file_store import FileStore, build_file_store
 from app.services.auth_service import AuthService
 from app.services.clip_service import ClipService
 from app.services.note_service import NoteService
@@ -61,7 +60,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def get_file_store(settings: SettingsDep) -> FileStore:
-    return LocalFileStore(Path(settings.storage_dir))
+    return build_file_store(settings)
 
 
 def get_max_upload_bytes() -> int:

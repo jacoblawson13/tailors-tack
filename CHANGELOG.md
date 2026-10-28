@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- Hosting on Render's free plan: `render.yaml` blueprint for a static site and the API, with the database and PDFs in Supabase. See README, "Hosting on Render".
+- The backend runs on PostgreSQL as well as SQLite, and can keep PDFs in a private Supabase Storage bucket (`FILE_STORE=supabase`).
+- CI runs the backend tests and migrations against PostgreSQL too.
+
 ### Changed
+- The backend container listens on `$PORT` when it is set (Render sets it), and on 8000 otherwise.
+- When the PDF storage host fails or refuses a file, the API answers 503 `file_storage_unavailable` instead of a 500.
 - README now documents the Tailors Tac branding, complete feature set, architecture, Designer Tags behavior, Codespaces startup, and data-preserving migrations.
 - Use React Router's DOM provider so synchronous sign-out navigation is supported consistently in the application and tests.
 - Visual refresh, step 1: the app is now called Tailors Tac, with the new logo in the header, as the browser tab icon and as the iPad home-screen icon.

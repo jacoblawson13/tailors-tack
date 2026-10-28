@@ -35,6 +35,16 @@ def build_engine(database_url: str, **engine_kwargs: Any) -> Engine:
     url = make_url(database_url)
     connect_args: dict[str, Any] = {}
 
+    if url.drivername in {"postgres", "postgresql"}:
+        # Hosts like Supabase hand out plain postgresql:// URLs. SQLAlchemy would
+        # read that as psycopg2, which we do not install; we use psycopg 3.
+        url = url.set(drivername="postgresql+psycopg")
+
+    if url.get_backend_name() == "postgresql":
+        # A hosted database drops idle connections (and the free web service sleeps).
+        # Check each connection before use instead of failing the first request after.
+        engine_kwargs.setdefault("pool_pre_ping", True)
+
     if url.get_backend_name() == "sqlite":
         # FastAPI's threadpool may use a connection on a different thread
         # than the one that opened it. SQLite refuses that by default.
@@ -42,7 +52,7 @@ def build_engine(database_url: str, **engine_kwargs: Any) -> Engine:
         if url.database and url.database != ":memory:":
             Path(url.database).parent.mkdir(parents=True, exist_ok=True)
 
-    engine = create_engine(database_url, connect_args=connect_args, **engine_kwargs)
+    engine = create_engine(url, connect_args=connect_args, **engine_kwargs)
 
     if url.get_backend_name() == "sqlite":
         # SQLite ignores foreign keys unless asked, on every connection.

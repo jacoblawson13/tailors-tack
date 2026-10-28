@@ -49,5 +49,7 @@ EXPOSE 8000
 
 # Apply migrations, then serve. `exec` makes uvicorn PID 1 so it receives
 # docker stop's SIGTERM and shuts down cleanly. Proxy headers are trusted from
-# anyone because only nginx can reach this port (it is not published).
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+# anyone because only a proxy can reach this port: nginx in Docker Compose (the
+# port is not published), or Render's own proxy when hosted there.
+# Render tells the container which port to listen on through $PORT.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

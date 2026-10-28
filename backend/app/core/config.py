@@ -5,7 +5,7 @@ pydantic-settings is not in the stack contract. See DECISIONS.md.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 DEFAULT_DATABASE_URL = "sqlite:///./data/pattern_clipper.db"
@@ -25,8 +25,14 @@ class Settings:
     environment: str
     # Secure cookies are only sent over HTTPS. Default on; local HTTP dev turns it off.
     session_cookie_secure: bool
-    # Where uploaded PDFs live. In Docker this is a named volume.
+    # Where uploaded PDFs live. In Docker this is a named volume. With the Supabase
+    # store it is only a local cache, because the hosted server's disk is wiped.
     storage_dir: str
+    # "local" keeps PDFs in storage_dir. "supabase" keeps them in Supabase Storage.
+    file_store: str = "local"
+    supabase_url: str = ""
+    supabase_secret_key: str = field(default="", repr=False)
+    supabase_bucket: str = "patterns"
 
 
 @lru_cache
@@ -36,4 +42,8 @@ def get_settings() -> Settings:
         environment=os.environ.get("ENVIRONMENT", "development"),
         session_cookie_secure=_env_bool("SESSION_COOKIE_SECURE", default=True),
         storage_dir=os.environ.get("STORAGE_DIR", DEFAULT_STORAGE_DIR),
+        file_store=os.environ.get("FILE_STORE", "local"),
+        supabase_url=os.environ.get("SUPABASE_URL", ""),
+        supabase_secret_key=os.environ.get("SUPABASE_SECRET_KEY", ""),
+        supabase_bucket=os.environ.get("SUPABASE_BUCKET", "patterns"),
     )

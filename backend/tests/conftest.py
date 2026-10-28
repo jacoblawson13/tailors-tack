@@ -2,8 +2,12 @@
 
 Each test gets a fresh in-memory SQLite database. StaticPool keeps one
 connection open so every session in the test sees the same database.
+
+Set TEST_DATABASE_URL to a PostgreSQL URL to run the same suite against
+PostgreSQL instead (CI does both). Every table is dropped after each test.
 """
 
+import os
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
@@ -37,9 +41,15 @@ def anyio_backend() -> str:
 
 @pytest.fixture
 def engine() -> Iterator[Engine]:
-    test_engine = build_engine("sqlite://", poolclass=StaticPool)
+    database_url = os.environ.get("TEST_DATABASE_URL")
+    if database_url:
+        test_engine = build_engine(database_url)
+    else:
+        test_engine = build_engine("sqlite://", poolclass=StaticPool)
     Base.metadata.create_all(test_engine)
     yield test_engine
+    if database_url:
+        Base.metadata.drop_all(test_engine)
     test_engine.dispose()
 
 
