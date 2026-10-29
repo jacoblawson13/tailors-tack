@@ -9,8 +9,8 @@ export type DragItem =
       kind: "pattern";
       patternId: number;
       title: string;
-      /** The project it is being dragged out of; null from a list of all patterns. */
-      fromProjectId: number | null;
+      /** The project it is being dragged out of. */
+      fromProjectId: number;
     }
   | { kind: "project"; projectId: number; name: string };
 

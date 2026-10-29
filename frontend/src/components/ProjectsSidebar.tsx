@@ -36,7 +36,7 @@ export function ProjectsSidebar({
           </NavLink>
         </li>
         <li>
-          <NavLink to="/projects/all" className={rowClass}>
+          <NavLink to="/patterns" className={rowClass}>
             <span aria-hidden="true" className="w-5 text-center">
               ☰
             </span>

@@ -6,6 +6,7 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useSelectedProjectId } from "../lib/useSelectedProject";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
+import { Disclosure } from "./Disclosure";
 
 /**
  * The projects this pattern is in (backlog item 7, as made into folders by
@@ -16,7 +17,6 @@ import { Button } from "./Button";
  */
 export function ProjectsPanel({ patternId, title }: { patternId: number; title: string }) {
   const online = useOnlineStatus();
-  const headingId = useId();
   const projects = useProjects(patternId);
   const [selectedId, select] = useSelectedProjectId();
   const [assigning, setAssigning] = useState(false);
@@ -31,11 +31,21 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
   });
 
   return (
-    <section aria-labelledby={headingId} className="mt-6 max-w-4xl">
-      <h2 id={headingId} className="text-xl font-semibold">
-        Projects
-      </h2>
-      <p className="text-sm text-muted">
+    <Disclosure
+      title="Projects"
+      storageKey="tailors-tack:pattern-projects-open"
+      className="mt-4 max-w-4xl"
+      summary={
+        projects.isPending
+          ? "Loading…"
+          : projects.isError
+            ? "Couldn’t load projects"
+            : projects.data.items.length === 0
+              ? "Not in any project yet"
+              : projects.data.items.map((p) => p.name).join(", ")
+      }
+    >
+      <p className="mt-2 text-sm text-muted">
         The projects this pattern is in, with the size and fabric for each.
       </p>
       <p
@@ -110,7 +120,7 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
           }}
         />
       )}
-    </section>
+    </Disclosure>
   );
 }
 

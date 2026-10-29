@@ -32,6 +32,7 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
   const projects = page.getByRole("region", { name: "Projects" });
 
   await test.step("create a project with a name, size and fabric", async () => {
+    await projects.getByRole("button", { name: "Projects", exact: true }).click();
     await projects.getByRole("button", { name: "Assign to project" }).click();
     const assign = page.getByRole("dialog", { name: `Assign “${title}” to projects` });
     await assign.getByRole("button", { name: "New project" }).click();

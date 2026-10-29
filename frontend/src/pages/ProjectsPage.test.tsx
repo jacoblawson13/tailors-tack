@@ -109,14 +109,24 @@ describe("The Projects page", () => {
     expect(tiles[1]).toHaveAttribute("href", `/projects/${String(outfit.id)}`);
   });
 
-  it("links to View all patterns", async () => {
+  it("sends View all patterns and the tree's All patterns to My patterns", async () => {
     seedUser();
     renderRoute("/projects");
+    const user = userEvent.setup();
 
     expect(await screen.findByRole("link", { name: "View all patterns" })).toHaveAttribute(
       "href",
-      "/projects/all",
+      "/patterns",
     );
+    await user.click(within(sidebar()).getByRole("link", { name: "All patterns" }));
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+  });
+
+  it("takes an old All patterns link to My patterns", async () => {
+    seedUser();
+    renderRoute("/projects/all");
+
+    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
   });
 });
 
@@ -498,37 +508,6 @@ describe("Dragging onto folders", () => {
     expect(fake.filed.map((f) => f.project_id)).toEqual([dresses.id]);
   });
 
-  it("adds a pattern dragged from All patterns onto a folder in the tree", async () => {
-    const { owner, two } = seedLibrary();
-    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    renderRoute("/projects/all");
-
-    const pattern = (await screen.findByRole("link", { name: /Pattern 2/ })).closest("li");
-    const folder = (await within(sidebar()).findByRole("link", { name: "Sewing" })).closest("li");
-    if (!pattern || !folder) throw new Error("Missing tiles");
-    drag(pattern, folder);
-
-    expect(await screen.findByText("Added “Pattern 2” to “Sewing”.")).toBeVisible();
-    expect(fake.filed.map((f) => [f.project_id, f.pattern_id])).toEqual([[sewing.id, two.id]]);
-  });
-
-  it("says so when the pattern is already in that folder (409)", async () => {
-    const { owner, one } = seedLibrary();
-    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    seedFiled(sewing.id, one.id);
-    renderRoute("/projects/all");
-
-    const pattern = (await screen.findByRole("link", { name: /Pattern 1/ })).closest("li");
-    const folder = (await within(sidebar()).findByRole("link", { name: "Sewing" })).closest("li");
-    if (!pattern || !folder) throw new Error("Missing tiles");
-    drag(pattern, folder);
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "“Pattern 1” wasn’t added to “Sewing”.",
-    );
-    expect(fake.filed).toHaveLength(1);
-  });
-
   it("puts a folder dragged onto another folder inside it", async () => {
     const owner = seedUser();
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
@@ -562,61 +541,6 @@ describe("Dragging onto folders", () => {
 
     expect(screen.queryByText(/Moved|Added/)).not.toBeInTheDocument();
     expect(fake.ownProjects.map((p) => p.parent_id)).toEqual([null]);
-  });
-});
-
-describe("All patterns in the Projects section", () => {
-  it("says it is loading, then lists every pattern with a breadcrumb back to Projects", async () => {
-    seedLibrary();
-    server.use(
-      http.get("*/api/v1/patterns", async () => {
-        await delay(50);
-        return undefined;
-      }),
-    );
-    renderRoute("/projects/all");
-
-    expect(await screen.findByText("Loading your patterns…")).toBeVisible();
-    expect(await screen.findByRole("list", { name: "Patterns" })).toHaveTextContent("Pattern 1");
-    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(within(crumbs).getByRole("link", { name: "Projects" })).toHaveAttribute(
-      "href",
-      "/projects",
-    );
-  });
-
-  it("shows an empty state", async () => {
-    seedUser();
-    renderRoute("/projects/all");
-
-    expect(await screen.findByRole("heading", { name: "No patterns yet" })).toBeVisible();
-  });
-
-  it("offers a working retry when the patterns fail to load", async () => {
-    seedLibrary();
-    server.use(
-      http.get("*/api/v1/patterns", () => error(500, "server_error", "Broke."), { once: true }),
-    );
-    renderRoute("/projects/all");
-
-    const alert = await screen.findByRole("alert");
-    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-
-    expect(await screen.findByRole("list", { name: "Patterns" })).toHaveTextContent("Pattern 2");
-  });
-
-  it("offers Open and Add to projects, but not Move or Remove, on each pattern", async () => {
-    seedLibrary();
-    renderRoute("/projects/all");
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
-
-    expect(
-      within(screen.getByRole("menu"))
-        .getAllByRole("menuitem")
-        .map((i) => i.textContent),
-    ).toEqual(["Open", "Add to projects…"]);
   });
 });
 

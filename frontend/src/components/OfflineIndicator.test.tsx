@@ -32,6 +32,19 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     );
   });
 
+  it("keeps a way back to My patterns in the top bar while offline (SCRUM-26)", async () => {
+    online = false;
+    seedUser();
+    renderRoute("/patterns");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    expect(await within(main).findByRole("link", { name: "My patterns" })).toHaveAttribute(
+      "href",
+      "/patterns",
+    );
+    expect(within(main).queryByRole("link", { name: "Projects" })).not.toBeInTheDocument();
+  });
+
   it("shows the message on disconnection and clears it when connectivity returns", async () => {
     seedUser();
     renderRoute("/patterns");

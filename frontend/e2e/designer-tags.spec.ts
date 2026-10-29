@@ -24,6 +24,7 @@ test("Designer Tags survive upload, editing and reload and can be reused", async
   await page.getByRole("button", { name: "Upload pattern" }).click();
   await expect(page.getByText("Studio audit", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Tag audit " + runId, exact: true }).click();
+  await page.getByRole("button", { name: "Designer Tags", exact: true }).click();
   await expect(page.getByLabel("Casual", { exact: true })).toBeChecked();
   await page.getByLabel("Custom Designer Tag").fill("Edited audit");
   await page.getByRole("button", { name: "Add tag", exact: true }).click();

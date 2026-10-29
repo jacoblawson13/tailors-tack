@@ -2,7 +2,6 @@ import { Navigate, type RouteObject } from "react-router";
 
 import { PublicOnly, RequireAuth } from "./components/AuthGuards";
 import { Layout } from "./components/Layout";
-import { AllPatternsPage } from "./pages/AllPatternsPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProjectFolderPage } from "./pages/ProjectFolderPage";
@@ -38,7 +37,8 @@ export const routes: RouteObject[] = [
           { path: "patterns/new", element: <UploadPage /> },
           { path: "patterns/deleted", element: <RecentlyDeletedPage /> },
           { path: "projects", element: <ProjectsPage /> },
-          { path: "projects/all", element: <AllPatternsPage /> },
+          // The old All patterns page; My patterns does that job now.
+          { path: "projects/all", element: <Navigate to="/patterns" replace /> },
           { path: "projects/:projectId", element: <ProjectFolderPage /> },
           {
             path: "patterns/:patternId",

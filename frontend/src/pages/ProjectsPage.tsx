@@ -54,7 +54,7 @@ export function ProjectsPage() {
           </h1>
           {online && (
             <div className="flex flex-wrap gap-2">
-              <Link to="/projects/all" className={linkButton}>
+              <Link to="/patterns" className={linkButton}>
                 View all patterns
               </Link>
               {!adding && (

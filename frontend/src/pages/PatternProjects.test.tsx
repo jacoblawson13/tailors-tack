@@ -26,6 +26,12 @@ function seedOwnPattern(): void {
   seedPatterns(1, owner.id);
 }
 
+// These tests are about what is inside the Projects section, so she left it open
+// last time. Its folding is tested in PatternPage.test.tsx.
+beforeEach(() => {
+  window.localStorage.setItem("tailors-tack:pattern-projects-open", "open");
+});
+
 const projectsSection = () => screen.getByRole("region", { name: "Projects" });
 
 async function openProjects(path = `/patterns/${String(PATTERN)}`) {

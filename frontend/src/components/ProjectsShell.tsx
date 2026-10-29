@@ -84,7 +84,7 @@ export function useItemMenus(
 
   const patternMenu = (
     pattern: { id: number; title: string },
-    inProject: { id: number; name: string } | null,
+    inProject: { id: number; name: string },
   ): MenuItem[] => [
     { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
     {
@@ -93,44 +93,40 @@ export function useItemMenus(
         setOpen({ kind: "assign", patternId: pattern.id, title: pattern.title });
       },
     },
-    ...(inProject
-      ? [
+    {
+      label: "Move to…",
+      onSelect: () => {
+        setOpen({
+          kind: "move-pattern",
+          patternId: pattern.id,
+          title: pattern.title,
+          fromProjectId: inProject.id,
+        });
+      },
+    },
+    {
+      label: "Remove from this project",
+      onSelect: () => {
+        folders.setOutcome(null);
+        unfile.mutate(
+          { projectId: inProject.id, patternId: pattern.id },
           {
-            label: "Move to…",
-            onSelect: () => {
-              setOpen({
-                kind: "move-pattern",
-                patternId: pattern.id,
-                title: pattern.title,
-                fromProjectId: inProject.id,
+            onSuccess: () => {
+              folders.setOutcome({
+                ok: true,
+                text: `Took “${pattern.title}” out of “${inProject.name}”. It’s still in your library.`,
+              });
+            },
+            onError: (error) => {
+              folders.setOutcome({
+                ok: false,
+                text: `“${pattern.title}” wasn’t taken out. ${errorMessage(error)}`,
               });
             },
           },
-          {
-            label: "Remove from this project",
-            onSelect: () => {
-              folders.setOutcome(null);
-              unfile.mutate(
-                { projectId: inProject.id, patternId: pattern.id },
-                {
-                  onSuccess: () => {
-                    folders.setOutcome({
-                      ok: true,
-                      text: `Took “${pattern.title}” out of “${inProject.name}”. It’s still in your library.`,
-                    });
-                  },
-                  onError: (error) => {
-                    folders.setOutcome({
-                      ok: false,
-                      text: `“${pattern.title}” wasn’t taken out. ${errorMessage(error)}`,
-                    });
-                  },
-                },
-              );
-            },
-          },
-        ]
-      : []),
+        );
+      },
+    },
   ];
 
   const dialog =

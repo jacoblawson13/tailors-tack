@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
+import { fakePdf } from "../test/fakePdf";
 import { error, fake, seedOwnProject, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
@@ -9,6 +10,47 @@ import { server } from "../test/server";
 vi.mock("../lib/pdf", () => import("../test/fakePdf"));
 
 describe("Library page", () => {
+  it("has just Projects, then Add pattern, in the top bar (SCRUM-26)", async () => {
+    seedUser();
+    renderRoute("/patterns");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    await within(main).findByRole("link", { name: "Projects" });
+    expect(
+      within(main)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Tailor’s Tack", "Projects", "Add pattern"]);
+  });
+
+  it("draws each pattern's first page as its icon", async () => {
+    const owner = seedUser();
+    seedPatterns(2, owner.id);
+    const { container } = renderRoute("/patterns");
+
+    await screen.findByRole("link", { name: "Pattern 1" });
+    await vi.waitFor(() => {
+      const previews = Array.from(container.querySelectorAll("li canvas"));
+      expect(previews).toHaveLength(2);
+      for (const preview of previews) expect(preview).toBeVisible();
+    });
+    expect(fakePdf.opened).toBe(2);
+  });
+
+  it("keeps the plain pattern icon when a PDF can't be drawn", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    fakePdf.failToOpen = true;
+    const { container } = renderRoute("/patterns");
+
+    await screen.findByRole("link", { name: "Pattern 1" });
+    await vi.waitFor(() => {
+      expect(fakePdf.opened).toBe(1);
+    });
+    expect(container.querySelector("li canvas")).not.toBeVisible();
+    expect(container.querySelector("li svg")).toBeInTheDocument();
+  });
+
   it("shows a loading message while patterns load", async () => {
     seedUser();
     server.use(

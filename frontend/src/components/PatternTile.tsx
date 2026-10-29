@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { startDrag } from "../lib/dragData";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
-import { PatternIcon } from "./icons";
+import { PatternPreview } from "./PatternPreview";
 
 /**
  * A pattern shown as a file in a folder: open it, right-click or press ⋯ for
@@ -19,8 +19,8 @@ export function PatternTile({
   title: string;
   /** A second line, such as the designer or the size she cut. */
   detail: string;
-  /** The project this tile is shown in; null in a list of all her patterns. */
-  fromProjectId: number | null;
+  /** The project this tile is shown in. */
+  fromProjectId: number;
   menuItems: MenuItem[];
 }) {
   const menu = useActionMenu();
@@ -41,7 +41,7 @@ export function PatternTile({
         draggable={false}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
       >
-        <PatternIcon className="size-10 shrink-0" />
+        <PatternPreview patternId={patternId} />
         <span className="min-w-0">
           <span className="block font-semibold break-words text-thread underline underline-offset-4">
             {title}

@@ -8,6 +8,7 @@ import { AssignProjectsDialog } from "../components/AssignProjectsDialog";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
+import { PatternPreview } from "../components/PatternPreview";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -302,36 +303,41 @@ function PatternRow({
       }}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">
-            <Link
-              to={`/patterns/${String(pattern.id)}`}
-              className="text-thread underline underline-offset-4"
-            >
-              {pattern.title}
-            </Link>
-          </h2>
-          <p className="text-muted">
-            {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
-          </p>
-          {pattern.designer_tags.length > 0 && (
-            <ul aria-label="Designer Tags" className="mt-2 flex flex-wrap gap-2">
-              {pattern.designer_tags.map((tag) => (
-                <li
-                  key={tag}
-                  className="rounded-full border border-thread/40 px-2 py-1 text-sm text-thread"
-                >
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          )}
-          {pattern.designer_tags.length === 0 && (
-            <p className="mt-2 text-sm text-muted">No Designer Tags</p>
-          )}
-          <p className="mt-1 text-sm text-muted">
-            {formatFileSize(pattern.file_size_bytes)} · Added {formatDate(pattern.created_at)}
-          </p>
+        <div className="flex min-w-0 items-start gap-3">
+          <Link to={`/patterns/${String(pattern.id)}`} tabIndex={-1} aria-hidden="true">
+            <PatternPreview patternId={pattern.id} />
+          </Link>
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">
+              <Link
+                to={`/patterns/${String(pattern.id)}`}
+                className="text-thread underline underline-offset-4"
+              >
+                {pattern.title}
+              </Link>
+            </h2>
+            <p className="text-muted">
+              {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
+            </p>
+            {pattern.designer_tags.length > 0 && (
+              <ul aria-label="Designer Tags" className="mt-2 flex flex-wrap gap-2">
+                {pattern.designer_tags.map((tag) => (
+                  <li
+                    key={tag}
+                    className="rounded-full border border-thread/40 px-2 py-1 text-sm text-thread"
+                  >
+                    {tag}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pattern.designer_tags.length === 0 && (
+              <p className="mt-2 text-sm text-muted">No Designer Tags</p>
+            )}
+            <p className="mt-1 text-sm text-muted">
+              {formatFileSize(pattern.file_size_bytes)} · Added {formatDate(pattern.created_at)}
+            </p>
+          </div>
         </div>
         {!confirming && !readOnly && (
           <div className="flex items-center gap-1">

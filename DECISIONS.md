@@ -949,3 +949,15 @@ Asked for by Jacob (2026-10-28), matching Jira SCRUM-26 "Project/Foldering Redes
 
 **Screens:** `/projects` shows top-level folders, with New project and View all patterns; `/projects/{id}` shows a breadcrumb (Projects › Sewing › Dresses), the folder's fabric, folders and patterns, with Add patterns and New folder; `/projects/all` shows every pattern in the library inside the Projects section. "Add to projects…" is also on each row of My patterns, by right-click or ⋯. All in the Stitch & Grid style, with no component library.
 
+### 2026-10-29 — Simpler screens after Jacob's localhost check
+
+Jacob, testing PR #37 on 2026-10-29: "the UI has gotten way too confusing". These changes replace parts of the section above.
+
+**The top bar has just Projects, then Add pattern.** "My patterns" left the top bar; the logo, the pattern page's "← My patterns" and "All patterns" in Projects still lead there. While offline, Projects and Add pattern need the internet, so the top bar shows "My patterns" instead and the offline reader still has a way back. Alternative: no links at all offline. Not taken: the logo is the only other route, and it is easy to miss. Read as the main top bar; the buttons at the top of My patterns (Recently Deleted, New project, Add pattern) are unchanged.
+
+**"All patterns" (in the folder tree) and "View all patterns" open My patterns.** The separate All patterns page inside Projects is gone, and `/projects/all` redirects to `/patterns`. With it goes dragging a pattern from that page onto a folder to add it; patterns are added to folders with a folder's "Add patterns", "Add to projects…" on My patterns, or "Assign to project" on the pattern page. Dragging between folders still moves a pattern.
+
+**Each pattern's icon is a small picture of its first page,** on My patterns and inside folders, drawn in the browser by PDF.js from the pattern's PDF once the row is near the screen (the way clip previews already work). It shows the plain pattern icon until drawn, or if the PDF cannot be drawn. Alternative: the server makes a thumbnail image at upload. Not taken: it needs a new PDF-rendering Python library outside the stack contract, and existing patterns would need a back-fill. Cost of this choice: showing a page of 25 patterns downloads each of their PDFs (cached after the first time). If that proves slow on the hosted site, server thumbnails are the fix to ask about.
+
+**On the pattern page, Designer Tags and Projects fold away,** each to one line with its heading and a summary (the tags, or the project names), so the PDF starts near the top. Both start folded; this browser remembers whether she left each open (`localStorage`, per device). Alternative: always start folded. Not taken: someone working through a project would have to reopen it on every pattern.
+
