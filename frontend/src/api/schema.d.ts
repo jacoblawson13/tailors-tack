@@ -106,7 +106,11 @@ export interface paths {
     delete: operations["delete_pattern_api_v1_patterns__pattern_id__delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update Pattern
+     * @description Change a pattern's title or designer. Fields left out stay as they were.
+     */
+    patch: operations["update_pattern_api_v1_patterns__pattern_id__patch"];
     trace?: never;
   };
   "/api/v1/patterns/{pattern_id}/clips": {
@@ -627,7 +631,11 @@ export interface paths {
     delete: operations["unfile_pattern_api_v1_projects__project_id__patterns__pattern_id__delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update Filed Pattern
+     * @description Change the size she is cutting of this pattern in this project, or clear it.
+     */
+    patch: operations["update_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__patch"];
     trace?: never;
   };
   "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
@@ -925,6 +933,17 @@ export interface components {
       /** Size */
       size: string | null;
     };
+    /**
+     * FiledPatternUpdate
+     * @description Change the size she is cutting of a pattern in this project. Blank or null clears it.
+     */
+    FiledPatternUpdate: {
+      /**
+       * Size
+       * @example 12, graded to 14 at the hip
+       */
+      size: string | null;
+    };
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -1198,6 +1217,24 @@ export interface components {
       | "-created_at"
       | "deleted_at"
       | "-deleted_at";
+    /**
+     * PatternUpdate
+     * @description Change a pattern's title or designer. A field left out stays as it was.
+     *
+     *     A blank or null designer clears it; the title cannot be blank.
+     */
+    PatternUpdate: {
+      /**
+       * Designer
+       * @example Elliott Makes
+       */
+      designer?: string | null;
+      /**
+       * Title
+       * @example Sarah Wide Sleeve Sweater
+       */
+      title?: string | null;
+    };
     /**
      * ProjectCreate
      * @description A new project on its own. Patterns are filed under it afterwards, each with a size.
@@ -1857,6 +1894,68 @@ export interface operations {
         };
       };
       /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_pattern_api_v1_patterns__pattern_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatternUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description She already has a pattern with this title */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A blank title, or a field too long */
       422: {
         headers: {
           [name: string]: unknown;
@@ -3886,6 +3985,60 @@ export interface operations {
         };
       };
       /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FiledPatternUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A size too long */
       422: {
         headers: {
           [name: string]: unknown;

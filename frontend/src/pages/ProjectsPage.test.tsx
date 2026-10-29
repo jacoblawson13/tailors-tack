@@ -109,16 +109,20 @@ describe("The Projects page", () => {
     expect(tiles[1]).toHaveAttribute("href", `/projects/${String(outfit.id)}`);
   });
 
-  it("sends View all patterns and the tree's All patterns to My patterns", async () => {
-    seedUser();
+  it("sends View all patterns to My patterns, and keeps the folder tree to folders", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
     renderRoute("/projects");
     const user = userEvent.setup();
 
-    expect(await screen.findByRole("link", { name: "View all patterns" })).toHaveAttribute(
-      "href",
-      "/patterns",
-    );
-    await user.click(within(sidebar()).getByRole("link", { name: "All patterns" }));
+    const viewAll = await screen.findByRole("link", { name: "View all patterns" });
+    await within(sidebar()).findByRole("link", { name: "Sewing" });
+    expect(
+      within(sidebar())
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Projects", "Sewing"]);
+    await user.click(viewAll);
     expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
   });
 
@@ -363,7 +367,7 @@ describe("Menus on folders and patterns", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["Open", "Add to projects…", "Move to…", "Remove from this project"]);
+    ).toEqual(["Open", "Add to projects…", "Change size…", "Move to…", "Remove from this project"]);
     await user.click(within(menu).getByRole("menuitem", { name: "Remove from this project" }));
 
     expect(
@@ -541,6 +545,73 @@ describe("Dragging onto folders", () => {
 
     expect(screen.queryByText(/Moved|Added/)).not.toBeInTheDocument();
     expect(fake.ownProjects.map((p) => p.parent_id)).toEqual([null]);
+  });
+});
+
+describe("Changing a pattern's size in a folder (product owner feedback)", () => {
+  it("adds a size from the pattern's ⋯ menu, and the tile shows it", async () => {
+    const { owner, one } = seedLibrary();
+    const dresses = seedOwnProject(owner.id, { name: "Dresses" });
+    seedFiled(dresses.id, one.id);
+    renderRoute(`/projects/${String(dresses.id)}`);
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Size not recorded")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change size…" }));
+    const dialog = screen.getByRole("dialog", { name: "Size of “Pattern 1” in “Dresses”" });
+    await user.type(within(dialog).getByLabelText(/^Size you are cutting/), "12 graded to 14");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(
+      await screen.findByText("Saved size 12 graded to 14 for “Pattern 1” in “Dresses”."),
+    ).toBeVisible();
+    expect(await within(patternGrid()).findByText("Size 12 graded to 14")).toBeVisible();
+    expect(fake.filed.map((f) => f.size)).toEqual(["12 graded to 14"]);
+  });
+
+  it("refuses a size that is too long, tied to the size box", async () => {
+    const { owner, one } = seedLibrary();
+    const dresses = seedOwnProject(owner.id, { name: "Dresses" });
+    seedFiled(dresses.id, one.id, "12");
+    renderRoute(`/projects/${String(dresses.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change size…" }));
+    const field = screen.getByLabelText(/^Size you are cutting/);
+    expect(field).toHaveValue("12");
+    await user.clear(field);
+    fireEvent.change(field, { target: { value: "x".repeat(101) } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(field).toHaveAccessibleDescription(
+      expect.stringContaining("Sizes must be 100 characters or fewer."),
+    );
+    expect(field).toHaveFocus();
+    expect(fake.filed.map((f) => f.size)).toEqual(["12"]);
+  });
+
+  it("explains why a size wasn't saved", async () => {
+    const { owner, one } = seedLibrary();
+    const dresses = seedOwnProject(owner.id, { name: "Dresses" });
+    seedFiled(dresses.id, one.id);
+    server.use(
+      http.patch(`${PROJECTS_URL}/:id/patterns/:patternId`, () =>
+        error(404, "pattern_not_in_project", "Pattern 2 is not in project 4."),
+      ),
+    );
+    renderRoute(`/projects/${String(dresses.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change size…" }));
+    await user.type(screen.getByLabelText(/^Size you are cutting/), "12");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The size wasn’t saved. Pattern 2 is not in project 4.",
+    );
   });
 });
 

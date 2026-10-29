@@ -62,6 +62,16 @@ class PatternRestore(BaseModel):
     title: Title | None = None
 
 
+class PatternUpdate(BaseModel):
+    """Change a pattern's title or designer. A field left out stays as it was.
+
+    A blank or null designer clears it; the title cannot be blank.
+    """
+
+    title: Annotated[Title | None, Field(examples=["Sarah Wide Sleeve Sweater"])] = None
+    designer: Annotated[Designer, Field(examples=["Elliott Makes"])] = None
+
+
 class PatternDesignerTags(BaseModel):
     designer_tags: DesignerTags
 

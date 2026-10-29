@@ -270,7 +270,7 @@ function Contents({
                 detail={`Size ${filed.size ?? "not recorded"}`}
                 fromProjectId={projectId}
                 menuItems={menus.patternMenu(
-                  { id: filed.pattern_id, title: filed.pattern_title },
+                  { id: filed.pattern_id, title: filed.pattern_title, size: filed.size },
                   { id: projectId, name: projectName },
                 )}
               />

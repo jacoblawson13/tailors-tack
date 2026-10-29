@@ -92,11 +92,18 @@ class PatternRepository:
         self._db.flush()
         return pattern
 
-    def title_exists_for_owner(self, owner_id: int, title: str) -> bool:
-        """Exact, case-sensitive match (product owner rule), among patterns in her library."""
+    def title_exists_for_owner(
+        self, owner_id: int, title: str, *, except_id: int | None = None
+    ) -> bool:
+        """Exact, case-sensitive match (product owner rule), among patterns in her library.
+
+        `except_id` leaves out one pattern, so renaming a pattern to its own title is allowed.
+        """
         statement = select(Pattern.id).where(
             Pattern.owner_id == owner_id, Pattern.title == title, Pattern.deleted_at.is_(None)
         )
+        if except_id is not None:
+            statement = statement.where(Pattern.id != except_id)
         return self._db.scalars(statement).first() is not None
 
     def designer_tags_for_owner(self, owner_id: int) -> list[list[str]]:

@@ -9,6 +9,7 @@ from app.schemas.common import ErrorResponse, Page
 from app.schemas.project import (
     FiledPatternMove,
     FiledPatternRead,
+    FiledPatternUpdate,
     PatternFile,
     PatternProjectCreate,
     PatternProjectRead,
@@ -254,6 +255,22 @@ def read_filed_pattern(
     project_id: int, pattern_id: int, user: CurrentUser, service: ProjectServiceDep
 ) -> FiledPatternRead:
     return FiledPatternRead.from_filed(service.get_filed(user, project_id, pattern_id))
+
+
+@router.patch(
+    "/{project_id}/patterns/{pattern_id}",
+    responses={422: {"model": ErrorResponse, "description": "A size too long"}},
+)
+def update_filed_pattern(
+    project_id: int,
+    pattern_id: int,
+    body: FiledPatternUpdate,
+    user: CurrentUser,
+    service: ProjectServiceDep,
+) -> FiledPatternRead:
+    """Change the size she is cutting of this pattern in this project, or clear it."""
+    filed = service.update_size(user, project_id, pattern_id, size=body.size)
+    return FiledPatternRead.from_filed(filed)
 
 
 @router.post(

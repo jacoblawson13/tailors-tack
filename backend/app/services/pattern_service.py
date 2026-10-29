@@ -139,6 +139,31 @@ class PatternService:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
         return pattern
 
+    def update(
+        self,
+        owner: User,
+        pattern_id: int,
+        *,
+        title: str | None,
+        designer: str | None,
+        designer_set: bool,
+    ) -> Pattern:
+        """Change a pattern's title or designer. A field left out stays as it was.
+
+        Titles stay unique in her library, as at upload.
+        """
+        pattern = self.get(owner, pattern_id)
+        if title is not None:
+            if self._patterns.title_exists_for_owner(owner.id, title, except_id=pattern.id):
+                raise DuplicatePatternTitleError(
+                    f"You already have a pattern called '{title}'. Choose a different title."
+                )
+            pattern.title = title
+        if designer_set:
+            pattern.designer = designer
+        self._db.commit()
+        return pattern
+
     def update_designer_tags(
         self, owner: User, pattern_id: int, designer_tags: Sequence[str]
     ) -> Pattern:

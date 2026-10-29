@@ -129,6 +129,17 @@ def test_title_exists_is_an_exact_case_sensitive_match(db_session: Session, owne
     assert repo.title_exists_for_owner(owner.id, "Sarah") is False
 
 
+def test_title_exists_can_leave_out_the_pattern_being_renamed(
+    db_session: Session, owner: User
+) -> None:
+    chloe = _add(db_session, owner, "Chloe")
+    _add(db_session, owner, "Sarah")
+    repo = PatternRepository(db_session)
+
+    assert repo.title_exists_for_owner(owner.id, "Chloe", except_id=chloe.id) is False
+    assert repo.title_exists_for_owner(owner.id, "Sarah", except_id=chloe.id) is True
+
+
 def test_database_refuses_duplicate_title_for_same_owner(db_session: Session, owner: User) -> None:
     _add(db_session, owner, "Chloe")
 

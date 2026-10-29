@@ -527,6 +527,30 @@ export function useUploadPattern() {
   });
 }
 
+/** Change a pattern's title or designer. A field left out stays as it was. */
+export function useUpdatePattern(patternId: number) {
+  const queryClient = useQueryClient();
+  const refreshProjects = useRefreshProjects();
+  return useMutation({
+    mutationFn: async (body: { title?: string; designer?: string | null }): Promise<Pattern> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}", {
+          params: { path: { pattern_id: patternId } },
+          body,
+        }),
+      ),
+    onSuccess: (pattern) => {
+      queryClient.setQueryData(queryKeys.pattern(patternId), pattern);
+      // Every list that shows its title, but never its PDF, which has not changed.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.patterns,
+        predicate: (query) => query.queryKey[2] !== "file",
+      });
+      refreshProjects();
+    },
+  });
+}
+
 export function useUpdateDesignerTags(patternId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -888,6 +912,29 @@ export function useUpdateProject() {
         await api.PATCH("/api/v1/projects/{project_id}", {
           params: { path: { project_id: projectId } },
           body,
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Change, add or clear the size she is cutting of a pattern in one project. */
+export function useUpdateFiledSize() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      patternId,
+      size,
+    }: {
+      projectId: number;
+      patternId: number;
+      size: string;
+    }): Promise<FiledPattern> =>
+      unwrap(
+        await api.PATCH("/api/v1/projects/{project_id}/patterns/{pattern_id}", {
+          params: { path: { project_id: projectId, pattern_id: patternId } },
+          body: { size },
         }),
       ),
     onSuccess: refresh,

@@ -680,6 +680,33 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json(publicPattern(pattern));
   }),
 
+  http.patch(`${API}/patterns/:id`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const body = (await request.json()) as { title?: string; designer?: string | null };
+    const title = body.title?.trim();
+    if (
+      title &&
+      fake.patterns.some(
+        (p) =>
+          p.ownerId === user.id &&
+          p.id !== pattern.id &&
+          p.deleted_at === null &&
+          p.title === title,
+      )
+    )
+      return error(
+        409,
+        "duplicate_title",
+        `You already have a pattern called '${title}'. Choose a different title.`,
+      );
+    if (title) pattern.title = title;
+    if ("designer" in body) pattern.designer = body.designer?.trim() || null;
+    return HttpResponse.json(publicPattern(pattern));
+  }),
+
   http.delete(`${API}/patterns/:id`, ({ params }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
@@ -1370,6 +1397,24 @@ export const handlers: RequestHandler[] = [
       );
     fake.filed.splice(at, 1);
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.patch(`${API}/projects/:id/patterns/:patternId`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const patternId = Number(params.patternId);
+    const filed = fake.filed.find((f) => f.project_id === project.id && f.pattern_id === patternId);
+    if (!filed || !ownPattern(user, patternId))
+      return error(
+        404,
+        "pattern_not_in_project",
+        `Pattern ${String(patternId)} is not in project ${String(project.id)}.`,
+      );
+    const { size } = (await request.json()) as { size: string | null };
+    filed.size = size?.trim() || null;
+    return HttpResponse.json(filed);
   }),
 
   http.post(`${API}/projects/:id/patterns/:patternId/move`, async ({ params, request }) => {

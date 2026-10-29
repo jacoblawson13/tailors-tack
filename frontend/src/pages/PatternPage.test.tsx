@@ -91,6 +91,67 @@ describe("Pattern page", () => {
     );
   });
 
+  it("edits the title and designer after upload (product owner feedback)", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit “Pattern 1”" });
+    const title = within(dialog).getByLabelText("Title");
+    await user.clear(title);
+    await user.type(title, "Chloe dress");
+    await user.clear(within(dialog).getByLabelText("Designer (optional)"));
+    await user.type(within(dialog).getByLabelText("Designer (optional)"), "Made for Mermaids");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Saved “Chloe dress”.")).toHaveFocus();
+    expect(screen.getByRole("heading", { level: 1, name: "Chloe dress" })).toBeVisible();
+    expect(screen.getByText("by Made for Mermaids")).toBeVisible();
+    expect([seededPattern(0).title, seededPattern(0).designer]).toEqual([
+      "Chloe dress",
+      "Made for Mermaids",
+    ]);
+  });
+
+  it("asks for a title before saving, tied to the title box", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const title = screen.getByLabelText("Title");
+    await user.clear(title);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(title).toHaveAccessibleDescription(expect.stringContaining("Enter a title."));
+    expect(title).toHaveFocus();
+    expect(seededPattern(0).title).toBe("Pattern 1");
+  });
+
+  it("shows on the title box that another pattern has that title (409)", async () => {
+    const owner = seedUser();
+    seedPatterns(2, owner.id);
+    const user = userEvent.setup();
+    renderRoute("/patterns/2");
+
+    await user.click(await screen.findByRole("button", { name: "Edit details" }));
+    const title = screen.getByLabelText("Title");
+    await user.clear(title);
+    await user.type(title, "Pattern 2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(title).toHaveAccessibleDescription(
+        expect.stringContaining(
+          "You already have a pattern called 'Pattern 2'. Choose a different title.",
+        ),
+      );
+    });
+    expect(title).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Edit “Pattern 1”" })).toBeVisible();
+  });
+
   it("edits and saves Designer Tags, including a custom tag", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
