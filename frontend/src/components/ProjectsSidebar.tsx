@@ -35,14 +35,6 @@ export function ProjectsSidebar({
             Projects
           </NavLink>
         </li>
-        <li>
-          <NavLink to="/patterns" className={rowClass}>
-            <span aria-hidden="true" className="w-5 text-center">
-              ☰
-            </span>
-            All patterns
-          </NavLink>
-        </li>
         {projects.data &&
           projectTree(projects.data.items).map(({ project, depth }) => (
             <TreeRow key={project.id} project={project} depth={depth} onDrop={onDrop} />

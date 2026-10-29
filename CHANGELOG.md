@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Projects work like Google Drive folders (SCRUM-26). The Projects page shows folders, which open to show the folders and patterns inside, with a breadcrumb and a folder tree. Folders can sit inside folders. Drag a pattern or folder onto a folder, or use its ⋯ menu or right-click: Open, Add to projects…, Move to…, Remove from this project, Rename…, Delete…. "All patterns" and "View all patterns" open My patterns. A folder's Add patterns window picks patterns from the library.
+- Projects work like Google Drive folders (SCRUM-26). The Projects page shows folders, which open to show the folders and patterns inside, with a breadcrumb and a folder tree. Folders can sit inside folders. Drag a pattern or folder onto a folder, or use its ⋯ menu or right-click: Open, Add to projects…, Move to…, Remove from this project, Rename…, Delete…. "View all patterns" opens My patterns; the folder tree lists only folders. A folder's Add patterns window picks patterns from the library.
 - Each pattern's icon on My patterns and in folders is a small picture of its first page.
 - On a pattern's page, Designer Tags and Projects fold away to one line each; the browser remembers which were left open.
 - "Assign to project" on a pattern's page, and "Add to projects…" on each pattern in My patterns, open a window to tick the projects it is in or start a new one.

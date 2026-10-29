@@ -109,16 +109,20 @@ describe("The Projects page", () => {
     expect(tiles[1]).toHaveAttribute("href", `/projects/${String(outfit.id)}`);
   });
 
-  it("sends View all patterns and the tree's All patterns to My patterns", async () => {
-    seedUser();
+  it("sends View all patterns to My patterns, and keeps the folder tree to folders", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
     renderRoute("/projects");
     const user = userEvent.setup();
 
-    expect(await screen.findByRole("link", { name: "View all patterns" })).toHaveAttribute(
-      "href",
-      "/patterns",
-    );
-    await user.click(within(sidebar()).getByRole("link", { name: "All patterns" }));
+    const viewAll = await screen.findByRole("link", { name: "View all patterns" });
+    await within(sidebar()).findByRole("link", { name: "Sewing" });
+    expect(
+      within(sidebar())
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Projects", "Sewing"]);
+    await user.click(viewAll);
     expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
   });
 
