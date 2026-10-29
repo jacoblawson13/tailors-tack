@@ -4,6 +4,7 @@
 
 ### Added
 - Each PDF says what it is: Pattern, Instructions, Projector file or Other. The upload form asks "What is this?" and Edit details can change it; the label shows in the library, in folders and on the pattern's page (`kind` on patterns, `pattern_kind` on filed patterns, migration `0017`).
+- Choosing Other lets her name a new type, such as "Fabric chart". The name becomes the PDF's label, and her own types are offered beside Pattern, Instructions and Projector file next time, until no PDF uses them (`kind_name` on patterns, migration `0018`, `pattern_kind_name` on filed patterns, `GET /api/v1/patterns/kind-names`).
 - "Upload a PDF here" inside a folder adds a new PDF straight into that folder.
 - Projects work like Google Drive folders (SCRUM-26). The Projects page shows folders, which open to show the folders and patterns inside, with a breadcrumb and a folder tree. Folders can sit inside folders. Drag a pattern or folder onto a folder, or use its ⋯ menu or right-click: Open, Add to projects…, Move to…, Remove from this project, Rename…, Delete…. "View all patterns" opens My patterns; the folder tree lists only folders. A folder's Add patterns window picks patterns from the library.
 - Each pattern's icon on My patterns and in folders is a small picture of its first page.

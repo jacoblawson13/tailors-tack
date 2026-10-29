@@ -275,6 +275,7 @@ function Contents({
                 patternId={filed.pattern_id}
                 title={filed.pattern_title}
                 kind={filed.pattern_kind}
+                kindName={filed.pattern_kind_name}
                 detail={`Size ${filed.size ?? "not recorded"}`}
                 fromProjectId={projectId}
                 menuItems={menus.patternMenu(

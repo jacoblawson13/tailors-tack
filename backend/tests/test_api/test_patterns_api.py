@@ -42,6 +42,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "designer",
         "designer_tags",
         "kind",
+        "kind_name",
         "file_size_bytes",
         "original_filename",
         "last_viewed_page",
@@ -54,6 +55,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
     assert data["designer_tags"] == []
     # Left out, a PDF is a pattern, as every upload was before kinds existed.
     assert data["kind"] == "pattern"
+    assert data["kind_name"] is None
     assert data["file_size_bytes"] == len(MINIMAL_PDF)
     assert data["original_filename"] == "sarah.pdf"
     assert data["last_viewed_page"] is None
@@ -84,6 +86,33 @@ async def test_upload_with_an_unknown_kind_returns_422_and_stores_nothing(
     signed_in: httpx.AsyncClient, storage_dir: Path, kind: str
 ) -> None:
     response = await upload(signed_in, kind=kind)
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert stored_files(storage_dir) == []
+
+
+async def test_upload_of_other_keeps_her_name_for_the_type(signed_in: httpx.AsyncClient) -> None:
+    response = await upload(signed_in, kind="other", kind_name="  Fabric chart  ")
+
+    assert response.status_code == 201
+    assert (response.json()["kind"], response.json()["kind_name"]) == ("other", "Fabric chart")
+
+
+@pytest.mark.parametrize(("kind", "kind_name"), [("other", "   "), ("instructions", "Chart")])
+async def test_upload_keeps_no_type_name_when_blank_or_not_other(
+    signed_in: httpx.AsyncClient, kind: str, kind_name: str
+) -> None:
+    response = await upload(signed_in, kind=kind, kind_name=kind_name)
+
+    assert response.status_code == 201
+    assert (response.json()["kind"], response.json()["kind_name"]) == (kind, None)
+
+
+async def test_upload_with_a_type_name_over_50_characters_returns_422(
+    signed_in: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    response = await upload(signed_in, kind="other", kind_name="x" * 51)
 
     assert response.status_code == 422
     assert response.json()["code"] == "validation_error"
@@ -239,6 +268,53 @@ async def test_list_designer_tags_returns_reusable_tags_for_this_user(
         "page": 1,
         "page_size": 25,
     }
+
+
+async def test_list_kind_names_offers_her_own_types_once_each_a_to_z(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    await upload(signed_in, title="One", kind="other", kind_name="Sizing guide")
+    await upload(signed_in, title="Two", kind="other", kind_name="fabric chart")
+    await upload(signed_in, title="Three", kind="other", kind_name="Sizing Guide")
+    await upload(signed_in, title="Four", kind="instructions")
+    gone = (await upload(signed_in, title="Five", kind="other", kind_name="Old type")).json()
+    await signed_in.delete(f"/api/v1/patterns/{gone['id']}")
+
+    response = await signed_in.get("/api/v1/patterns/kind-names")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [{"name": "fabric chart"}, {"name": "Sizing guide"}],
+        "total": 2,
+        "page": 1,
+        "page_size": 25,
+    }
+
+
+async def test_list_kind_names_searches_pages_and_never_shows_another_users(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_up(client)
+    await upload(client, title="Theirs", kind="other", kind_name="Secret type")
+    await _switch_to_new_user(client)
+    for name in ("Chart A", "Chart B", "Guide"):
+        await upload(client, title=name, kind="other", kind_name=name)
+
+    searched = (await client.get("/api/v1/patterns/kind-names", params={"q": "chart"})).json()
+    second = (
+        await client.get("/api/v1/patterns/kind-names", params={"page": 2, "page_size": 2})
+    ).json()
+    bad = await client.get("/api/v1/patterns/kind-names", params={"page_size": 101})
+
+    assert [item["name"] for item in searched["items"]] == ["Chart A", "Chart B"]
+    assert (second["items"], second["total"]) == ([{"name": "Guide"}], 3)
+    assert bad.status_code == 422
+
+
+async def test_list_kind_names_when_signed_out_returns_401(client: httpx.AsyncClient) -> None:
+    response = await client.get("/api/v1/patterns/kind-names")
+
+    assert response.status_code == 401
 
 
 async def test_list_designer_tags_does_not_include_other_users_tags(
@@ -823,6 +899,22 @@ async def test_update_changes_what_the_pdf_is_and_nothing_else(
     assert reread.json()["kind"] == "instructions"
 
 
+async def test_update_to_other_names_the_type_and_back_to_pattern_drops_the_name(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in)).json()
+    url = f"/api/v1/patterns/{created['id']}"
+
+    named = await signed_in.patch(url, json={"kind": "other", "kind_name": "Sizing guide"})
+    # A name sent without a kind is ignored: the name goes with the kind.
+    ignored = await signed_in.patch(url, json={"kind_name": "Something else"})
+    back = await signed_in.patch(url, json={"kind": "pattern", "kind_name": "Sizing guide"})
+
+    assert (named.json()["kind"], named.json()["kind_name"]) == ("other", "Sizing guide")
+    assert ignored.json()["kind_name"] == "Sizing guide"
+    assert (back.json()["kind"], back.json()["kind_name"]) == ("pattern", None)
+
+
 async def test_update_to_its_own_title_is_allowed(signed_in: httpx.AsyncClient) -> None:
     created = (await upload(signed_in, title="Chloe")).json()
 
@@ -853,6 +945,7 @@ async def test_update_to_another_patterns_title_returns_409(signed_in: httpx.Asy
         {"designer": "x" * 201},
         {"kind": "printable"},
         {"kind": "Pattern"},
+        {"kind": "other", "kind_name": "x" * 51},
     ],
 )
 async def test_update_with_a_blank_or_long_field_returns_422(

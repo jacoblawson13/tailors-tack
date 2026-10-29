@@ -141,6 +141,8 @@ class FiledPatternRead(BaseModel):
     pattern_title: str
     # What the PDF is, so a folder can label its pattern, instructions and so on.
     pattern_kind: PatternKind
+    # Her own name for an "other" PDF, or null.
+    pattern_kind_name: str | None
     size: str | None
     # When the pattern was filed under the project.
     created_at: datetime
@@ -152,6 +154,7 @@ class FiledPatternRead(BaseModel):
             pattern_id=filed.pattern_id,
             pattern_title=filed.pattern.title,
             pattern_kind=filed.pattern.kind,
+            pattern_kind_name=filed.pattern.kind_name,
             size=filed.size,
             created_at=filed.created_at,
         )

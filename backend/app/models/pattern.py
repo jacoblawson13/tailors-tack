@@ -12,6 +12,9 @@ from app.models.types import UTCDateTime, utc_now
 RECENTLY_DELETED_DAYS = 30
 RECENTLY_DELETED_FOR = timedelta(days=RECENTLY_DELETED_DAYS)
 
+# A type she names herself ("Fabric chart"). Our guess, pending product owner review.
+KIND_NAME_MAX_LENGTH = 50
+
 
 class PatternKind(StrEnum):
     """What an uploaded PDF is. One make often needs several (product owner,
@@ -46,6 +49,9 @@ class Pattern(Base):
     kind: Mapped[PatternKind] = mapped_column(
         String(20), default=PatternKind.PATTERN, server_default=text("'pattern'")
     )
+    # Her own name for an "other" PDF, such as "Fabric chart". Always null for the
+    # other kinds. Names she has used are offered again (see list_kind_names).
+    kind_name: Mapped[str | None] = mapped_column(String(KIND_NAME_MAX_LENGTH), default=None)
     # Random key into the file store. Never shown to clients, never derived from user input.
     file_key: Mapped[str] = mapped_column(String(64), unique=True)
     file_size_bytes: Mapped[int]

@@ -88,6 +88,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/kind-names": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Kind Names
+     * @description Types she named herself, from the signed-in user's PDFs in her library.
+     */
+    get: operations["list_kind_names_api_v1_patterns_kind_names_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}": {
     parameters: {
       query?: never;
@@ -806,6 +826,11 @@ export interface components {
        */
       kind: components["schemas"]["PatternKind"];
       /**
+       * Kind Name
+       * @description Her name for an "other" PDF. Ignored for the other kinds.
+       */
+      kind_name?: string | null;
+      /**
        * Title
        * @example Sarah Wide Sleeve Sweater
        */
@@ -932,6 +957,8 @@ export interface components {
       /** Pattern Id */
       pattern_id: number;
       pattern_kind: components["schemas"]["PatternKind"];
+      /** Pattern Kind Name */
+      pattern_kind_name: string | null;
       /** Pattern Title */
       pattern_title: string;
       /** Project Id */
@@ -962,6 +989,14 @@ export interface components {
        * @constant
        */
       status: "ok";
+    };
+    /**
+     * KindNameRead
+     * @description A type she named herself, offered again on the upload form.
+     */
+    KindNameRead: {
+      /** Name */
+      name: string;
     };
     /** NoteCreate */
     NoteCreate: {
@@ -1042,6 +1077,17 @@ export interface components {
     Page_FiledPatternRead_: {
       /** Items */
       items: components["schemas"]["FiledPatternRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** Page[KindNameRead] */
+    Page_KindNameRead_: {
+      /** Items */
+      items: components["schemas"]["KindNameRead"][];
       /** Page */
       page: number;
       /** Page Size */
@@ -1200,6 +1246,8 @@ export interface components {
       /** Id */
       id: number;
       kind: components["schemas"]["PatternKind"];
+      /** Kind Name */
+      kind_name: string | null;
       /** Last Viewed Page */
       last_viewed_page: number | null;
       /** Original Filename */
@@ -1236,6 +1284,8 @@ export interface components {
      * @description Change a pattern's title, designer or kind. A field left out stays as it was.
      *
      *     A blank or null designer clears it; the title and kind cannot be cleared.
+     *     `kind_name` goes with `kind`: it is kept only when `kind` is "other", and is
+     *     ignored when `kind` is left out.
      */
     PatternUpdate: {
       /**
@@ -1243,8 +1293,13 @@ export interface components {
        * @example Elliott Makes
        */
       designer?: string | null;
-      /** @example instructions */
+      /** @example other */
       kind?: components["schemas"]["PatternKind"] | null;
+      /**
+       * Kind Name
+       * @example Fabric chart
+       */
+      kind_name?: string | null;
       /**
        * Title
        * @example Sarah Wide Sleeve Sweater
@@ -1802,6 +1857,50 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Page_DesignerTagRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_kind_names_api_v1_patterns_kind_names_get: {
+    parameters: {
+      query?: {
+        /** @description Search her own types. */
+        q?: string | null;
+        sort?: "name";
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_KindNameRead_"];
         };
       };
       /** @description Not signed in */

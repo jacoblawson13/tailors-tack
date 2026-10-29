@@ -15,6 +15,7 @@ export function PatternTile({
   title,
   detail,
   kind,
+  kindName,
   fromProjectId,
   menuItems,
 }: {
@@ -24,6 +25,8 @@ export function PatternTile({
   detail: string;
   /** What the PDF is: pattern, instructions and so on. */
   kind: PatternKind;
+  /** Her own name for an "other" PDF, if she gave one. */
+  kindName: string | null;
   /** The project this tile is shown in. */
   fromProjectId: number;
   menuItems: MenuItem[];
@@ -53,7 +56,7 @@ export function PatternTile({
             {title}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-            <KindBadge kind={kind} />
+            <KindBadge kind={kind} kindName={kindName} />
             {detail}
           </span>
         </span>

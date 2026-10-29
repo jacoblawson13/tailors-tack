@@ -175,7 +175,7 @@ function Pattern({ id }: { id: number }) {
             {pattern.data.title}
           </h1>
           <p className="flex flex-wrap items-center gap-x-2 text-muted">
-            <KindBadge kind={pattern.data.kind} />
+            <KindBadge kind={pattern.data.kind} kindName={pattern.data.kind_name} />
             {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
           </p>
         </div>

@@ -44,6 +44,19 @@
             "default": "pattern",
             "description": "What the PDF is."
           },
+          "kind_name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Her name for an \"other\" PDF. Ignored for the other kinds.",
+            "title": "Kind Name"
+          },
           "title": {
             "examples": [
               "Sarah Wide Sleeve Sweater"
@@ -336,6 +349,17 @@
           "pattern_kind": {
             "$ref": "#/components/schemas/PatternKind"
           },
+          "pattern_kind_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern Kind Name"
+          },
           "pattern_title": {
             "title": "Pattern Title",
             "type": "string"
@@ -361,6 +385,7 @@
           "pattern_id",
           "pattern_title",
           "pattern_kind",
+          "pattern_kind_name",
           "size",
           "created_at"
         ],
@@ -410,6 +435,20 @@
           "database"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "KindNameRead": {
+        "description": "A type she named herself, offered again on the upload form.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "KindNameRead",
         "type": "object"
       },
       "NoteCreate": {
@@ -621,6 +660,37 @@
           "page_size"
         ],
         "title": "Page[FiledPatternRead]",
+        "type": "object"
+      },
+      "Page_KindNameRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KindNameRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[KindNameRead]",
         "type": "object"
       },
       "Page_NoteRead_": {
@@ -1018,6 +1088,17 @@
           "kind": {
             "$ref": "#/components/schemas/PatternKind"
           },
+          "kind_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Name"
+          },
           "last_viewed_page": {
             "anyOf": [
               {
@@ -1056,6 +1137,7 @@
           "designer",
           "designer_tags",
           "kind",
+          "kind_name",
           "file_size_bytes",
           "original_filename",
           "last_viewed_page",
@@ -1102,7 +1184,7 @@
         "type": "string"
       },
       "PatternUpdate": {
-        "description": "Change a pattern's title, designer or kind. A field left out stays as it was.\n\nA blank or null designer clears it; the title and kind cannot be cleared.",
+        "description": "Change a pattern's title, designer or kind. A field left out stays as it was.\n\nA blank or null designer clears it; the title and kind cannot be cleared.\n`kind_name` goes with `kind`: it is kept only when `kind` is \"other\", and is\nignored when `kind` is left out.",
         "properties": {
           "designer": {
             "anyOf": [
@@ -1129,8 +1211,23 @@
               }
             ],
             "examples": [
-              "instructions"
+              "other"
             ]
+          },
+          "kind_name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Fabric chart"
+            ],
+            "title": "Kind Name"
           },
           "title": {
             "anyOf": [
@@ -2383,6 +2480,103 @@
           }
         },
         "summary": "List Designer Tags",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/kind-names": {
+      "get": {
+        "description": "Types she named herself, from the signed-in user's PDFs in her library.",
+        "operationId": "list_kind_names_api_v1_patterns_kind_names_get",
+        "parameters": [
+          {
+            "description": "Search her own types.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search her own types.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "const": "name",
+              "default": "name",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_KindNameRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Kind Names",
         "tags": [
           "patterns"
         ]

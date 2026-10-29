@@ -53,6 +53,7 @@ export const queryKeys = {
   deletedPage: (page: number) => ["patterns", "deleted", { page }] as const,
   pattern: (id: number) => ["patterns", id] as const,
   designerTags: ["designer-tags"] as const,
+  kindNames: ["kind-names"] as const,
   patternFile: (id: number) => ["patterns", id, "file"] as const,
   clips: (patternId: number) => ["patterns", patternId, "clips"] as const,
   // Not under `clips`, so nothing that reshapes the clip list ever touches it.
@@ -181,6 +182,7 @@ export function useSignOut() {
       } finally {
         queryClient.removeQueries({ queryKey: queryKeys.patterns });
         queryClient.removeQueries({ queryKey: queryKeys.designerTags });
+        queryClient.removeQueries({ queryKey: queryKeys.kindNames });
         queryClient.removeQueries({ queryKey: ["offline-copy"] });
         queryClient.setQueryData(queryKeys.currentUser, null);
         void navigate("/sign-in", { replace: true, flushSync: true, state: returnState });
@@ -249,6 +251,28 @@ export function useDesignerTags() {
         if (next.items.length === 0) break;
       }
       return { ...first, items };
+    },
+  });
+}
+
+/**
+ * The types she named herself under "Other", A to Z, all pages. Fetched fresh
+ * each time a form opens, so a type no file uses any more has dropped off.
+ */
+export function useKindNames() {
+  return useQuery({
+    queryKey: queryKeys.kindNames,
+    queryFn: async (): Promise<string[]> => {
+      const names: string[] = [];
+      for (let page = 1; ; page += 1) {
+        const next = unwrap(
+          await api.GET("/api/v1/patterns/kind-names", {
+            params: { query: { page, page_size: 100, sort: "name" } },
+          }),
+        );
+        names.push(...next.items.map((item) => item.name));
+        if (names.length >= next.total || next.items.length === 0) return names;
+      }
     },
   });
 }
@@ -495,6 +519,8 @@ export interface UploadInput {
   designerTags: string[];
   /** What the PDF is; the form starts on "pattern". */
   kind: PatternKind;
+  /** Her own name for an "other" PDF; blank for none. */
+  kindName: string;
   file: File;
 }
 
@@ -509,6 +535,7 @@ export function useUploadPattern() {
             designer: input.designer,
             designer_tags: input.designerTags,
             kind: input.kind,
+            kind_name: input.kindName,
             // The OpenAPI schema describes a file as a binary string; at runtime it is a File.
             file: input.file as unknown as string,
           },
@@ -521,6 +548,7 @@ export function useUploadPattern() {
               form.append("designer_tags", tag);
             });
             form.append("kind", body.kind);
+            if (body.kind_name) form.append("kind_name", body.kind_name);
             form.append("file", body.file as unknown as File);
             return form;
           },
@@ -529,6 +557,7 @@ export function useUploadPattern() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
       void queryClient.invalidateQueries({ queryKey: queryKeys.designerTags });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.kindNames });
     },
   });
 }
@@ -542,6 +571,8 @@ export function useUpdatePattern(patternId: number) {
       title?: string;
       designer?: string | null;
       kind?: PatternKind;
+      /** Goes with `kind`; only an "other" PDF keeps it. */
+      kind_name?: string | null;
     }): Promise<Pattern> =>
       unwrap(
         await api.PATCH("/api/v1/patterns/{pattern_id}", {
@@ -556,6 +587,7 @@ export function useUpdatePattern(patternId: number) {
         queryKey: queryKeys.patterns,
         predicate: (query) => query.queryKey[2] !== "file",
       });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.kindNames });
       refreshProjects();
     },
   });

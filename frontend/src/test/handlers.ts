@@ -102,6 +102,7 @@ export function seedPatterns(count: number, ownerId: number): void {
       designer: i % 2 === 0 ? null : "Elliott Makes",
       designer_tags: [],
       kind: "pattern",
+      kind_name: null,
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
       last_viewed_page: null,
@@ -130,6 +131,7 @@ export function seedDeletedPattern(
     designer: "Elliott Makes",
     designer_tags: [],
     kind: "pattern" as const,
+    kind_name: null,
     file_size_bytes: 2_124_237,
     original_filename: "deleted.pdf",
     last_viewed_page: null,
@@ -232,6 +234,7 @@ export function seedFiled(projectId: number, patternId: number, size: string | n
     pattern_id: patternId,
     pattern_title: pattern?.title ?? "Untitled",
     pattern_kind: pattern?.kind ?? "pattern",
+    pattern_kind_name: pattern?.kind_name ?? null,
     size,
     created_at: new Date(Date.UTC(2026, 9, 2, 12, fake.nextId++)).toISOString(),
   };
@@ -437,6 +440,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     designer: pattern.designer,
     designer_tags: pattern.designer_tags,
     kind: pattern.kind,
+    kind_name: pattern.kind_name,
     file_size_bytes: pattern.file_size_bytes,
     original_filename: pattern.original_filename,
     last_viewed_page: pattern.last_viewed_page,
@@ -620,6 +624,30 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json(body);
   }),
 
+  http.get(`${API}/patterns/kind-names`, ({ request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
+    const byKey = new Map<string, string>();
+    for (const pattern of fake.patterns) {
+      if (pattern.ownerId !== user.id || pattern.deleted_at || !pattern.kind_name) continue;
+      const key = pattern.kind_name.toLowerCase();
+      if (!byKey.has(key)) byKey.set(key, pattern.kind_name);
+    }
+    const names = [...byKey.values()]
+      .filter((name) => name.toLowerCase().includes(q))
+      .sort((a, b) => a.localeCompare(b));
+    return HttpResponse.json({
+      items: names.slice((page - 1) * pageSize, page * pageSize).map((name) => ({ name })),
+      total: names.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
   http.get(`${API}/patterns/designer-tags`, ({ request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
@@ -656,6 +684,7 @@ export const handlers: RequestHandler[] = [
       .getAll("designer_tags")
       .filter((tag): tag is string => typeof tag === "string");
     const kind = (form.get("kind") ?? "pattern") as PatternKind;
+    const kindName = form.get("kind_name");
     const pattern = {
       id: fake.nextId++,
       ownerId: user.id,
@@ -663,6 +692,8 @@ export const handlers: RequestHandler[] = [
       designer: typeof designer === "string" && designer ? designer : null,
       designer_tags: designerTags,
       kind,
+      // As on the real API: only "other" keeps a name, and a blank one is none.
+      kind_name: kind === "other" && typeof kindName === "string" ? optionalText(kindName) : null,
       file_size_bytes: file.size,
       original_filename: file.name,
       last_viewed_page: null,
@@ -696,6 +727,7 @@ export const handlers: RequestHandler[] = [
       title?: string;
       designer?: string | null;
       kind?: PatternKind;
+      kind_name?: string | null;
     };
     const title = body.title?.trim();
     if (
@@ -715,7 +747,10 @@ export const handlers: RequestHandler[] = [
       );
     if (title) pattern.title = title;
     if ("designer" in body) pattern.designer = body.designer?.trim() || null;
-    if (body.kind) pattern.kind = body.kind;
+    if (body.kind) {
+      pattern.kind = body.kind;
+      pattern.kind_name = body.kind === "other" ? optionalText(body.kind_name) : null;
+    }
     return HttpResponse.json(publicPattern(pattern));
   }),
 
@@ -1522,6 +1557,7 @@ export const handlers: RequestHandler[] = [
       pattern_id: pattern.id,
       pattern_title: pattern.title,
       pattern_kind: pattern.kind,
+      pattern_kind_name: pattern.kind_name,
       size: optionalText(body.size),
       created_at: new Date().toISOString(),
     };

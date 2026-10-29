@@ -21,7 +21,15 @@ PROJECT_FIELDS = {
     "deleted_at",
     "purge_at",
 }
-FILED_FIELDS = {"project_id", "pattern_id", "pattern_title", "pattern_kind", "size", "created_at"}
+FILED_FIELDS = {
+    "project_id",
+    "pattern_id",
+    "pattern_title",
+    "pattern_kind",
+    "pattern_kind_name",
+    "size",
+    "created_at",
+}
 
 
 @pytest.fixture
@@ -160,15 +168,27 @@ async def test_a_projects_pattern_and_its_instructions_each_say_what_they_are(
     steps_id = (
         await upload(client, title="Chloe instructions", filename="steps.pdf", kind="instructions")
     ).json()["id"]
+    chart_id = (
+        await upload(
+            client,
+            title="Chloe yardage",
+            filename="chart.pdf",
+            kind="other",
+            kind_name="Fabric chart",
+        )
+    ).json()["id"]
     project = await _project(client, name="Chloe for Fall")
-    await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
-    await client.post(_patterns(project["id"]), json={"pattern_id": steps_id})
+    for pattern_id in (dress_id, steps_id, chart_id):
+        await client.post(_patterns(project["id"]), json={"pattern_id": pattern_id})
 
     listed = (await client.get(_patterns(project["id"]), params={"sort": "title"})).json()
 
-    assert [(f["pattern_title"], f["pattern_kind"]) for f in listed["items"]] == [
-        ("Chloe Dress", "pattern"),
-        ("Chloe instructions", "instructions"),
+    assert [
+        (f["pattern_title"], f["pattern_kind"], f["pattern_kind_name"]) for f in listed["items"]
+    ] == [
+        ("Chloe Dress", "pattern", None),
+        ("Chloe instructions", "instructions", None),
+        ("Chloe yardage", "other", "Fabric chart"),
     ]
 
 

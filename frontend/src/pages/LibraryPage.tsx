@@ -317,7 +317,7 @@ function PatternRow({
               </Link>
             </h2>
             <p className="flex flex-wrap items-center gap-x-2 text-muted">
-              <KindBadge kind={pattern.kind} />
+              <KindBadge kind={pattern.kind} kindName={pattern.kind_name} />
               {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
             </p>
             {pattern.designer_tags.length > 0 && (

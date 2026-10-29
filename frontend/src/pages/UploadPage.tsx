@@ -16,11 +16,12 @@ import { FileField } from "../components/FileField";
 import { KindField } from "../components/KindField";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
-import type { PatternKind } from "../lib/patternKind";
+import { NEW_PATTERN_KIND, type KindChoice } from "../lib/patternKind";
 import { forgetUploadDraft, readUploadDraft, rememberUploadDraft } from "../lib/sessionUploadDraft";
 import {
   hasErrors,
   validateDesigner,
+  validateKindName,
   validatePdfFile,
   validateProjectName,
   validateProjectSize,
@@ -29,7 +30,7 @@ import {
 } from "../lib/validation";
 import type { AddedState } from "./LibraryPage";
 
-type Field = "title" | "designer" | "file" | "newProject" | "size";
+type Field = "title" | "kindName" | "designer" | "file" | "newProject" | "size";
 
 const FIELD_FOR_CODE: Record<string, Field> = {
   duplicate_title: "title",
@@ -64,7 +65,7 @@ export function UploadPage() {
   const [formError, setFormError] = useState<string | null>(restoredDraft?.formError ?? null);
   // Not kept in the session draft: the projects list is fetched fresh each visit.
   const [projectIds, setProjectIds] = useState<number[]>(fromProjectId ? [fromProjectId] : []);
-  const [kind, setKind] = useState<PatternKind>("pattern");
+  const [kind, setKind] = useState<KindChoice>(NEW_PATTERN_KIND);
   const [newProject, setNewProject] = useState("");
   const [size, setSize] = useState("");
 
@@ -85,6 +86,7 @@ export function UploadPage() {
     setFormError(null);
     const found: FieldErrors<Field> = {
       title: validateTitle(title),
+      kindName: validateKindName(kind.kindName),
       designer: validateDesigner(designer),
       file: validatePdfFile(file),
       newProject: newProject.trim() ? validateProjectName(newProject) : undefined,
@@ -96,7 +98,14 @@ export function UploadPage() {
       return;
     }
     upload.mutate(
-      { title: title.trim(), designer: designer.trim(), designerTags, kind, file },
+      {
+        title: title.trim(),
+        designer: designer.trim(),
+        designerTags,
+        kind: kind.kind,
+        kindName: kind.kind === "other" ? kind.kindName.trim() : "",
+        file,
+      },
       {
         onSuccess: (pattern) => {
           forgetUploadDraft(ownerId);
@@ -152,7 +161,12 @@ export function UploadPage() {
             setTitle(e.target.value);
           }}
         />
-        <KindField value={kind} onChange={setKind} disabled={upload.isPending} />
+        <KindField
+          value={kind}
+          error={errors.kindName}
+          disabled={upload.isPending}
+          onChange={setKind}
+        />
         <TextField
           label="Designer (optional)"
           name="designer"
