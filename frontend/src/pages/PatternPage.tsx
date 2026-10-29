@@ -357,6 +357,7 @@ function DesignerTagsEditor({ pattern }: { pattern: PatternData }) {
     <Disclosure
       title="Designer Tags"
       storageKey="tailors-tack:pattern-designer-tags-open"
+      defaultOpen
       className="mt-4 max-w-4xl"
       summary={pattern.designer_tags.length > 0 ? pattern.designer_tags.join(", ") : "None yet"}
     >

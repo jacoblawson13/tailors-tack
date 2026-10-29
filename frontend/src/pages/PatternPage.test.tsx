@@ -55,7 +55,7 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 1 of 24")).toBeVisible();
   });
 
-  it("folds Projects and Designer Tags away, with a summary, until she opens them (SCRUM-26)", async () => {
+  it("shows Designer Tags expanded by default and preserves selections when collapsed", async () => {
     const url = seedOwnPattern();
     seededPattern(0).designer_tags = ["Bridal", "Couture"];
     seedProject(2, { name: "Wedding" });
@@ -65,20 +65,27 @@ describe("Pattern page", () => {
     const projects = await screen.findByRole("button", { name: "Projects" });
     const tags = screen.getByRole("button", { name: "Designer Tags" });
     expect(projects).toHaveAttribute("aria-expanded", "false");
-    expect(tags).toHaveAttribute("aria-expanded", "false");
+    expect(tags).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: "Bridal" })).toBeChecked();
     await waitFor(() => {
       expect(projects).toHaveAccessibleDescription("Wedding");
     });
-    expect(tags).toHaveAccessibleDescription("Bridal, Couture");
     expect(screen.queryByRole("button", { name: "Assign to project" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save Designer Tags" })).not.toBeInTheDocument();
 
     await user.click(projects);
     expect(projects).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "Assign to project" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Save Designer Tags" })).not.toBeInTheDocument();
 
-    // This browser remembers she left Projects open, and Designer Tags closed.
+    await user.click(screen.getByRole("checkbox", { name: "Workwear" }));
+    await user.click(tags);
+    expect(tags).toHaveAttribute("aria-expanded", "false");
+    expect(tags).toHaveAccessibleDescription("Bridal, Couture");
+    expect(screen.queryByRole("checkbox", { name: "Workwear" })).not.toBeInTheDocument();
+    await user.click(tags);
+    expect(tags).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("checkbox", { name: "Workwear" })).toBeChecked();
+
+    // This browser remembers she left Projects open, and Designer Tags open.
     first.unmount();
     renderRoute(url);
     expect(await screen.findByRole("button", { name: "Projects" })).toHaveAttribute(
@@ -87,7 +94,7 @@ describe("Pattern page", () => {
     );
     expect(screen.getByRole("button", { name: "Designer Tags" })).toHaveAttribute(
       "aria-expanded",
-      "false",
+      "true",
     );
   });
 
@@ -160,7 +167,10 @@ describe("Pattern page", () => {
     const user = userEvent.setup();
     renderRoute("/patterns/2");
 
-    await user.click(await screen.findByRole("button", { name: "Designer Tags" }));
+    expect(await screen.findByRole("button", { name: "Designer Tags" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     expect(await screen.findByRole("checkbox", { name: "Bridal" })).toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "Couture" }));
     await user.type(screen.getByLabelText("Custom Designer Tag"), "Made by Me");

@@ -1,10 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 
-function remembered(key: string): boolean {
+function remembered(key: string): boolean | null {
   try {
-    return window.localStorage.getItem(key) === "open";
+    const value = window.localStorage.getItem(key);
+    return value === "open" ? true : value === "closed" ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -17,7 +18,6 @@ function remember(key: string, open: boolean): void {
 }
 
 /**
- * A section that starts folded away so the PDF is near the top of the page.
  * Its heading is the button that opens it, and a one-line summary shows what is
  * inside while it is closed. This browser remembers whether she left it open.
  */
@@ -25,6 +25,7 @@ export function Disclosure({
   title,
   summary,
   storageKey,
+  defaultOpen = false,
   className = "",
   children,
 }: {
@@ -33,10 +34,12 @@ export function Disclosure({
   summary: ReactNode;
   /** Where this browser remembers whether it was left open. */
   storageKey: string;
+  /** Initial state when this browser has no saved preference. */
+  defaultOpen?: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(() => remembered(storageKey));
+  const [open, setOpen] = useState(() => remembered(storageKey) ?? defaultOpen);
   const contentId = useId();
   const summaryId = useId();
   return (
