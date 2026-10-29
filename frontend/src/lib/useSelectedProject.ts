@@ -4,9 +4,9 @@ const PARAM = "project";
 
 /**
  * The project whose notes the reader shows, kept in the URL (`?project=12`) so a
- * saved link or a reload reopens the same project. Null means pattern notes only.
+ * saved link or a reload reopens the same project.
  * Changing it replaces the history entry: it is a view setting, not a place to go
- * Back to.
+ * Back to. With none, the reader shows the first project the pattern is in.
  */
 export function useSelectedProjectId(): [number | null, (projectId: number | null) => void] {
   const [searchParams, setSearchParams] = useSearchParams();

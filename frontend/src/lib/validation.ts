@@ -4,6 +4,8 @@
  * Messages match the backend's wording where both can produce them.
  */
 
+import { MAX_KIND_NAME_LENGTH } from "./patternKind";
+
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
 
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -52,6 +54,13 @@ export function validateTitle(value: string): string | undefined {
 export function validateDesigner(value: string): string | undefined {
   return value.trim().length > MAX_TITLE_LENGTH
     ? `Designer must be ${String(MAX_TITLE_LENGTH)} characters or fewer.`
+    : undefined;
+}
+
+/** A type she names herself under "Other" is optional but short. */
+export function validateKindName(value: string): string | undefined {
+  return value.trim().length > MAX_KIND_NAME_LENGTH
+    ? `Type names must be ${String(MAX_KIND_NAME_LENGTH)} characters or fewer.`
     : undefined;
 }
 

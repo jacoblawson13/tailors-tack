@@ -23,7 +23,7 @@ import { Button } from "./Button";
 import { ClipsBoard } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
 import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
-import { NotesSidebar } from "./NotesSidebar";
+import { NotesColumns } from "./NotesColumns";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -441,7 +441,8 @@ function PdfPages({
   const [sourceDismissed, setSourceDismissed] = useState(false);
   const outlineRef = useRef<HTMLDivElement>(null);
   const sourceMessageRef = useRef<HTMLParagraphElement>(null);
-  const notesPreferenceKey = viewerPreferenceKey(patternId, "notes");
+  const notesPreferenceKey = viewerPreferenceKey(patternId, "editNotes");
+  const notesHiddenPreferenceKey = viewerPreferenceKey(patternId, "notesHidden");
   const clippingPreferenceKey = viewerPreferenceKey(patternId, "clipping");
   const [aspect, setAspect] = useState(LETTER_ASPECT);
   const [current, setCurrent] = useState(startingPage);
@@ -539,16 +540,24 @@ function PdfPages({
     }
   }
 
-  // The notes sidebar starts closed, so the pages keep the column's full width.
-  const [showNotes, setShowNotes] = useState(() => readViewerPreference(notesPreferenceKey));
+  // Notes are always on show; Edit notes adds the buttons that change them.
+  const [editingNotes, setEditingNotes] = useState(() => readViewerPreference(notesPreferenceKey));
+  // Narrow screens: she can fold the notes sheet down to its tab bar.
+  const [notesHidden, setNotesHidden] = useState(() =>
+    readViewerPreference(notesHiddenPreferenceKey),
+  );
 
   useEffect(() => {
     saveViewerPreference(clippingPreferenceKey, clipping);
   }, [clipping, clippingPreferenceKey]);
 
   useEffect(() => {
-    saveViewerPreference(notesPreferenceKey, showNotes);
-  }, [notesPreferenceKey, showNotes]);
+    saveViewerPreference(notesPreferenceKey, editingNotes);
+  }, [notesPreferenceKey, editingNotes]);
+
+  useEffect(() => {
+    saveViewerPreference(notesHiddenPreferenceKey, notesHidden);
+  }, [notesHiddenPreferenceKey, notesHidden]);
 
   useEffect(() => {
     saveViewerPreference(viewerPreferenceKey(patternId, "drawing"), drawing);
@@ -746,7 +755,10 @@ function PdfPages({
   const progress = Math.round((current / doc.pageCount) * 100);
 
   return (
+    // Wide screens: reach past the page's usual width (up to 80rem) so the pages keep
+    // room between the two notes columns.
     <div
+      className="lg:mx-[calc(50%-min(50vw-1.5rem,40rem))]"
       style={
         {
           "--pdf-toolbar-height": `${String(toolbarHeight)}px`,
@@ -828,16 +840,18 @@ function PdfPages({
             More
           </Button>
           <div className="order-4 flex basis-full items-center gap-1 sm:ml-auto sm:basis-auto">
-            <Button
-              variant={showNotes ? "primary" : "secondary"}
-              aria-pressed={showNotes}
-              className={`!px-2 text-sm sm:!min-h-9 ${showNotes ? "underline decoration-2 underline-offset-4" : ""}`}
-              onClick={() => {
-                setShowNotes(!showNotes);
-              }}
-            >
-              Notes
-            </Button>
+            {online && (
+              <Button
+                variant={editingNotes ? "primary" : "secondary"}
+                aria-pressed={editingNotes}
+                className={`!px-2 text-sm sm:!min-h-9 ${editingNotes ? "underline decoration-2 underline-offset-4" : ""}`}
+                onClick={() => {
+                  setEditingNotes(!editingNotes);
+                }}
+              >
+                Edit notes
+              </Button>
+            )}
             {online && (
               <Button
                 variant={drawing ? "primary" : "secondary"}
@@ -1025,16 +1039,13 @@ function PdfPages({
           )}
         </div>
       </div>
-      {/* Wide screens: the notes sit beside the pages. Narrow ones: a sheet along the bottom. */}
-      <div
-        className={
-          showNotes ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6" : ""
-        }
-      >
+      {/* Wide screens: project notes left of the pages, pattern notes right. Narrow
+          ones: a sheet along the bottom. */}
+      <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)_14rem] lg:items-start lg:gap-4">
         {/* Pages zoomed wider than the column scroll sideways inside this box. While the
           bottom sheet is open, extra space lets the last page scroll up past it. */}
         <div
-          className={`mt-4 space-y-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] ${showNotes ? "pb-[45dvh] lg:pb-2" : "pb-2"}`}
+          className={`mt-4 space-y-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] pb-[45dvh] lg:col-start-2 lg:row-start-1 lg:pb-2`}
         >
           {pageNumbers.map((pageNumber) => (
             <PdfPageView
@@ -1069,7 +1080,7 @@ function PdfPages({
                   aria-label={`Where “${outlinedClip.title ?? "Untitled clip"}” was clipped`}
                   // Dashed, not just coloured. The margins keep it clear of the sticky
                   // toolbar and, on narrow screens, the notes sheet.
-                  className={`pointer-events-none absolute scroll-mt-32 rounded-sm border-4 border-dashed border-thread shadow-[0_0_0_2px_white] ${showNotes ? "scroll-mb-[45dvh] lg:scroll-mb-0" : ""}`}
+                  className={`pointer-events-none absolute scroll-mt-32 rounded-sm border-4 border-dashed border-thread shadow-[0_0_0_2px_white] scroll-mb-[45dvh] lg:scroll-mb-0`}
                   style={{
                     left: `${String(outlinedClip.x * 100)}%`,
                     top: `${String(outlinedClip.y * 100)}%`,
@@ -1116,14 +1127,14 @@ function PdfPages({
         {/* The sheet sits above the sticky toolbar (z-40): while the toolbar is still in
             the page flow it can lie across the sheet, which would hide the sheet's
             buttons. Scrolling the page brings the toolbar back up to the top. */}
-        {showNotes && (
-          <NotesSidebar
-            patternId={patternId}
-            currentPage={current}
-            onShowPage={showPage}
-            className="fixed inset-x-0 bottom-0 z-[45] max-h-[45dvh] overflow-y-auto border-t border-ink/20 bg-paper p-4 shadow-lg lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:z-0 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:shadow-none"
-          />
-        )}
+        <NotesColumns
+          patternId={patternId}
+          currentPage={current}
+          editing={editingNotes}
+          sheetHidden={notesHidden}
+          onSheetHiddenChange={setNotesHidden}
+          onShowPage={showPage}
+        />
       </div>
     </div>
   );

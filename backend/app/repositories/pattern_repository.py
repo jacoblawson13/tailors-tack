@@ -114,6 +114,19 @@ class PatternRepository:
         )
         return list(self._db.scalars(statement))
 
+    def kind_names_for_owner(self, owner_id: int) -> list[str]:
+        """Every name she gave an "other" PDF in her library, repeats included."""
+        statement = (
+            select(Pattern.kind_name)
+            .where(
+                Pattern.owner_id == owner_id,
+                Pattern.deleted_at.is_(None),
+                Pattern.kind_name.is_not(None),
+            )
+            .order_by(Pattern.id)
+        )
+        return [name for name in self._db.scalars(statement) if name is not None]
+
     def list_expired(self, *, cutoff: datetime) -> list[Pattern]:
         """Every user's patterns deleted at or before `cutoff`. For the clean-up only."""
         statement = select(Pattern).where(Pattern.deleted_at <= cutoff).order_by(Pattern.id)

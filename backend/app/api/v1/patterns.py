@@ -4,12 +4,14 @@ from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from starlette.responses import FileResponse
 
 from app.api.v1.dependencies import CurrentUser, PatternServiceDep
-from app.models.pattern import PatternSort
+from app.models.pattern import PatternKind, PatternSort
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.pattern import (
     Designer,
     DesignerTagRead,
     DesignerTags,
+    KindName,
+    KindNameRead,
     PatternDesignerTags,
     PatternRead,
     PatternRestore,
@@ -42,6 +44,10 @@ def upload_pattern(
     service: PatternServiceDep,
     designer: Annotated[Designer, Form(examples=["Elliott Makes"])] = None,
     designer_tags: Annotated[DesignerTags | None, Form()] = None,
+    kind: Annotated[PatternKind, Form(description="What the PDF is.")] = PatternKind.PATTERN,
+    kind_name: Annotated[
+        KindName, Form(description='Her name for an "other" PDF. Ignored for the other kinds.')
+    ] = None,
 ) -> PatternRead:
     """Add a PDF to the signed-in user's library."""
     pattern = service.upload(
@@ -49,11 +55,32 @@ def upload_pattern(
         title=title,
         designer=designer,
         designer_tags=designer_tags or [],
+        kind=kind,
+        kind_name=kind_name,
         filename=file.filename,
         stream=file.file,
     )
     response.headers["Location"] = f"/api/v1/patterns/{pattern.id}"
     return PatternRead.model_validate(pattern)
+
+
+@router.get("/kind-names")
+def list_kind_names(
+    user: CurrentUser,
+    service: PatternServiceDep,
+    q: Annotated[str | None, Query(max_length=200, description="Search her own types.")] = None,
+    sort: Literal["name"] = "name",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> Page[KindNameRead]:
+    """Types she named herself, from the signed-in user's PDFs in her library."""
+    result = service.list_kind_names(user, q=q, page=page, page_size=page_size)
+    return Page[KindNameRead](
+        items=[KindNameRead(name=name) for name in result.items],
+        total=result.total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/designer-tags")
@@ -121,13 +148,15 @@ def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep)
 def update_pattern(
     pattern_id: int, body: PatternUpdate, user: CurrentUser, service: PatternServiceDep
 ) -> PatternRead:
-    """Change a pattern's title or designer. Fields left out stay as they were."""
+    """Change a pattern's title, designer or kind. Fields left out stay as they were."""
     pattern = service.update(
         user,
         pattern_id,
         title=body.title,
         designer=body.designer,
         designer_set="designer" in body.model_fields_set,
+        kind=body.kind,
+        kind_name=body.kind_name,
     )
     return PatternRead.model_validate(pattern)
 

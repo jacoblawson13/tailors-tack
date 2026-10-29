@@ -1,7 +1,9 @@
 import { Link } from "react-router";
 
 import { startDrag } from "../lib/dragData";
+import type { PatternKind } from "../lib/patternKind";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
+import { KindBadge } from "./KindBadge";
 import { PatternPreview } from "./PatternPreview";
 
 /**
@@ -12,6 +14,8 @@ export function PatternTile({
   patternId,
   title,
   detail,
+  kind,
+  kindName,
   fromProjectId,
   menuItems,
 }: {
@@ -19,6 +23,10 @@ export function PatternTile({
   title: string;
   /** A second line, such as the designer or the size she cut. */
   detail: string;
+  /** What the PDF is: pattern, instructions and so on. */
+  kind: PatternKind;
+  /** Her own name for an "other" PDF, if she gave one. */
+  kindName: string | null;
   /** The project this tile is shown in. */
   fromProjectId: number;
   menuItems: MenuItem[];
@@ -37,7 +45,8 @@ export function PatternTile({
       className="flex items-center gap-2 rounded-card border border-line bg-surface p-3 shadow-card"
     >
       <Link
-        to={`/patterns/${String(patternId)}`}
+        // Opened from a folder, the pattern shows that project's notes beside the PDF.
+        to={`/patterns/${String(patternId)}?project=${String(fromProjectId)}`}
         draggable={false}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
       >
@@ -46,7 +55,10 @@ export function PatternTile({
           <span className="block font-semibold break-words text-thread underline underline-offset-4">
             {title}
           </span>
-          <span className="block text-sm text-muted">{detail}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+            <KindBadge kind={kind} kindName={kindName} />
+            {detail}
+          </span>
         </span>
       </Link>
       <MenuButton menu={menu} label={`More for ${title}`} />

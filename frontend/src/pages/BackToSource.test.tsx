@@ -274,10 +274,10 @@ describe("Show in PDF from the whole-library clip results", () => {
   });
 });
 
-describe("Show in PDF from a note in the sidebar", () => {
+describe("Show in PDF from a note beside the PDF", () => {
   async function openNotes(user: UserEvent) {
     renderRoute(`/patterns/${String(PATTERN)}`);
-    await user.click(await screen.findByRole("button", { name: "Notes" }));
+    await user.click(await screen.findByRole("button", { name: "Edit notes" }));
   }
 
   it("brings the note's page into view", async () => {
@@ -293,7 +293,7 @@ describe("Show in PDF from a note in the sidebar", () => {
     await user.click(screen.getByRole("button", { name: "Show in PDF, page 3" }));
 
     expect(scrollIntoView.mock.contexts).toContain(third);
-    expect(screen.getByRole("complementary", { name: "Notes for page 3" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Pattern notes, page 3" })).toBeVisible();
   });
 
   it("takes her back to the page of a note she's writing beside, by keyboard", async () => {
@@ -305,7 +305,7 @@ describe("Show in PDF from a note in the sidebar", () => {
     scrollMiddleTo(third);
     await screen.findByText("Ease the sleeve");
     // Writing a note keeps the sidebar on page 3 while she scrolls back to page 1.
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    await user.click(screen.getByRole("button", { name: "Add a pattern note" }));
     scrollMiddleTo(await page(1));
     expect(await screen.findByText(/^You’re reading page 1\./)).toBeVisible();
     scrollIntoView.mockClear();

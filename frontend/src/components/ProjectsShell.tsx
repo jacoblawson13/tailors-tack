@@ -94,7 +94,11 @@ export function useItemMenus(
     pattern: { id: number; title: string; size: string | null },
     inProject: { id: number; name: string },
   ): MenuItem[] => [
-    { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
+    {
+      label: "Open",
+      onSelect: () =>
+        void navigate(`/patterns/${String(pattern.id)}?project=${String(inProject.id)}`),
+    },
     {
       label: "Add to projects…",
       onSelect: () => {

@@ -5,7 +5,7 @@ No HTTP here. The service receives a plain binary stream and plain values.
 """
 
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
@@ -20,7 +20,7 @@ from app.core.errors import (
     PatternNotDeletedError,
     PatternNotFoundError,
 )
-from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternSort
+from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternKind, PatternSort
 from app.models.types import utc_now
 from app.models.user import User
 from app.models.whiteboard import DEFAULT_WHITEBOARD_NAME, Whiteboard
@@ -42,6 +42,26 @@ PDF_MARKER_WINDOW = 1024
 class DesignerTagPage:
     items: list[str]
     total: int
+
+
+def _distinct_page(
+    names: Iterable[str], *, q: str | None, page: int, page_size: int
+) -> DesignerTagPage:
+    """One page of names, each once ignoring case (first spelling wins), A to Z."""
+    by_key: dict[str, str] = {}
+    for name in names:
+        by_key.setdefault(name.casefold(), name)
+    found = sorted(by_key.values(), key=str.casefold)
+    if q:
+        needle = q.casefold()
+        found = [name for name in found if needle in name.casefold()]
+    start = (page - 1) * page_size
+    return DesignerTagPage(items=found[start : start + page_size], total=len(found))
+
+
+def _kind_name_for(kind: PatternKind, kind_name: str | None) -> str | None:
+    """Only an "other" PDF carries her own name for its type."""
+    return kind_name if kind == PatternKind.OTHER else None
 
 
 def _clean_filename(raw: str | None) -> str:
@@ -73,6 +93,8 @@ class PatternService:
         filename: str | None,
         stream: BinaryIO,
         designer_tags: list[str] | None = None,
+        kind: PatternKind = PatternKind.PATTERN,
+        kind_name: str | None = None,
     ) -> Pattern:
         # Cheapest checks first, so a refused upload never writes to disk.
         if self._patterns.title_exists_for_owner(owner.id, title):
@@ -96,6 +118,8 @@ class PatternService:
                     title=title,
                     designer=designer,
                     designer_tags=designer_tags or [],
+                    kind=kind,
+                    kind_name=_kind_name_for(kind, kind_name),
                     file_key=stored.key,
                     file_size_bytes=stored.size_bytes,
                     original_filename=_clean_filename(filename),
@@ -147,8 +171,10 @@ class PatternService:
         title: str | None,
         designer: str | None,
         designer_set: bool,
+        kind: PatternKind | None = None,
+        kind_name: str | None = None,
     ) -> Pattern:
-        """Change a pattern's title or designer. A field left out stays as it was.
+        """Change a pattern's title, designer or kind. A field left out stays as it was.
 
         Titles stay unique in her library, as at upload.
         """
@@ -161,6 +187,9 @@ class PatternService:
             pattern.title = title
         if designer_set:
             pattern.designer = designer
+        if kind is not None:
+            pattern.kind = kind
+            pattern.kind_name = _kind_name_for(kind, kind_name)
         self._db.commit()
         return pattern
 
@@ -176,18 +205,22 @@ class PatternService:
         self, owner: User, *, q: str | None, page: int, page_size: int
     ) -> DesignerTagPage:
         """Return distinct tags still used on the owner's active patterns."""
-        tags_by_key: dict[str, str] = {}
-        for pattern_tags in self._patterns.designer_tags_for_owner(owner.id):
-            for tag in pattern_tags:
-                tags_by_key.setdefault(tag.casefold(), tag)
+        tags = (
+            tag
+            for pattern_tags in self._patterns.designer_tags_for_owner(owner.id)
+            for tag in pattern_tags
+        )
+        return _distinct_page(tags, q=q, page=page, page_size=page_size)
 
-        tags = sorted(tags_by_key.values(), key=str.casefold)
-        if q:
-            needle = q.casefold()
-            tags = [tag for tag in tags if needle in tag.casefold()]
-        total = len(tags)
-        start = (page - 1) * page_size
-        return DesignerTagPage(items=tags[start : start + page_size], total=total)
+    def list_kind_names(
+        self, owner: User, *, q: str | None, page: int, page_size: int
+    ) -> DesignerTagPage:
+        """Types she named herself that a PDF in her library still uses.
+
+        Like Designer Tags, a name is offered again only while some PDF has it.
+        """
+        names = self._patterns.kind_names_for_owner(owner.id)
+        return _distinct_page(names, q=q, page=page, page_size=page_size)
 
     def update_reading_position(self, owner: User, pattern_id: int, page: int) -> Pattern:
         """Save the last page viewed for one of the owner's patterns."""

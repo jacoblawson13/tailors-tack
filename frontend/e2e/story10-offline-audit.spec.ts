@@ -11,7 +11,7 @@ async function createAccount(page: Page, suffix: string): Promise<void> {
   await page.getByLabel("Email").fill(`audit_${suffix}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 }
 
 async function changePage(page: Page, target: number): Promise<void> {
@@ -24,13 +24,13 @@ async function changePage(page: Page, target: number): Promise<void> {
   await page.getByRole("textbox", { name: "Go to page" }).fill(String(target));
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(
-    page.getByRole("complementary", { name: `Notes for page ${String(target)}` }),
+    page.getByRole("complementary", { name: `Pattern notes, page ${String(target)}` }),
   ).toBeVisible();
 }
 
 async function addNote(page: Page, pageNumber: number, content: string): Promise<void> {
-  await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByLabel(`New note for page ${String(pageNumber)}`).fill(content);
+  await page.getByRole("button", { name: "Add a pattern note" }).click();
+  await page.getByLabel(`New pattern note for page ${String(pageNumber)}`).fill(content);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(content)).toBeVisible();
 }
@@ -76,9 +76,9 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Pattern PDF").setInputFiles(twoPagePdf);
-  await page.getByRole("button", { name: "Upload pattern" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
   const listResponse = await page.request.get("/api/v1/patterns");
   expect(listResponse.ok()).toBe(true);
   const library = (await listResponse.json()) as { items: { id: number; title: string }[] };
@@ -87,7 +87,7 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
 
   await page.goto(`/patterns/${String(found.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByRole("button", { name: "Notes" }).click();
+  await page.getByRole("button", { name: "Edit notes" }).click();
   await addNote(page, 1, firstNote);
   await changePage(page, 2);
   await addNote(page, 2, secondNote);
@@ -107,13 +107,13 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   await reopened.goto(`/patterns?multi_page_offline=${unique}`);
   await reopened.getByRole("link", { name: title }).click();
   await expect(reopened.getByRole("heading", { name: title })).toBeVisible();
-  const notesToggle = reopened.getByRole("button", { name: "Notes" });
-  if ((await notesToggle.getAttribute("aria-pressed")) !== "true") await notesToggle.click();
+  // Notes are always on show; offline there is no Edit notes to turn on.
+  await expect(reopened.getByRole("button", { name: "Edit notes" })).toHaveCount(0);
   await expect(reopened.getByText(firstNote)).toBeVisible();
   await changePage(reopened, 2);
   await expect(reopened.getByText(secondNote)).toBeVisible();
   await expect(reopened.getByText("Notes are read-only while offline.")).toBeVisible();
-  await expect(reopened.getByRole("button", { name: "Add a note" })).toHaveCount(0);
+  await expect(reopened.getByRole("button", { name: "Add a pattern note" })).toHaveCount(0);
   await context.setOffline(false);
 });
 
@@ -128,9 +128,9 @@ test("offline storage unavailable: the reader does not falsely claim it was save
   await createAccount(page, unique);
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Pattern PDF").setInputFiles(twoPagePdf);
-  await page.getByRole("button", { name: "Upload pattern" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
   const listResponse = await page.request.get("/api/v1/patterns");
   expect(listResponse.ok()).toBe(true);
   const library = (await listResponse.json()) as { items: { id: number; title: string }[] };

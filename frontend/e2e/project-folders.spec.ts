@@ -20,12 +20,12 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
     await page.getByLabel("Email").fill(`folders_${run}@example.com`);
     await page.getByLabel("Password").fill("knit2purl2!");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("heading", { name: "No patterns yet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
 
     await page.goto("/patterns/new");
     await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("Pattern PDF").setInputFiles(samplePdf);
-    await page.getByRole("button", { name: "Upload pattern" }).click();
+    await page.getByLabel("PDF file").setInputFiles(samplePdf);
+    await page.getByRole("button", { name: "Upload PDF" }).click();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
   });
 
@@ -46,11 +46,11 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
   });
 
   await test.step("add the pattern to the inner folder", async () => {
-    await page.getByRole("button", { name: "Add patterns" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add patterns to “Dresses”" });
+    await page.getByRole("button", { name: "Add from library" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add from library to “Dresses”" });
     await dialog.getByRole("checkbox", { name: title }).check();
-    await dialog.getByRole("button", { name: "Add 1 pattern" }).click();
-    await expect(page.getByRole("list", { name: "Patterns" }).getByText(title)).toBeVisible();
+    await dialog.getByRole("button", { name: "Add 1 PDF" }).click();
+    await expect(page.getByRole("list", { name: "Files" }).getByText(title)).toBeVisible();
   });
 
   await test.step("delete the outer folder; the pattern goes to Recently Deleted", async () => {

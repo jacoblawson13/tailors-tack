@@ -48,7 +48,7 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   await page.getByLabel("Email").fill(`offline_${unique}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const profileResponse = await page.request.get("/api/v1/users/me");
   expect(profileResponse.ok()).toBeTruthy();
@@ -56,9 +56,9 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(`Offline sample ${unique}`);
-  await page.getByLabel("Pattern PDF").setInputFiles(samplePdf);
-  await page.getByRole("button", { name: "Upload pattern" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await page.getByLabel("PDF file").setInputFiles(samplePdf);
+  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const libraryResponse = await page.request.get("/api/v1/patterns");
   expect(libraryResponse.ok()).toBeTruthy();
@@ -69,9 +69,9 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   if (!pattern) throw new Error("The uploaded pattern was not found.");
 
   await page.goto(`/patterns/${String(pattern.id)}`);
-  await page.getByRole("button", { name: "Notes" }).click();
-  await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByLabel("New note for page 1").fill("Remember the seam allowance");
+  await page.getByRole("button", { name: "Edit notes" }).click();
+  await page.getByRole("button", { name: "Add a pattern note" }).click();
+  await page.getByLabel("New pattern note for page 1").fill("Remember the seam allowance");
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Remember the seam allowance")).toBeVisible();
 
@@ -85,15 +85,14 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
 
   // Leave the reader so its PDF leaves the in-memory query cache, then reopen
   // through client-side navigation while offline. That exercises the IDB fallback.
-  await page.getByRole("button", { name: "My patterns" }).click();
+  await page.getByRole("button", { name: "My library" }).click();
   await page.getByRole("button", { name: "Leave", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
   await page.context().setOffline(true);
   await page.getByRole("link", { name: `Offline sample ${unique}` }).click();
   await expect(page.getByRole("heading", { name: `Offline sample ${unique}` })).toBeVisible();
-  // The viewer remembers that Notes was open. Clicking it again would close the sidebar.
-  await expect(page.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("complementary", { name: "Notes for page 1" })).toContainText(
+  // Notes are always on show beside the PDF, offline too.
+  await expect(page.getByRole("complementary", { name: "Pattern notes, page 1" })).toContainText(
     "Remember the seam allowance",
   );
   await page.context().setOffline(false);

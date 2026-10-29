@@ -21,7 +21,15 @@ PROJECT_FIELDS = {
     "deleted_at",
     "purge_at",
 }
-FILED_FIELDS = {"project_id", "pattern_id", "pattern_title", "size", "created_at"}
+FILED_FIELDS = {
+    "project_id",
+    "pattern_id",
+    "pattern_title",
+    "pattern_kind",
+    "pattern_kind_name",
+    "size",
+    "created_at",
+}
 
 
 @pytest.fixture
@@ -151,6 +159,37 @@ async def test_filing_a_pattern_returns_201_with_location(
     )
     assert response.headers["location"] == f"{_patterns(project['id'])}/{dress_id}"
     assert (await client.get(response.headers["location"])).json() == data
+
+
+async def test_a_projects_pattern_and_its_instructions_each_say_what_they_are(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    # Product owner, 2026-10-29: instructions usually come as their own PDF.
+    steps_id = (
+        await upload(client, title="Chloe instructions", filename="steps.pdf", kind="instructions")
+    ).json()["id"]
+    chart_id = (
+        await upload(
+            client,
+            title="Chloe yardage",
+            filename="chart.pdf",
+            kind="other",
+            kind_name="Fabric chart",
+        )
+    ).json()["id"]
+    project = await _project(client, name="Chloe for Fall")
+    for pattern_id in (dress_id, steps_id, chart_id):
+        await client.post(_patterns(project["id"]), json={"pattern_id": pattern_id})
+
+    listed = (await client.get(_patterns(project["id"]), params={"sort": "title"})).json()
+
+    assert [
+        (f["pattern_title"], f["pattern_kind"], f["pattern_kind_name"]) for f in listed["items"]
+    ] == [
+        ("Chloe Dress", "pattern", None),
+        ("Chloe instructions", "instructions", None),
+        ("Chloe yardage", "other", "Fabric chart"),
+    ]
 
 
 async def test_one_project_holds_several_patterns_and_each_shows_on_its_pattern_page(

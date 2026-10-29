@@ -2,6 +2,7 @@ import { Alert } from "../components/Alert";
 import { DesignerTagsField } from "../components/DesignerTagsField";
 import { Disclosure } from "../components/Disclosure";
 import { EditPatternDialog } from "../components/EditPatternDialog";
+import { KindBadge } from "../components/KindBadge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type BlockerFunction, Link, useBlocker, useNavigate, useParams } from "react-router";
 
@@ -166,14 +167,15 @@ function Pattern({ id }: { id: number }) {
           void navigate("/patterns");
         }}
       >
-        <span aria-hidden="true">←&nbsp;</span>My patterns
+        <span aria-hidden="true">←&nbsp;</span>My library
       </button>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 id="pattern-heading" className="text-2xl font-semibold break-words">
             {pattern.data.title}
           </h1>
-          <p className="text-muted">
+          <p className="flex flex-wrap items-center gap-x-2 text-muted">
+            <KindBadge kind={pattern.data.kind} kindName={pattern.data.kind_name} />
             {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
           </p>
         </div>

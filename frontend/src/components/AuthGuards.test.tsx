@@ -28,13 +28,13 @@ describe("signing in and out", () => {
     await user.type(screen.getByLabelText("Username or email"), "other_reader");
     await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await screen.findByRole("heading", { name: "My patterns" });
+    await screen.findByRole("heading", { name: "My library" });
     await user.click(
       within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
-        name: "Add pattern",
+        name: "Add PDF",
       }),
     );
-    await screen.findByRole("heading", { name: "Add a pattern" });
+    await screen.findByRole("heading", { name: "Add a PDF" });
     expect(screen.queryByRole("checkbox", { name: "Private studio tag" })).not.toBeInTheDocument();
   });
 
@@ -51,7 +51,7 @@ describe("signing in and out", () => {
     await user.type(screen.getByLabelText("Username or email"), "other_reader");
     await user.type(screen.getByLabelText("Password"), TEST_PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Pattern 1" })).not.toBeInTheDocument();
   });
 
@@ -59,14 +59,14 @@ describe("signing in and out", () => {
     renderRoute("/patterns");
 
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "My patterns" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "My library" })).not.toBeInTheDocument();
   });
 
   it("opens the library at / when signed in", async () => {
     seedUser();
     renderRoute("/");
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
   it("shows a status message while checking the session", async () => {
@@ -96,14 +96,14 @@ describe("signing in and out", () => {
     fail = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
   it("signs out and returns to the sign-in page", async () => {
     seedUser();
     const user = userEvent.setup();
     renderRoute("/patterns");
-    await screen.findByRole("heading", { name: "My patterns" });
+    await screen.findByRole("heading", { name: "My library" });
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
@@ -117,7 +117,7 @@ describe("signing in and out", () => {
     server.use(http.delete("*/api/v1/sessions/current", () => HttpResponse.error()));
     const user = userEvent.setup();
     renderRoute("/patterns");
-    await screen.findByRole("heading", { name: "My patterns" });
+    await screen.findByRole("heading", { name: "My library" });
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
@@ -132,6 +132,6 @@ describe("signing in and out", () => {
 
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Go to the home page" }));
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 });

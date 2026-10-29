@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
@@ -18,36 +18,60 @@ function seedOwnPattern(): void {
   seedPatterns(1, owner.id);
 }
 
-/** Open the pattern and the notes sidebar. Returns the sidebar. */
+/** Open the pattern and turn on Edit notes. Returns the pattern notes column. */
 async function openNotes(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN)}`);
-  await user.click(await screen.findByRole("button", { name: "Notes" }));
-  return screen.getByRole("complementary", { name: /^Notes for page/ });
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+  return sidebar();
 }
 
 async function scrollToPage(pageNumber: number) {
   scrollMiddleTo(await screen.findByRole("figure", { name: `Page ${String(pageNumber)} of 3` }));
 }
 
-const sidebar = () => screen.getByRole("complementary", { name: /^Notes for page/ });
+const sidebar = () => screen.getByRole("complementary", { name: /^Pattern notes/ });
 
-describe("Opening the notes sidebar", () => {
-  it("is closed at first, and the Notes button opens and closes it", async () => {
+describe("The notes beside the PDF", () => {
+  it("shows the page's notes read-only at first, and Edit notes adds the buttons", async () => {
     seedOwnPattern();
+    seedNote(PATTERN, { body: "Always on show" });
     const user = userEvent.setup();
     renderRoute(`/patterns/${String(PATTERN)}`);
 
-    const toggle = await screen.findByRole("button", { name: "Notes" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    const notes = await screen.findByRole("complementary", { name: "Pattern notes, page 1" });
+    expect(await within(notes).findByText("Always on show")).toBeVisible();
+    expect(within(notes).getByRole("button", { name: "Show in PDF, page 1" })).toBeVisible();
+    expect(within(notes).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(
+      within(notes).queryByRole("button", { name: "Add a pattern note" }),
+    ).not.toBeInTheDocument();
 
+    const toggle = screen.getByRole("button", { name: "Edit notes" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("complementary", { name: "Notes for page 1" })).toBeVisible();
+    expect(within(notes).getByRole("button", { name: "Edit" })).toBeVisible();
+    expect(within(notes).getByRole("button", { name: "Add a pattern note" })).toBeVisible();
 
     await user.click(toggle);
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(within(notes).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(within(notes).getByText("Always on show")).toBeVisible();
     expect(screen.getAllByRole("figure")).toHaveLength(3);
+  });
+
+  it("drops a half-written note when Edit notes is turned off", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    const notes = await openNotes(user);
+
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
+    await user.type(within(notes).getByLabelText("New pattern note for page 1"), "Half done");
+    await user.click(screen.getByRole("button", { name: "Edit notes" }));
+    await user.click(screen.getByRole("button", { name: "Edit notes" }));
+
+    expect(within(notes).queryByLabelText("New pattern note for page 1")).not.toBeInTheDocument();
+    expect(within(notes).getByRole("button", { name: "Add a pattern note" })).toBeVisible();
+    expect(fake.notes).toEqual([]);
   });
 
   it("says it is loading until the notes arrive", async () => {
@@ -55,12 +79,13 @@ describe("Opening the notes sidebar", () => {
     seedNote(PATTERN, { body: "Arrived" });
     server.use(
       http.get(NOTES_URL, async () => {
-        await delay(50);
+        await delay(300);
         return undefined; // Fall through to the normal handler.
       }),
     );
-    const user = userEvent.setup();
-    const notes = await openNotes(user);
+    // Notes load as soon as the PDF opens, with nothing to turn on.
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    const notes = await screen.findByRole("complementary", { name: "Pattern notes, page 1" });
 
     expect(within(notes).getByText("Loading notes…")).toBeVisible();
     expect(await within(notes).findByText("Arrived")).toBeVisible();
@@ -72,7 +97,7 @@ describe("Opening the notes sidebar", () => {
     const user = userEvent.setup();
     const notes = await openNotes(user);
 
-    expect(await within(notes).findByText("No notes on this page yet.")).toBeVisible();
+    expect(await within(notes).findByText("No pattern notes on this page.")).toBeVisible();
     expect(within(notes).queryByText("Only on page 2")).not.toBeInTheDocument();
   });
 
@@ -137,7 +162,7 @@ describe("Following the page she is reading", () => {
 
     await scrollToPage(2);
 
-    expect(screen.getByRole("heading", { name: "Notes for page 2" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Pattern notes, page 2" })).toBeVisible();
     expect(await within(sidebar()).findByText("Page 2 note")).toBeVisible();
     expect(within(sidebar()).queryByText("Page 1 note")).not.toBeInTheDocument();
   });
@@ -151,7 +176,9 @@ describe("Following the page she is reading", () => {
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.type(screen.getByRole("textbox", { name: "Go to page" }), "3{Enter}");
 
-    expect(await screen.findByRole("heading", { name: "Notes for page 3" })).toBeVisible();
+    expect(
+      await screen.findByRole("complementary", { name: "Pattern notes, page 3" }),
+    ).toBeVisible();
     expect(await within(sidebar()).findByText("Page 3 note")).toBeVisible();
   });
 
@@ -166,7 +193,9 @@ describe("Following the page she is reading", () => {
 
     const notes = await openNotes(user);
 
-    expect(await screen.findByRole("heading", { name: "Notes for page 3" })).toBeVisible();
+    expect(
+      await screen.findByRole("complementary", { name: "Pattern notes, page 3" }),
+    ).toBeVisible();
     expect(await within(notes).findByText("Page 3 note")).toBeVisible();
     expect(within(notes).queryByText("Page 1 note")).not.toBeInTheDocument();
   });
@@ -179,11 +208,14 @@ describe("Cross-device notes (AT-5.3)", () => {
 
     const firstDevice = renderRoute(`/patterns/${String(PATTERN)}`);
 
-    await user.click(await screen.findByRole("button", { name: "Notes" }));
-    const firstNotes = screen.getByRole("complementary", { name: /^Notes for page/ });
+    await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+    const firstNotes = sidebar();
 
-    await user.click(within(firstNotes).getByRole("button", { name: "Add a note" }));
-    await user.type(within(firstNotes).getByLabelText("New note for page 1"), "Made on the laptop");
+    await user.click(within(firstNotes).getByRole("button", { name: "Add a pattern note" }));
+    await user.type(
+      within(firstNotes).getByLabelText("New pattern note for page 1"),
+      "Made on the laptop",
+    );
     await user.click(within(firstNotes).getByRole("button", { name: "Save note" }));
 
     expect(await within(firstNotes).findByText("Made on the laptop")).toBeVisible();
@@ -193,16 +225,9 @@ describe("Cross-device notes (AT-5.3)", () => {
 
     renderRoute(`/patterns/${String(PATTERN)}`);
 
-    const secondDeviceNotesButton = await screen.findByRole("button", { name: "Notes" });
-    expect(secondDeviceNotesButton).toHaveAttribute("aria-pressed", "false");
-
-    await user.click(secondDeviceNotesButton);
-
-    const secondNotes = screen.getByRole("complementary", {
-      name: /^Notes for page/,
-    });
-
-    expect(await within(secondNotes).findByText("Made on the laptop")).toBeVisible();
+    // Read-only on the second device: nothing to turn on to see it.
+    expect(await screen.findByRole("button", { name: "Edit notes", pressed: false })).toBeVisible();
+    expect(await within(sidebar()).findByText("Made on the laptop")).toBeVisible();
   });
 });
 
@@ -213,15 +238,15 @@ describe("Adding a note (AT-5.1)", () => {
     const notes = await openNotes(user);
     await scrollToPage(2);
 
-    await user.click(within(notes).getByRole("button", { name: "Add a note" }));
-    const box = within(notes).getByLabelText("New note for page 2");
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
+    const box = within(notes).getByLabelText("New pattern note for page 2");
     expect(box).toHaveFocus();
     await user.type(box, "  Used a 1 cm seam allowance  ");
     await user.click(within(notes).getByRole("button", { name: "Save note" }));
 
     expect(await within(notes).findByText("Note saved.")).toHaveFocus();
     expect(within(notes).getByText("Used a 1 cm seam allowance")).toBeVisible();
-    expect(within(notes).queryByLabelText("New note for page 2")).not.toBeInTheDocument();
+    expect(within(notes).queryByLabelText("New pattern note for page 2")).not.toBeInTheDocument();
     expect(fake.notes.map(({ page_number, body }) => ({ page_number, body }))).toEqual([
       { page_number: 2, body: "Used a 1 cm seam allowance" },
     ]);
@@ -232,13 +257,13 @@ describe("Adding a note (AT-5.1)", () => {
     seedNote(PATTERN, { page_number: 2, body: "Page 2 note" });
     const user = userEvent.setup();
     const notes = await openNotes(user);
-    await within(notes).findByText("No notes on this page yet.");
+    await within(notes).findByText("No pattern notes on this page.");
 
-    await user.click(within(notes).getByRole("button", { name: "Add a note" }));
-    await user.type(within(notes).getByLabelText("New note for page 1"), "Fold line");
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
+    await user.type(within(notes).getByLabelText("New pattern note for page 1"), "Fold line");
     await scrollToPage(2);
 
-    expect(screen.getByRole("heading", { name: "Notes for page 1" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Pattern notes, page 1" })).toBeVisible();
     expect(
       within(notes).getByText(
         "You’re reading page 2. Finish with this note to see that page’s notes.",
@@ -247,7 +272,9 @@ describe("Adding a note (AT-5.1)", () => {
 
     await user.click(within(notes).getByRole("button", { name: "Save note" }));
 
-    expect(await screen.findByRole("heading", { name: "Notes for page 2" })).toBeVisible();
+    expect(
+      await screen.findByRole("complementary", { name: "Pattern notes, page 2" }),
+    ).toBeVisible();
     expect(await within(sidebar()).findByText("Page 2 note")).toBeVisible();
     expect(fake.notes.at(-1)).toMatchObject({ page_number: 1, body: "Fold line" });
   });
@@ -257,11 +284,11 @@ describe("Adding a note (AT-5.1)", () => {
     const user = userEvent.setup();
     const notes = await openNotes(user);
 
-    await user.click(within(notes).getByRole("button", { name: "Add a note" }));
-    await user.type(within(notes).getByLabelText("New note for page 1"), "   ");
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
+    await user.type(within(notes).getByLabelText("New pattern note for page 1"), "   ");
     await user.click(within(notes).getByRole("button", { name: "Save note" }));
 
-    const box = within(notes).getByLabelText("New note for page 1");
+    const box = within(notes).getByLabelText("New pattern note for page 1");
     expect(box).toHaveAttribute("aria-invalid", "true");
     expect(box).toHaveAccessibleDescription(
       expect.stringContaining("Write something before saving the note."),
@@ -275,11 +302,11 @@ describe("Adding a note (AT-5.1)", () => {
     const user = userEvent.setup();
     const notes = await openNotes(user);
 
-    await user.click(within(notes).getByRole("button", { name: "Add a note" }));
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
     await user.paste("x".repeat(2001));
     await user.click(within(notes).getByRole("button", { name: "Save note" }));
 
-    expect(within(notes).getByLabelText("New note for page 1")).toHaveAccessibleDescription(
+    expect(within(notes).getByLabelText("New pattern note for page 1")).toHaveAccessibleDescription(
       expect.stringContaining("Notes can be at most 2,000 characters. This one has 2,001."),
     );
     expect(fake.notes).toEqual([]);
@@ -291,14 +318,16 @@ describe("Adding a note (AT-5.1)", () => {
     const user = userEvent.setup();
     const notes = await openNotes(user);
 
-    await user.click(within(notes).getByRole("button", { name: "Add a note" }));
-    await user.type(within(notes).getByLabelText("New note for page 1"), "Don't lose me");
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
+    await user.type(within(notes).getByLabelText("New pattern note for page 1"), "Don't lose me");
     await user.click(within(notes).getByRole("button", { name: "Save note" }));
 
     expect(await within(notes).findByRole("alert")).toHaveTextContent(
       "The note wasn’t saved. The server had a problem.",
     );
-    expect(within(notes).getByLabelText("New note for page 1")).toHaveValue("Don't lose me");
+    expect(within(notes).getByLabelText("New pattern note for page 1")).toHaveValue(
+      "Don't lose me",
+    );
   });
 
   it("throws the draft away on Escape and returns focus to Add a note", async () => {
@@ -306,12 +335,12 @@ describe("Adding a note (AT-5.1)", () => {
     const user = userEvent.setup();
     const notes = await openNotes(user);
 
-    await user.click(within(notes).getByRole("button", { name: "Add a note" }));
-    await user.type(within(notes).getByLabelText("New note for page 1"), "Never mind");
+    await user.click(within(notes).getByRole("button", { name: "Add a pattern note" }));
+    await user.type(within(notes).getByLabelText("New pattern note for page 1"), "Never mind");
     await user.keyboard("{Escape}");
 
-    expect(within(notes).queryByLabelText("New note for page 1")).not.toBeInTheDocument();
-    expect(within(notes).getByRole("button", { name: "Add a note" })).toHaveFocus();
+    expect(within(notes).queryByLabelText("New pattern note for page 1")).not.toBeInTheDocument();
+    expect(within(notes).getByRole("button", { name: "Add a pattern note" })).toHaveFocus();
     expect(fake.notes).toEqual([]);
   });
 });
@@ -449,5 +478,93 @@ describe("Deleting a note (AT-5.5)", () => {
       "The note wasn’t deleted. The server had a problem.",
     );
     expect(within(notes).getByText("Can't go")).toBeVisible();
+  });
+});
+
+describe("Narrow screens: one list at a time in a sheet", () => {
+  it("switches between the project and pattern lists, and folds the sheet away", async () => {
+    seedOwnPattern();
+    seedNote(PATTERN, { body: "Pattern one" });
+    seedNote(PATTERN, { body: "Pattern two" });
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+
+    const choice = await screen.findByRole("group", { name: "Notes to show" });
+    // With no project, the pattern's list is the one shown, with its count.
+    const patternTab = await within(choice).findByRole("button", {
+      name: "Pattern, 2 on this page",
+    });
+    const projectTab = within(choice).getByRole("button", { name: /^Project/ });
+    expect(patternTab).toHaveAttribute("aria-pressed", "true");
+    expect(projectTab).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(projectTab);
+    expect(projectTab).toHaveAttribute("aria-pressed", "true");
+    expect(patternTab).toHaveAttribute("aria-pressed", "false");
+
+    const hide = screen.getByRole("button", { name: "Hide notes" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    await user.click(hide);
+    const show = screen.getByRole("button", { name: "Show notes" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(projectTab).toHaveAttribute("aria-pressed", "false");
+
+    // Choosing a list unfolds the sheet again.
+    await user.click(patternTab);
+    expect(screen.getByRole("button", { name: "Hide notes" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(patternTab).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("unfolds the sheet when Edit notes is turned on", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    await user.click(await screen.findByRole("button", { name: "Hide notes" }));
+
+    await user.click(screen.getByRole("button", { name: "Edit notes" }));
+
+    expect(screen.queryByRole("button", { name: /^(Show|Hide) notes$/ })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Notes to show" })).getByRole("button", {
+        name: /^Pattern/,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("Notes while offline", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "onLine");
+  let online = true;
+
+  beforeEach(() => {
+    online = true;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+  });
+
+  afterEach(() => {
+    if (original) Object.defineProperty(navigator, "onLine", original);
+    else Reflect.deleteProperty(navigator, "onLine");
+  });
+
+  it("keeps the notes readable but takes away Edit notes and its buttons", async () => {
+    seedOwnPattern();
+    seedNote(PATTERN, { body: "Still readable" });
+    const user = userEvent.setup();
+    const notes = await openNotes(user);
+    await within(notes).findByText("Still readable");
+
+    online = false;
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+
+    expect(within(notes).getByText("Still readable")).toBeVisible();
+    expect(within(notes).getByText("Notes are read-only while offline.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit notes" })).not.toBeInTheDocument();
+    expect(within(notes).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(within(notes).getByRole("button", { name: "Show in PDF, page 1" })).toBeVisible();
   });
 });

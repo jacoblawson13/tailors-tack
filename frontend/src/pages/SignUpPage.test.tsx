@@ -35,7 +35,7 @@ describe("Sign up page", () => {
 
     await fillAndSubmit({});
 
-    expect(await screen.findByRole("heading", { name: "No patterns yet" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your library is empty" })).toBeVisible();
     expect(screen.getByText("Signed in as new_sewist")).toBeVisible();
   });
 
@@ -95,7 +95,7 @@ describe("Sign up page", () => {
 
     await fillAndSubmit({ password: "a1!" });
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
   it("puts a taken username (409) on the username input", async () => {

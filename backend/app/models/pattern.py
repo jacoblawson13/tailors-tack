@@ -12,9 +12,27 @@ from app.models.types import UTCDateTime, utc_now
 RECENTLY_DELETED_DAYS = 30
 RECENTLY_DELETED_FOR = timedelta(days=RECENTLY_DELETED_DAYS)
 
+# A type she names herself ("Fabric chart"). Our guess, pending product owner review.
+KIND_NAME_MAX_LENGTH = 50
+
+
+class PatternKind(StrEnum):
+    """What an uploaded PDF is. One make often needs several (product owner,
+    2026-10-29): the pattern, its instructions, sometimes a projector file."""
+
+    PATTERN = "pattern"
+    INSTRUCTIONS = "instructions"
+    PROJECTOR_FILE = "projector_file"
+    OTHER = "other"
+
 
 class Pattern(Base):
-    """One uploaded pattern PDF, owned by exactly one user."""
+    """One uploaded PDF in her library, owned by exactly one user.
+
+    Most are sewing patterns; `kind` says when one is instructions, a projector
+    file or something else. The table keeps its name: every route, migration and
+    client already calls these patterns.
+    """
 
     __tablename__ = "patterns"
 
@@ -27,6 +45,13 @@ class Pattern(Base):
     designer_tags: Mapped[list[str]] = mapped_column(
         JSON, default=list, server_default=text("'[]'")
     )
+    # Stored as its lowercase value. Every PDF uploaded before this column was a pattern.
+    kind: Mapped[PatternKind] = mapped_column(
+        String(20), default=PatternKind.PATTERN, server_default=text("'pattern'")
+    )
+    # Her own name for an "other" PDF, such as "Fabric chart". Always null for the
+    # other kinds. Names she has used are offered again (see list_kind_names).
+    kind_name: Mapped[str | None] = mapped_column(String(KIND_NAME_MAX_LENGTH), default=None)
     # Random key into the file store. Never shown to clients, never derived from user input.
     file_key: Mapped[str] = mapped_column(String(64), unique=True)
     file_size_bytes: Mapped[int]

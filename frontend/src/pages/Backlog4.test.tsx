@@ -52,7 +52,7 @@ describe("Backlog 4 library tags and search", () => {
     seed();
     renderRoute("/patterns");
     await search("missing");
-    expect(await screen.findByRole("heading", { name: "No matching patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "No matching PDFs" })).toBeVisible();
     await userEvent.click(screen.getByRole("link", { name: "Clear search" }));
     expect(await screen.findByRole("heading", { name: "Chloe dress" })).toBeVisible();
   });
