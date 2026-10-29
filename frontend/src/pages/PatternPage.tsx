@@ -1,6 +1,7 @@
 import { Alert } from "../components/Alert";
 import { DesignerTagsField } from "../components/DesignerTagsField";
 import { Disclosure } from "../components/Disclosure";
+import { EditPatternDialog } from "../components/EditPatternDialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type BlockerFunction, Link, useBlocker, useNavigate, useParams } from "react-router";
 
@@ -52,6 +53,13 @@ function Pattern({ id }: { id: number }) {
   const leavingRef = useRef(false);
   const viewerShown = pattern.isSuccess && file.isSuccess;
   const savedPage = pattern.data?.last_viewed_page ?? 1;
+  const [editing, setEditing] = useState(false);
+  const [detailsSaved, setDetailsSaved] = useState("");
+  const detailsSavedRef = useRef<HTMLParagraphElement>(null);
+  // The window has closed, so focus moves to the line saying what was saved.
+  useEffect(() => {
+    if (detailsSaved) detailsSavedRef.current?.focus();
+  }, [detailsSaved]);
   const pageShown = currentPage ?? savedPage;
 
   // Every way out of the pattern asks first: the header's links, the back link, and the
@@ -160,12 +168,47 @@ function Pattern({ id }: { id: number }) {
       >
         <span aria-hidden="true">←&nbsp;</span>My patterns
       </button>
-      <h1 id="pattern-heading" className="mt-2 text-2xl font-semibold">
-        {pattern.data.title}
-      </h1>
-      <p className="text-muted">
-        {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 id="pattern-heading" className="text-2xl font-semibold break-words">
+            {pattern.data.title}
+          </h1>
+          <p className="text-muted">
+            {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
+          </p>
+        </div>
+        {online && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setDetailsSaved("");
+              setEditing(true);
+            }}
+          >
+            Edit details
+          </Button>
+        )}
+      </div>
+      <p
+        ref={detailsSavedRef}
+        role="status"
+        tabIndex={-1}
+        className="mt-2 text-sm font-medium empty:hidden"
+      >
+        {detailsSaved}
       </p>
+      {editing && (
+        <EditPatternDialog
+          pattern={pattern.data}
+          onClose={() => {
+            setEditing(false);
+          }}
+          onSaved={(text) => {
+            setEditing(false);
+            setDetailsSaved(text);
+          }}
+        />
+      )}
 
       {savingOnSignOut && (
         <p role="status" className="mt-2 text-sm text-muted">

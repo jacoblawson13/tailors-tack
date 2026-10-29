@@ -7,6 +7,7 @@ import { useSelectedProjectId } from "../lib/useSelectedProject";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { Disclosure } from "./Disclosure";
+import { EditSizeDialog } from "./EditSizeDialog";
 
 /**
  * The projects this pattern is in (backlog item 7, as made into folders by
@@ -20,6 +21,7 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
   const projects = useProjects(patternId);
   const [selectedId, select] = useSelectedProjectId();
   const [assigning, setAssigning] = useState(false);
+  const [sizing, setSizing] = useState<Project | null>(null);
   const [message, setMessage] = useState("");
   const messageRef = useRef<HTMLParagraphElement>(null);
   const focusMessage = useRef(false);
@@ -85,6 +87,14 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
                 onToggle={() => {
                   select(project.id === selectedId ? null : project.id);
                 }}
+                onChangeSize={
+                  online
+                    ? () => {
+                        setMessage("");
+                        setSizing(project);
+                      }
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -106,6 +116,23 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
           </Button>
         )}
       </div>
+      {sizing && (
+        <EditSizeDialog
+          projectId={sizing.id}
+          projectName={sizing.name}
+          patternId={patternId}
+          patternTitle={title}
+          size={sizing.size}
+          onClose={() => {
+            setSizing(null);
+          }}
+          onSaved={(text) => {
+            setSizing(null);
+            setMessage(text);
+            focusMessage.current = true;
+          }}
+        />
+      )}
       {assigning && (
         <AssignProjectsDialog
           patternId={patternId}
@@ -128,10 +155,13 @@ function ProjectCard({
   project,
   selected,
   onToggle,
+  onChangeSize,
 }: {
   project: Project;
   selected: boolean;
   onToggle: () => void;
+  /** Left out while offline, when sizes cannot be saved. */
+  onChangeSize?: (() => void) | undefined;
 }) {
   const nameId = useId();
   return (
@@ -148,16 +178,23 @@ function ProjectCard({
         <dt className="font-medium">Fabric</dt>
         <dd className="break-words whitespace-pre-wrap">{project.fabric ?? "Not recorded"}</dd>
       </dl>
-      {/* Pressed state shows as text and underline too, never colour alone. */}
-      <Button
-        variant={selected ? "primary" : "secondary"}
-        aria-pressed={selected}
-        aria-describedby={nameId}
-        className={`mt-3 ${selected ? "underline decoration-2 underline-offset-4" : ""}`}
-        onClick={onToggle}
-      >
-        {selected ? "Showing its notes" : "Show its notes"}
-      </Button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {/* Pressed state shows as text and underline too, never colour alone. */}
+        <Button
+          variant={selected ? "primary" : "secondary"}
+          aria-pressed={selected}
+          aria-describedby={nameId}
+          className={selected ? "underline decoration-2 underline-offset-4" : ""}
+          onClick={onToggle}
+        >
+          {selected ? "Showing its notes" : "Show its notes"}
+        </Button>
+        {onChangeSize && (
+          <Button variant="secondary" aria-describedby={nameId} onClick={onChangeSize}>
+            Change size
+          </Button>
+        )}
+      </div>
     </li>
   );
 }

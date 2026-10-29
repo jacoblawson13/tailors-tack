@@ -13,6 +13,7 @@ from app.schemas.pattern import (
     PatternDesignerTags,
     PatternRead,
     PatternRestore,
+    PatternUpdate,
     ReadingPositionUpdate,
     Title,
 )
@@ -107,6 +108,28 @@ def list_patterns(
 )
 def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep) -> PatternRead:
     return PatternRead.model_validate(service.get(user, pattern_id))
+
+
+@router.patch(
+    "/{pattern_id}",
+    responses={
+        404: {"model": ErrorResponse, "description": "No such pattern in her library"},
+        409: {"model": ErrorResponse, "description": "She already has a pattern with this title"},
+        422: {"model": ErrorResponse, "description": "A blank title, or a field too long"},
+    },
+)
+def update_pattern(
+    pattern_id: int, body: PatternUpdate, user: CurrentUser, service: PatternServiceDep
+) -> PatternRead:
+    """Change a pattern's title or designer. Fields left out stay as they were."""
+    pattern = service.update(
+        user,
+        pattern_id,
+        title=body.title,
+        designer=body.designer,
+        designer_set="designer" in body.model_fields_set,
+    )
+    return PatternRead.model_validate(pattern)
 
 
 @router.put(

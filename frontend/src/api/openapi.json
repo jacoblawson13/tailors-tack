@@ -358,6 +358,31 @@
         "title": "FiledPatternRead",
         "type": "object"
       },
+      "FiledPatternUpdate": {
+        "description": "Change the size she is cutting of a pattern in this project. Blank or null clears it.",
+        "properties": {
+          "size": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "12, graded to 14 at the hip"
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "title": "FiledPatternUpdate",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "database": {
@@ -1051,6 +1076,44 @@
         ],
         "title": "PatternSort",
         "type": "string"
+      },
+      "PatternUpdate": {
+        "description": "Change a pattern's title or designer. A field left out stays as it was.\n\nA blank or null designer clears it; the title cannot be blank.",
+        "properties": {
+          "designer": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Elliott Makes"
+            ],
+            "title": "Designer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Sarah Wide Sleeve Sweater"
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "PatternUpdate",
+        "type": "object"
       },
       "ProjectCreate": {
         "description": "A new project on its own. Patterns are filed under it afterwards, each with a size.",
@@ -2399,6 +2462,87 @@
           }
         },
         "summary": "Read Pattern",
+        "tags": [
+          "patterns"
+        ]
+      },
+      "patch": {
+        "description": "Change a pattern's title or designer. Fields left out stay as they were.",
+        "operationId": "update_pattern_api_v1_patterns__pattern_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "She already has a pattern with this title"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A blank title, or a field too long"
+          }
+        },
+        "summary": "Update Pattern",
         "tags": [
           "patterns"
         ]
@@ -5500,6 +5644,86 @@
           }
         },
         "summary": "Read Filed Pattern",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "description": "Change the size she is cutting of this pattern in this project, or clear it.",
+        "operationId": "update_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiledPatternUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiledPatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A size too long"
+          }
+        },
+        "summary": "Update Filed Pattern",
         "tags": [
           "projects"
         ]

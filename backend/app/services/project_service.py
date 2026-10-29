@@ -183,6 +183,15 @@ class ProjectService:
             raise PatternNotInProjectError(f"Pattern {pattern_id} is not in project {project_id}.")
         return filed
 
+    def update_size(
+        self, owner: User, project_id: int, pattern_id: int, *, size: str | None
+    ) -> ProjectPattern:
+        """Change, add or clear the size she is cutting of a pattern in this project."""
+        filed = self.get_filed(owner, project_id, pattern_id)
+        filed.size = size
+        self._db.commit()
+        return filed
+
     def unfile_pattern(self, owner: User, project_id: int, pattern_id: int) -> None:
         """Take a pattern out of a project. The pattern itself is untouched.
 

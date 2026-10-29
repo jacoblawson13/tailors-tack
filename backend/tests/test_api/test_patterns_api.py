@@ -737,3 +737,94 @@ async def test_delete_forever_of_another_users_pattern_returns_404(
     assert response.status_code == 404
     assert response.json()["code"] == "pattern_not_found"
     assert len(stored_files(storage_dir)) == 1
+
+
+# --- PATCH /api/v1/patterns/{id} (product owner feedback, 2026-10-29) ------------
+
+
+async def test_update_changes_title_and_designer(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, title="Chloe", designer="Old Designer")).json()
+
+    response = await signed_in.patch(
+        f"/api/v1/patterns/{created['id']}",
+        json={"title": "  Chloe Dress  ", "designer": "Made for Mermaids"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        **created,
+        "title": "Chloe Dress",
+        "designer": "Made for Mermaids",
+    }
+    reread = await signed_in.get(f"/api/v1/patterns/{created['id']}")
+    assert reread.json()["title"] == "Chloe Dress"
+
+
+async def test_update_leaves_out_fields_it_was_not_given(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, title="Chloe", designer="Made for Mermaids")).json()
+
+    response = await signed_in.patch(f"/api/v1/patterns/{created['id']}", json={"title": "Coat"})
+
+    assert response.status_code == 200
+    assert response.json()["designer"] == "Made for Mermaids"
+
+
+@pytest.mark.parametrize("designer", [None, "", "   "])
+async def test_update_can_clear_the_designer(
+    signed_in: httpx.AsyncClient, designer: str | None
+) -> None:
+    created = (await upload(signed_in, designer="Made for Mermaids")).json()
+
+    response = await signed_in.patch(
+        f"/api/v1/patterns/{created['id']}", json={"designer": designer}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["designer"] is None
+    assert response.json()["title"] == created["title"]
+
+
+async def test_update_to_its_own_title_is_allowed(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, title="Chloe")).json()
+
+    response = await signed_in.patch(f"/api/v1/patterns/{created['id']}", json={"title": "Chloe"})
+
+    assert response.status_code == 200
+
+
+async def test_update_to_another_patterns_title_returns_409(signed_in: httpx.AsyncClient) -> None:
+    created = (await upload(signed_in, title="Chloe")).json()
+    await upload(signed_in, title="Sarah")
+
+    response = await signed_in.patch(f"/api/v1/patterns/{created['id']}", json={"title": "Sarah"})
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "duplicate_title",
+        "detail": "You already have a pattern called 'Sarah'. Choose a different title.",
+    }
+
+
+@pytest.mark.parametrize(
+    "body", [{"title": ""}, {"title": "   "}, {"title": "x" * 201}, {"designer": "x" * 201}]
+)
+async def test_update_with_a_blank_or_long_field_returns_422(
+    signed_in: httpx.AsyncClient, body: dict[str, str]
+) -> None:
+    created = (await upload(signed_in)).json()
+
+    response = await signed_in.patch(f"/api/v1/patterns/{created['id']}", json=body)
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+async def test_update_of_another_users_pattern_returns_404(client: httpx.AsyncClient) -> None:
+    await sign_up(client)
+    theirs = (await upload(client)).json()
+    await _switch_to_new_user(client)
+
+    response = await client.patch(f"/api/v1/patterns/{theirs['id']}", json={"title": "Mine"})
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"

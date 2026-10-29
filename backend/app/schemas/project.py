@@ -120,6 +120,12 @@ class ProjectDeleteRead(BaseModel):
     kept_patterns: list[str]
 
 
+class FiledPatternUpdate(BaseModel):
+    """Change the size she is cutting of a pattern in this project. Blank or null clears it."""
+
+    size: Annotated[ProjectSize, Field(examples=["12, graded to 14 at the hip"])]
+
+
 class FiledPatternMove(BaseModel):
     """Move a pattern from this project to another of hers, keeping its size."""
 

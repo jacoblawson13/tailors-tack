@@ -513,3 +513,93 @@ async def test_another_user_cannot_delete_or_restore_her_project(
 
     assert (await client.post(f"{PROJECTS}/{sewing['id']}/delete")).status_code == 404
     assert (await client.post(f"{PROJECTS}/{sewing['id']}/restore")).status_code == 404
+
+
+# --- Changing a pattern's size in a project (product owner feedback, 2026-10-29) -
+
+
+async def test_update_size_adds_a_size_she_did_not_record(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    sewing = await _project(client, "Sewing")
+    await _file(client, sewing["id"], dress_id)
+
+    response = await client.patch(
+        f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}", json={"size": "  12, graded to 14  "}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["size"] == "12, graded to 14"
+    assert response.json()["pattern_id"] == dress_id
+    reread = await client.get(f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}")
+    assert reread.json()["size"] == "12, graded to 14"
+
+
+@pytest.mark.parametrize("size", [None, "", "   "])
+async def test_update_size_can_clear_it(
+    client: httpx.AsyncClient, dress_id: int, size: str | None
+) -> None:
+    sewing = await _project(client, "Sewing")
+    await _file(client, sewing["id"], dress_id, size="12")
+
+    response = await client.patch(
+        f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}", json={"size": size}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["size"] is None
+
+
+async def test_update_size_changes_only_this_project(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    sewing = await _project(client, "Sewing")
+    coats = await _project(client, "Coats")
+    await _file(client, sewing["id"], dress_id, size="12")
+    await _file(client, coats["id"], dress_id, size="10")
+
+    await client.patch(f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}", json={"size": "14"})
+
+    other = await client.get(f"{PROJECTS}/{coats['id']}/patterns/{dress_id}")
+    assert other.json()["size"] == "10"
+
+
+@pytest.mark.parametrize("body", [{}, {"size": "x" * 101}])
+async def test_update_size_with_no_or_a_long_size_returns_422(
+    client: httpx.AsyncClient, dress_id: int, body: dict[str, str]
+) -> None:
+    sewing = await _project(client, "Sewing")
+    await _file(client, sewing["id"], dress_id)
+
+    response = await client.patch(f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}", json=body)
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+async def test_update_size_of_a_pattern_not_in_the_project_returns_404(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    sewing = await _project(client, "Sewing")
+
+    response = await client.patch(
+        f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}", json={"size": "12"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_in_project"
+
+
+async def test_update_size_in_another_users_project_returns_404(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    sewing = await _project(client, "Sewing")
+    await _file(client, sewing["id"], dress_id)
+    await _switch_to_new_user(client)
+
+    response = await client.patch(
+        f"{PROJECTS}/{sewing['id']}/patterns/{dress_id}", json={"size": "12"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "project_not_found"

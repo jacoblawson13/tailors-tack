@@ -124,6 +124,51 @@ describe("The Projects list on a pattern", () => {
   });
 });
 
+describe("Changing the size on a pattern's project card (product owner feedback)", () => {
+  /** Her pattern, filed in her project "Linen dress" at size 12. */
+  function seedFiledPattern() {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const linen = seedOwnProject(owner.id, { name: "Linen dress" });
+    seedFiled(linen.id, PATTERN, "12");
+  }
+
+  it("changes the size she is cutting, and says so", async () => {
+    seedFiledPattern();
+    const user = userEvent.setup();
+    const projects = await openProjects();
+
+    const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
+    await user.click(within(card).getByRole("button", { name: "Change size" }));
+    const dialog = screen.getByRole("dialog", { name: "Size of “Pattern 1” in “Linen dress”" });
+    const field = within(dialog).getByLabelText(/^Size you are cutting/);
+    await user.clear(field);
+    await user.type(field, "14");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(
+      await within(projects).findByText("Saved size 14 for “Pattern 1” in “Linen dress”."),
+    ).toHaveFocus();
+    expect(await within(card).findByText("14")).toBeVisible();
+  });
+
+  it("clears the size when the box is left empty", async () => {
+    seedFiledPattern();
+    const user = userEvent.setup();
+    const projects = await openProjects();
+
+    const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
+    await user.click(within(card).getByRole("button", { name: "Change size" }));
+    await user.clear(screen.getByLabelText(/^Size you are cutting/));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(
+      await within(projects).findByText("Cleared the size of “Pattern 1” in “Linen dress”."),
+    ).toBeVisible();
+    expect(await within(card).findAllByText("Not recorded")).not.toHaveLength(0);
+  });
+});
+
 describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
   /** Open the Assign window from the pattern page. Returns it. */
   async function openAssign(user: UserEvent) {

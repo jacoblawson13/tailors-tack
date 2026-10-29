@@ -9,6 +9,7 @@ import type { MenuItem } from "./ActionMenu";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { ChooseFolderDialog } from "./ChooseFolderDialog";
 import { DeleteProjectDialog } from "./DeleteProjectDialog";
+import { EditSizeDialog } from "./EditSizeDialog";
 import { ProjectsSidebar } from "./ProjectsSidebar";
 import { RenameProjectDialog } from "./RenameProjectDialog";
 
@@ -33,7 +34,14 @@ type Open =
   | { kind: "move-folder"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "delete"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-pattern"; patternId: number; title: string; fromProjectId: number }
-  | { kind: "assign"; patternId: number; title: string };
+  | { kind: "assign"; patternId: number; title: string }
+  | {
+      kind: "size";
+      patternId: number;
+      title: string;
+      size: string | null;
+      project: { id: number; name: string };
+    };
 
 /**
  * The ⋯ and right-click menus for folders and patterns in the Projects section,
@@ -83,7 +91,7 @@ export function useItemMenus(
   ];
 
   const patternMenu = (
-    pattern: { id: number; title: string },
+    pattern: { id: number; title: string; size: string | null },
     inProject: { id: number; name: string },
   ): MenuItem[] => [
     { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
@@ -91,6 +99,18 @@ export function useItemMenus(
       label: "Add to projects…",
       onSelect: () => {
         setOpen({ kind: "assign", patternId: pattern.id, title: pattern.title });
+      },
+    },
+    {
+      label: "Change size…",
+      onSelect: () => {
+        setOpen({
+          kind: "size",
+          patternId: pattern.id,
+          title: pattern.title,
+          size: pattern.size,
+          project: inProject,
+        });
       },
     },
     {
@@ -173,6 +193,16 @@ export function useItemMenus(
             target,
           );
         }}
+      />
+    ) : open?.kind === "size" ? (
+      <EditSizeDialog
+        projectId={open.project.id}
+        projectName={open.project.name}
+        patternId={open.patternId}
+        patternTitle={open.title}
+        size={open.size}
+        onClose={close}
+        onSaved={saved}
       />
     ) : open?.kind === "assign" ? (
       <AssignProjectsDialog
