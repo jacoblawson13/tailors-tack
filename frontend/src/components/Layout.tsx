@@ -98,12 +98,12 @@ export function Layout() {
                       Projects
                     </NavLink>
                     <NavLink to="/patterns/new" className={navLink}>
-                      Add pattern
+                      Add PDF
                     </NavLink>
                   </>
                 ) : (
                   <NavLink to="/patterns" end className={navLink}>
-                    My patterns
+                    My library
                   </NavLink>
                 )}
                 <span className="px-2 text-sm text-muted">

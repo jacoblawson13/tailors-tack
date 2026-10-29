@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
 import { useProject, useProjectPatterns, useSubfolders } from "../api/queries";
@@ -120,8 +120,14 @@ function FolderPage({ id }: { id: number }) {
                 setChoosing(true);
               }}
             >
-              Add patterns
+              Add from library
             </Button>
+            <Link
+              to={`/patterns/new?project=${String(here.id)}`}
+              className="inline-flex min-h-11 items-center rounded-control border border-field bg-surface px-5 font-semibold text-ink hover:bg-wash"
+            >
+              Upload a PDF here
+            </Link>
             {!adding && (
               <Button
                 ref={newButton}
@@ -230,7 +236,8 @@ function Contents({
       <div className="mt-6 rounded-card border border-dashed border-line p-8 text-center">
         <h2 className="text-lg font-semibold">This project is empty</h2>
         <p className="mt-2 text-muted">
-          Press Add patterns to choose from your library, or drag a pattern onto this folder.
+          Press Add from library to choose PDFs you already have, Upload a PDF here to add a new
+          one, or drag a pattern onto this folder.
         </p>
       </div>
     );
@@ -257,9 +264,9 @@ function Contents({
       )}
       {patterns.data.items.length > 0 && (
         <>
-          <h2 className="mt-6 text-lg font-semibold">Patterns</h2>
+          <h2 className="mt-6 text-lg font-semibold">Files</h2>
           <ul
-            aria-label="Patterns"
+            aria-label="Files"
             className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
           >
             {patterns.data.items.map((filed) => (
@@ -267,6 +274,7 @@ function Contents({
                 key={filed.pattern_id}
                 patternId={filed.pattern_id}
                 title={filed.pattern_title}
+                kind={filed.pattern_kind}
                 detail={`Size ${filed.size ?? "not recorded"}`}
                 fromProjectId={projectId}
                 menuItems={menus.patternMenu(

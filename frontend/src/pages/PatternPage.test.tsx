@@ -459,12 +459,12 @@ describe("Pattern page", () => {
     // Reading on is not saving.
     expect(seededPattern(0).last_viewed_page).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "My patterns" }));
+    await user.click(screen.getByRole("button", { name: "My library" }));
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
     expect(within(dialog).getByText(/page 3/i)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Save & leave" }));
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(3);
 
     firstView.unmount();
@@ -490,18 +490,18 @@ describe("Pattern page", () => {
     scrollMiddleTo(await screen.findByRole("figure", { name: "Page 3 of 3" }));
     expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "My patterns" }));
+    await user.click(screen.getByRole("button", { name: "My library" }));
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
     await user.click(within(dialog).getByRole("button", { name: "Leave" }));
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(2);
   });
 
   it.each([
-    { name: "the back link", control: () => screen.getByRole("button", { name: "My patterns" }) },
+    { name: "the back link", control: () => screen.getByRole("button", { name: "My library" }) },
     { name: "Projects", control: () => screen.getByRole("link", { name: "Projects" }) },
-    { name: "Add pattern", control: () => screen.getByRole("link", { name: "Add pattern" }) },
+    { name: "Add PDF", control: () => screen.getByRole("link", { name: "Add PDF" }) },
     {
       name: "Tailor’s Tack",
       control: () => screen.getByRole("link", { name: "Tailor’s Tack" }),
@@ -537,7 +537,7 @@ describe("Pattern page", () => {
     expect(router.state.location.pathname).toBe(url);
     await user.click(within(dialog).getByRole("button", { name: "Save & leave" }));
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(2);
   });
 

@@ -9,7 +9,7 @@ import { server } from "../test/server";
 const PROJECTS_URL = "*/api/v1/projects";
 
 const folderGrid = () => screen.getByRole("list", { name: "Folders" });
-const patternGrid = () => screen.getByRole("list", { name: "Patterns" });
+const patternGrid = () => screen.getByRole("list", { name: "Files" });
 const sidebar = () => screen.getByRole("navigation", { name: "Project folders" });
 
 /** A stand-in for the browser's drag data, which jsdom does not provide. */
@@ -115,7 +115,7 @@ describe("The Projects page", () => {
     renderRoute("/projects");
     const user = userEvent.setup();
 
-    const viewAll = await screen.findByRole("link", { name: "View all patterns" });
+    const viewAll = await screen.findByRole("link", { name: "View all files" });
     await within(sidebar()).findByRole("link", { name: "Sewing" });
     expect(
       within(sidebar())
@@ -123,14 +123,14 @@ describe("The Projects page", () => {
         .map((link) => link.textContent),
     ).toEqual(["Projects", "Sewing"]);
     await user.click(viewAll);
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
   it("takes an old All patterns link to My patterns", async () => {
     seedUser();
     renderRoute("/projects/all");
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 });
 
@@ -291,7 +291,7 @@ describe("Inside a project", () => {
     expect(alert).toHaveTextContent("We couldn’t load what’s in this project. Broke.");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("list", { name: "Patterns" })).toHaveTextContent("Pattern 1");
+    expect(await screen.findByRole("list", { name: "Files" })).toHaveTextContent("Pattern 1");
   });
 
   it("starts a folder inside this one", async () => {
@@ -317,14 +317,14 @@ describe("Inside a project", () => {
     renderRoute(`/projects/${String(sewing.id)}`);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Add patterns" }));
-    const dialog = screen.getByRole("dialog", { name: "Add patterns to “Sewing”" });
+    await user.click(await screen.findByRole("button", { name: "Add from library" }));
+    const dialog = screen.getByRole("dialog", { name: "Add from library to “Sewing”" });
     expect(await within(dialog).findByRole("checkbox", { name: /Pattern 1/ })).toBeDisabled();
     await user.click(within(dialog).getByRole("checkbox", { name: "Pattern 2" }));
     await user.type(within(dialog).getByLabelText("Size you are cutting"), "14");
-    await user.click(within(dialog).getByRole("button", { name: "Add 1 pattern" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 PDF" }));
 
-    expect(await screen.findByText("Added 1 pattern to “Sewing”.")).toBeVisible();
+    expect(await screen.findByText("Added 1 PDF to “Sewing”.")).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(fake.filed.find((f) => f.pattern_id === two.id)).toMatchObject({
       project_id: sewing.id,
@@ -338,12 +338,12 @@ describe("Inside a project", () => {
     renderRoute(`/projects/${String(sewing.id)}`);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Add patterns" }));
+    await user.click(await screen.findByRole("button", { name: "Add from library" }));
     const dialog = screen.getByRole("dialog");
     await user.click(await within(dialog).findByRole("checkbox", { name: "Pattern 1" }));
     await user.click(within(dialog).getByLabelText("Size you are cutting"));
     await user.paste("x".repeat(101));
-    await user.click(within(dialog).getByRole("button", { name: "Add 1 pattern" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 PDF" }));
 
     expect(within(dialog).getByLabelText("Size you are cutting")).toHaveAccessibleDescription(
       /Sizes must be 100 characters or fewer\./,

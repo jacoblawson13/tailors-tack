@@ -9,7 +9,7 @@ import { Dialog } from "./Dialog";
 import { PatternIcon } from "./icons";
 import { TextField } from "./TextField";
 
-/** Choose patterns from her library to add to one project. */
+/** Choose PDFs from her library to add to one project. */
 export function AddPatternsDialog({
   projectId,
   projectName,
@@ -51,12 +51,12 @@ export function AddPatternsDialog({
       return;
     }
     onSaved(
-      `Added ${String(chosen.size)} ${chosen.size === 1 ? "pattern" : "patterns"} to “${projectName}”.`,
+      `Added ${String(chosen.size)} ${chosen.size === 1 ? "PDF" : "PDFs"} to “${projectName}”.`,
     );
   };
 
   return (
-    <Dialog title={`Add patterns to “${projectName}”`} onClose={onClose} busy={saving}>
+    <Dialog title={`Add from library to “${projectName}”`} onClose={onClose} busy={saving}>
       <form
         role="search"
         className="mt-4 flex items-end gap-2"
@@ -79,11 +79,11 @@ export function AddPatternsDialog({
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
         {library.isPending || inProject.isPending ? (
           <p role="status" className="text-muted">
-            Loading your patterns…
+            Loading your library…
           </p>
         ) : library.isError || inProject.isError ? (
           <div role="alert" className="space-y-2">
-            <p>We couldn’t load your patterns. {errorMessage(library.error ?? inProject.error)}</p>
+            <p>We couldn’t load your library. {errorMessage(library.error ?? inProject.error)}</p>
             <Button
               variant="secondary"
               onClick={() => {
@@ -95,7 +95,7 @@ export function AddPatternsDialog({
             </Button>
           </div>
         ) : library.data.items.length === 0 ? (
-          <p className="text-muted">{q ? "No matching patterns." : "Your library is empty."}</p>
+          <p className="text-muted">{q ? "No matching PDFs." : "Your library is empty."}</p>
         ) : (
           <fieldset>
             <legend className="sr-only">Patterns</legend>
@@ -137,7 +137,7 @@ export function AddPatternsDialog({
         <TextField
           className="mt-4"
           label="Size you are cutting"
-          hint="Optional. Used for every pattern you add now, such as 12 or M."
+          hint="Optional. Used for every PDF you add now, such as 12 or M."
           value={size}
           error={sizeError}
           onChange={(event) => {
@@ -146,12 +146,12 @@ export function AddPatternsDialog({
         />
       </div>
 
-      {failures.length > 0 && <Alert>Some patterns weren’t added: {failures.join(", ")}.</Alert>}
+      {failures.length > 0 && <Alert>Some PDFs weren’t added: {failures.join(", ")}.</Alert>}
       <div className="mt-5 flex flex-wrap gap-2">
         <Button disabled={saving || chosen.size === 0} onClick={() => void save()}>
           {saving
             ? "Adding…"
-            : `Add ${chosen.size > 0 ? String(chosen.size) : ""} ${chosen.size === 1 ? "pattern" : "patterns"}`.replace(
+            : `Add ${chosen.size > 0 ? String(chosen.size) : ""} ${chosen.size === 1 ? "PDF" : "PDFs"}`.replace(
                 "  ",
                 " ",
               )}

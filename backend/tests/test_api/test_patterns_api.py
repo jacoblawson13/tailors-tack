@@ -41,6 +41,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "title",
         "designer",
         "designer_tags",
+        "kind",
         "file_size_bytes",
         "original_filename",
         "last_viewed_page",
@@ -51,6 +52,8 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
     assert data["title"] == "Chloe Dress"
     assert data["designer"] == "Made for Mermaids"
     assert data["designer_tags"] == []
+    # Left out, a PDF is a pattern, as every upload was before kinds existed.
+    assert data["kind"] == "pattern"
     assert data["file_size_bytes"] == len(MINIMAL_PDF)
     assert data["original_filename"] == "sarah.pdf"
     assert data["last_viewed_page"] is None
@@ -64,6 +67,27 @@ async def test_upload_without_designer_stores_null(
 
     assert response.status_code == 201
     assert response.json()["designer"] is None
+
+
+@pytest.mark.parametrize("kind", ["pattern", "instructions", "projector_file", "other"])
+async def test_upload_saves_what_the_pdf_is(signed_in: httpx.AsyncClient, kind: str) -> None:
+    response = await upload(signed_in, kind=kind)
+
+    assert response.status_code == 201
+    assert response.json()["kind"] == kind
+    reread = await signed_in.get(f"/api/v1/patterns/{response.json()['id']}")
+    assert reread.json()["kind"] == kind
+
+
+@pytest.mark.parametrize("kind", ["Instructions", "printable", "projector"])
+async def test_upload_with_an_unknown_kind_returns_422_and_stores_nothing(
+    signed_in: httpx.AsyncClient, storage_dir: Path, kind: str
+) -> None:
+    response = await upload(signed_in, kind=kind)
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert stored_files(storage_dir) == []
 
 
 async def test_upload_trims_title_whitespace(signed_in: httpx.AsyncClient) -> None:
@@ -784,6 +808,21 @@ async def test_update_can_clear_the_designer(
     assert response.json()["title"] == created["title"]
 
 
+async def test_update_changes_what_the_pdf_is_and_nothing_else(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    created = (await upload(signed_in, title="Chloe", designer="Made for Mermaids")).json()
+
+    response = await signed_in.patch(
+        f"/api/v1/patterns/{created['id']}", json={"kind": "instructions"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {**created, "kind": "instructions"}
+    reread = await signed_in.get(f"/api/v1/patterns/{created['id']}")
+    assert reread.json()["kind"] == "instructions"
+
+
 async def test_update_to_its_own_title_is_allowed(signed_in: httpx.AsyncClient) -> None:
     created = (await upload(signed_in, title="Chloe")).json()
 
@@ -806,7 +845,15 @@ async def test_update_to_another_patterns_title_returns_409(signed_in: httpx.Asy
 
 
 @pytest.mark.parametrize(
-    "body", [{"title": ""}, {"title": "   "}, {"title": "x" * 201}, {"designer": "x" * 201}]
+    "body",
+    [
+        {"title": ""},
+        {"title": "   "},
+        {"title": "x" * 201},
+        {"designer": "x" * 201},
+        {"kind": "printable"},
+        {"kind": "Pattern"},
+    ],
 )
 async def test_update_with_a_blank_or_long_field_returns_422(
     signed_in: httpx.AsyncClient, body: dict[str, str]

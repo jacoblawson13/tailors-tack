@@ -26,7 +26,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     seedUser();
     renderRoute("/patterns");
 
-    await screen.findByRole("heading", { name: "My patterns" });
+    await screen.findByRole("heading", { name: "My library" });
     expect(within(screen.getByRole("banner")).getByRole("status")).toHaveTextContent(
       "Offline — changes requiring internet are unavailable",
     );
@@ -38,7 +38,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     renderRoute("/patterns");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    expect(await within(main).findByRole("link", { name: "My patterns" })).toHaveAttribute(
+    expect(await within(main).findByRole("link", { name: "My library" })).toHaveAttribute(
       "href",
       "/patterns",
     );
@@ -49,7 +49,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     seedUser();
     renderRoute("/patterns");
 
-    await screen.findByRole("heading", { name: "My patterns" });
+    await screen.findByRole("heading", { name: "My library" });
     expect(screen.queryByText(/Offline — changes requiring internet/)).not.toBeInTheDocument();
 
     act(() => {

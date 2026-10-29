@@ -3,19 +3,21 @@ import { useRef, useState } from "react";
 import { ApiError, errorMessage, type Pattern } from "../api/client";
 import { useUpdatePattern } from "../api/queries";
 import { useFocusFirstInvalid } from "../lib/focus";
+import type { PatternKind } from "../lib/patternKind";
 import { validateDesigner, validateTitle } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { KindField } from "./KindField";
 import { TextField } from "./TextField";
 
-/** Change a pattern's title or designer after it was uploaded. */
+/** Change a PDF's title, what it is, or its designer after it was uploaded. */
 export function EditPatternDialog({
   pattern,
   onClose,
   onSaved,
 }: {
-  pattern: Pick<Pattern, "id" | "title" | "designer">;
+  pattern: Pick<Pattern, "id" | "title" | "designer" | "kind">;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -24,6 +26,7 @@ export function EditPatternDialog({
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const [title, setTitle] = useState(pattern.title);
   const [designer, setDesigner] = useState(pattern.designer ?? "");
+  const [kind, setKind] = useState<PatternKind>(pattern.kind);
   const [errors, setErrors] = useState<{ title?: string; designer?: string }>({});
   // A taken title is the title box's problem, so the server's message goes there.
   const taken = update.error instanceof ApiError && update.error.code === "duplicate_title";
@@ -43,7 +46,7 @@ export function EditPatternDialog({
             return;
           }
           update.mutate(
-            { title: title.trim(), designer: designer.trim() || null },
+            { title: title.trim(), designer: designer.trim() || null, kind },
             {
               onSuccess: (saved) => {
                 onSaved(`Saved “${saved.title}”.`);
@@ -65,6 +68,7 @@ export function EditPatternDialog({
             update.reset();
           }}
         />
+        <KindField value={kind} onChange={setKind} disabled={update.isPending} />
         <TextField
           label="Designer (optional)"
           value={designer}

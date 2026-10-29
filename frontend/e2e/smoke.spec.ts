@@ -28,16 +28,16 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByLabel("Email").fill(`${username}@example.com`);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("heading", { name: "No patterns yet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
     await expect(page.getByText(`Signed in as ${username}`)).toBeVisible();
   });
 
   await test.step("upload a PDF and see it in the library", async () => {
-    await page.getByRole("link", { name: "Add your first pattern" }).click();
+    await page.getByRole("link", { name: "Add your first PDF" }).click();
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Designer (optional)").fill("Smoke Test Designs");
-    await page.getByLabel("Pattern PDF").setInputFiles(samplePdf);
-    await page.getByRole("button", { name: "Upload pattern" }).click();
+    await page.getByLabel("PDF file").setInputFiles(samplePdf);
+    await page.getByRole("button", { name: "Upload PDF" }).click();
 
     await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -120,7 +120,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
     await expect(spot).toHaveCSS("left", `${String(left + 200)}px`);
-    await page.getByRole("button", { name: "My patterns" }).click();
+    await page.getByRole("button", { name: "My library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
@@ -145,7 +145,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
       "true",
     );
     await expect(notes.getByText("Used a 1 cm seam allowance")).toBeVisible();
-    await page.getByRole("button", { name: "My patterns" }).click();
+    await page.getByRole("button", { name: "My library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
@@ -172,7 +172,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.reload();
     await expect(drawings).toBeVisible();
     await expect(drawings.locator("polyline")).toHaveCount(1);
-    await page.getByRole("button", { name: "My patterns" }).click();
+    await page.getByRole("button", { name: "My library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })

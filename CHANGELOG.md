@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- Each PDF says what it is: Pattern, Instructions, Projector file or Other. The upload form asks "What is this?" and Edit details can change it; the label shows in the library, in folders and on the pattern's page (`kind` on patterns, `pattern_kind` on filed patterns, migration `0017`).
+- "Upload a PDF here" inside a folder adds a new PDF straight into that folder.
 - Projects work like Google Drive folders (SCRUM-26). The Projects page shows folders, which open to show the folders and patterns inside, with a breadcrumb and a folder tree. Folders can sit inside folders. Drag a pattern or folder onto a folder, or use its ⋯ menu or right-click: Open, Add to projects…, Move to…, Remove from this project, Rename…, Delete…. "View all patterns" opens My patterns; the folder tree lists only folders. A folder's Add patterns window picks patterns from the library.
 - Each pattern's icon on My patterns and in folders is a small picture of its first page.
 - On a pattern's page, Designer Tags and Projects fold away to one line each; the browser remembers which were left open.
@@ -21,6 +23,7 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- "My patterns" is now "My library", "View all patterns" is "View all files", "Add pattern" is "Add PDF", and a folder's "Add patterns" is "Add from library".
 - Notes are always on show beside the PDF: the project's notes on the left, headed with the project's name, and the pattern's own notes on the right, for the page being read. A "Project" dropdown switches projects; a pattern opened from a folder shows that folder's notes. On phones and an upright iPad, one list shows at a time in a sheet along the bottom, which "Hide notes" folds away. The Notes button is now "Edit notes": notes are compact and read-only until it is on. "Show its notes" on project cards is removed.
 - The top bar shows just Projects, then Add pattern ("My patterns" shows there only while offline).
 - The pattern page's "New project" form is replaced by "Assign to project".

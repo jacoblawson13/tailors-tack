@@ -20,7 +20,7 @@ from app.core.errors import (
     PatternNotDeletedError,
     PatternNotFoundError,
 )
-from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternSort
+from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternKind, PatternSort
 from app.models.types import utc_now
 from app.models.user import User
 from app.models.whiteboard import DEFAULT_WHITEBOARD_NAME, Whiteboard
@@ -73,6 +73,7 @@ class PatternService:
         filename: str | None,
         stream: BinaryIO,
         designer_tags: list[str] | None = None,
+        kind: PatternKind = PatternKind.PATTERN,
     ) -> Pattern:
         # Cheapest checks first, so a refused upload never writes to disk.
         if self._patterns.title_exists_for_owner(owner.id, title):
@@ -96,6 +97,7 @@ class PatternService:
                     title=title,
                     designer=designer,
                     designer_tags=designer_tags or [],
+                    kind=kind,
                     file_key=stored.key,
                     file_size_bytes=stored.size_bytes,
                     original_filename=_clean_filename(filename),
@@ -147,8 +149,9 @@ class PatternService:
         title: str | None,
         designer: str | None,
         designer_set: bool,
+        kind: PatternKind | None = None,
     ) -> Pattern:
-        """Change a pattern's title or designer. A field left out stays as it was.
+        """Change a pattern's title, designer or kind. A field left out stays as it was.
 
         Titles stay unique in her library, as at upload.
         """
@@ -161,6 +164,8 @@ class PatternService:
             pattern.title = title
         if designer_set:
             pattern.designer = designer
+        if kind is not None:
+            pattern.kind = kind
         self._db.commit()
         return pattern
 

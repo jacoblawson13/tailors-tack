@@ -108,7 +108,7 @@ export interface paths {
     head?: never;
     /**
      * Update Pattern
-     * @description Change a pattern's title or designer. Fields left out stay as they were.
+     * @description Change a pattern's title, designer or kind. Fields left out stay as they were.
      */
     patch: operations["update_pattern_api_v1_patterns__pattern_id__patch"];
     trace?: never;
@@ -801,6 +801,11 @@ export interface components {
        */
       file: string;
       /**
+       * @description What the PDF is.
+       * @default pattern
+       */
+      kind: components["schemas"]["PatternKind"];
+      /**
        * Title
        * @example Sarah Wide Sleeve Sweater
        */
@@ -926,6 +931,7 @@ export interface components {
       created_at: string;
       /** Pattern Id */
       pattern_id: number;
+      pattern_kind: components["schemas"]["PatternKind"];
       /** Pattern Title */
       pattern_title: string;
       /** Project Id */
@@ -1128,6 +1134,13 @@ export interface components {
       size?: string | null;
     };
     /**
+     * PatternKind
+     * @description What an uploaded PDF is. One make often needs several (product owner,
+     *     2026-10-29): the pattern, its instructions, sometimes a projector file.
+     * @enum {string}
+     */
+    PatternKind: "pattern" | "instructions" | "projector_file" | "other";
+    /**
      * PatternProjectCreate
      * @description Start a project from a pattern's page: a new project holding that pattern.
      */
@@ -1186,6 +1199,7 @@ export interface components {
       file_size_bytes: number;
       /** Id */
       id: number;
+      kind: components["schemas"]["PatternKind"];
       /** Last Viewed Page */
       last_viewed_page: number | null;
       /** Original Filename */
@@ -1219,9 +1233,9 @@ export interface components {
       | "-deleted_at";
     /**
      * PatternUpdate
-     * @description Change a pattern's title or designer. A field left out stays as it was.
+     * @description Change a pattern's title, designer or kind. A field left out stays as it was.
      *
-     *     A blank or null designer clears it; the title cannot be blank.
+     *     A blank or null designer clears it; the title and kind cannot be cleared.
      */
     PatternUpdate: {
       /**
@@ -1229,6 +1243,8 @@ export interface components {
        * @example Elliott Makes
        */
       designer?: string | null;
+      /** @example instructions */
+      kind?: components["schemas"]["PatternKind"] | null;
       /**
        * Title
        * @example Sarah Wide Sleeve Sweater

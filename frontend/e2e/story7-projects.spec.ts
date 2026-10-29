@@ -19,12 +19,12 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await page.getByLabel("Email").fill(`story7_${run}@example.com`);
     await page.getByLabel("Password").fill("knit2purl2!");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("heading", { name: "No patterns yet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
 
     await page.goto("/patterns/new");
     await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("Pattern PDF").setInputFiles(samplePdf);
-    await page.getByRole("button", { name: "Upload pattern" }).click();
+    await page.getByLabel("PDF file").setInputFiles(samplePdf);
+    await page.getByRole("button", { name: "Upload PDF" }).click();
     await page.getByRole("link", { name: title }).click();
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   });

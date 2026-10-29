@@ -5,6 +5,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
+import type { PatternKind } from "../lib/patternKind";
+
 import {
   clearOfflinePatterns,
   getOfflinePattern,
@@ -491,6 +493,8 @@ export interface UploadInput {
   title: string;
   designer: string;
   designerTags: string[];
+  /** What the PDF is; the form starts on "pattern". */
+  kind: PatternKind;
   file: File;
 }
 
@@ -504,6 +508,7 @@ export function useUploadPattern() {
             title: input.title,
             designer: input.designer,
             designer_tags: input.designerTags,
+            kind: input.kind,
             // The OpenAPI schema describes a file as a binary string; at runtime it is a File.
             file: input.file as unknown as string,
           },
@@ -515,6 +520,7 @@ export function useUploadPattern() {
             body.designer_tags?.forEach((tag) => {
               form.append("designer_tags", tag);
             });
+            form.append("kind", body.kind);
             form.append("file", body.file as unknown as File);
             return form;
           },
@@ -527,12 +533,16 @@ export function useUploadPattern() {
   });
 }
 
-/** Change a pattern's title or designer. A field left out stays as it was. */
+/** Change a pattern's title, designer or kind. A field left out stays as it was. */
 export function useUpdatePattern(patternId: number) {
   const queryClient = useQueryClient();
   const refreshProjects = useRefreshProjects();
   return useMutation({
-    mutationFn: async (body: { title?: string; designer?: string | null }): Promise<Pattern> =>
+    mutationFn: async (body: {
+      title?: string;
+      designer?: string | null;
+      kind?: PatternKind;
+    }): Promise<Pattern> =>
       unwrap(
         await api.PATCH("/api/v1/patterns/{pattern_id}", {
           params: { path: { pattern_id: patternId } },

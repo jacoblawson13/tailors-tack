@@ -24,7 +24,7 @@ describe("Sign in page", () => {
 
     await fillAndSubmit(identifier, TEST_PASSWORD);
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
     expect(screen.getByText("Signed in as sarah_sews")).toBeVisible();
   });
 
@@ -35,7 +35,7 @@ describe("Sign in page", () => {
 
     await fillAndSubmit("sarah_sews", TEST_PASSWORD);
 
-    expect(await screen.findByRole("heading", { name: "Add a pattern" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
   });
 
   it("shows the server's message when the password is wrong", async () => {
@@ -92,6 +92,6 @@ describe("Sign in page", () => {
     seedUser();
     renderRoute("/sign-in");
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 });

@@ -39,6 +39,11 @@
             "title": "File",
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/PatternKind",
+            "default": "pattern",
+            "description": "What the PDF is."
+          },
           "title": {
             "examples": [
               "Sarah Wide Sleeve Sweater"
@@ -328,6 +333,9 @@
             "title": "Pattern Id",
             "type": "integer"
           },
+          "pattern_kind": {
+            "$ref": "#/components/schemas/PatternKind"
+          },
           "pattern_title": {
             "title": "Pattern Title",
             "type": "string"
@@ -352,6 +360,7 @@
           "project_id",
           "pattern_id",
           "pattern_title",
+          "pattern_kind",
           "size",
           "created_at"
         ],
@@ -847,6 +856,17 @@
         "title": "PatternFile",
         "type": "object"
       },
+      "PatternKind": {
+        "description": "What an uploaded PDF is. One make often needs several (product owner,\n2026-10-29): the pattern, its instructions, sometimes a projector file.",
+        "enum": [
+          "pattern",
+          "instructions",
+          "projector_file",
+          "other"
+        ],
+        "title": "PatternKind",
+        "type": "string"
+      },
       "PatternProjectCreate": {
         "description": "Start a project from a pattern's page: a new project holding that pattern.",
         "properties": {
@@ -995,6 +1015,9 @@
             "title": "Id",
             "type": "integer"
           },
+          "kind": {
+            "$ref": "#/components/schemas/PatternKind"
+          },
           "last_viewed_page": {
             "anyOf": [
               {
@@ -1032,6 +1055,7 @@
           "title",
           "designer",
           "designer_tags",
+          "kind",
           "file_size_bytes",
           "original_filename",
           "last_viewed_page",
@@ -1078,7 +1102,7 @@
         "type": "string"
       },
       "PatternUpdate": {
-        "description": "Change a pattern's title or designer. A field left out stays as it was.\n\nA blank or null designer clears it; the title cannot be blank.",
+        "description": "Change a pattern's title, designer or kind. A field left out stays as it was.\n\nA blank or null designer clears it; the title and kind cannot be cleared.",
         "properties": {
           "designer": {
             "anyOf": [
@@ -1094,6 +1118,19 @@
               "Elliott Makes"
             ],
             "title": "Designer"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatternKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "instructions"
+            ]
           },
           "title": {
             "anyOf": [
@@ -2467,7 +2504,7 @@
         ]
       },
       "patch": {
-        "description": "Change a pattern's title or designer. Fields left out stay as they were.",
+        "description": "Change a pattern's title, designer or kind. Fields left out stay as they were.",
         "operationId": "update_pattern_api_v1_patterns__pattern_id__patch",
         "parameters": [
           {

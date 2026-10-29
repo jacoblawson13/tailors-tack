@@ -3,6 +3,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from app.models.pattern import PatternKind
+
 # Validated types for the upload form's text fields. They are used as separate
 # form parameters (not a form model) because FastAPI nests a form model under its
 # own key when the same form also carries a file part.
@@ -46,6 +48,7 @@ class PatternRead(BaseModel):
     title: str
     designer: str | None
     designer_tags: list[str]
+    kind: PatternKind
     file_size_bytes: int
     original_filename: str
     last_viewed_page: int | None
@@ -63,13 +66,14 @@ class PatternRestore(BaseModel):
 
 
 class PatternUpdate(BaseModel):
-    """Change a pattern's title or designer. A field left out stays as it was.
+    """Change a pattern's title, designer or kind. A field left out stays as it was.
 
-    A blank or null designer clears it; the title cannot be blank.
+    A blank or null designer clears it; the title and kind cannot be cleared.
     """
 
     title: Annotated[Title | None, Field(examples=["Sarah Wide Sleeve Sweater"])] = None
     designer: Annotated[Designer, Field(examples=["Elliott Makes"])] = None
+    kind: Annotated[PatternKind | None, Field(examples=["instructions"])] = None
 
 
 class PatternDesignerTags(BaseModel):

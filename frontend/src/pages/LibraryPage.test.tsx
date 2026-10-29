@@ -20,7 +20,7 @@ describe("Library page", () => {
       within(main)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Tailor’s Tack", "Projects", "Add pattern"]);
+    ).toEqual(["Tailor’s Tack", "Projects", "Add PDF"]);
   });
 
   it("draws each pattern's first page as its icon", async () => {
@@ -61,16 +61,16 @@ describe("Library page", () => {
     );
     renderRoute("/patterns");
 
-    await screen.findByRole("heading", { name: "My patterns" });
-    expect(screen.getByRole("status")).toHaveTextContent("Loading your patterns…");
+    await screen.findByRole("heading", { name: "My library" });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your library…");
   });
 
   it("shows an empty state with a way to add the first pattern", async () => {
     seedUser();
     renderRoute("/patterns");
 
-    expect(await screen.findByRole("heading", { name: "No patterns yet" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add your first pattern" })).toHaveAttribute(
+    expect(await screen.findByRole("heading", { name: "Your library is empty" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Add your first PDF" })).toHaveAttribute(
       "href",
       "/patterns/new",
     );
@@ -90,7 +90,7 @@ describe("Library page", () => {
     expect(within(newest).getByText("Designer not listed")).toBeVisible();
     expect(within(oldest).getByText("by Elliott Makes")).toBeVisible();
     expect(within(oldest).getByText(/2\.0 MB · Added/)).toBeVisible();
-    expect(screen.getByText("2 patterns")).toBeVisible();
+    expect(screen.getByText("2 PDFs")).toBeVisible();
   });
 
   it("shows saved Designer Tags on each pattern", async () => {
@@ -123,7 +123,7 @@ describe("Library page", () => {
     seedUser({ username: "sarah_sews" });
     renderRoute("/patterns");
 
-    expect(await screen.findByRole("heading", { name: "No patterns yet" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your library is empty" })).toBeVisible();
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe("Library page", () => {
     renderRoute("/patterns");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("We couldn’t load your patterns. The server failed.");
+    expect(alert).toHaveTextContent("We couldn’t load your library. The server failed.");
 
     fail = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
@@ -175,7 +175,7 @@ describe("Library page", () => {
     seedPatterns(1, owner.id);
     renderRoute("/patterns?page=9");
 
-    expect(await screen.findByText(/There are no patterns on page 9/)).toBeVisible();
+    expect(await screen.findByText(/There are no PDFs on page 9/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Go to the first page" })).toBeVisible();
   });
 
@@ -252,7 +252,7 @@ describe("Deleting a pattern from the library", () => {
     );
     expect(message).toHaveFocus();
     expect(within(message).getByRole("link", { name: "Recently Deleted" })).toBeVisible();
-    expect(await screen.findByText("1 pattern")).toBeVisible();
+    expect(await screen.findByText("1 PDF")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Pattern 2" })).not.toBeInTheDocument();
   });
 

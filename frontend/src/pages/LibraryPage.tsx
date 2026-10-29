@@ -8,6 +8,7 @@ import { AssignProjectsDialog } from "../components/AssignProjectsDialog";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
+import { KindBadge } from "../components/KindBadge";
 import { PatternPreview } from "../components/PatternPreview";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
@@ -47,7 +48,7 @@ export function LibraryPage() {
     <section aria-labelledby="library-heading">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 id="library-heading" className="text-2xl font-semibold">
-          My patterns
+          My library
         </h1>
         <div className="flex flex-wrap items-center gap-4">
           {online && (
@@ -65,7 +66,7 @@ export function LibraryPage() {
                 to="/patterns/new"
                 className="inline-flex min-h-11 items-center rounded-md bg-thread px-5 font-medium text-white"
               >
-                Add pattern
+                Add PDF
               </Link>
             </>
           )}
@@ -192,8 +193,7 @@ export function LibraryPage() {
 
       {!online && (
         <p role="status" className="mt-4 text-sm text-muted">
-          Showing only patterns saved for offline reading on this device. Editing requires a
-          connection.
+          Showing only PDFs saved for offline reading on this device. Editing requires a connection.
         </p>
       )}
       <div className="mt-6">
@@ -201,11 +201,11 @@ export function LibraryPage() {
           <LibraryClips page={page} q={q} tag={tag} />
         ) : isPending ? (
           <p role="status" className="text-muted">
-            Loading your patterns…
+            Loading your library…
           </p>
         ) : isError ? (
           <div role="alert" className="space-y-3">
-            <p>We couldn’t load your patterns. {errorMessage(error)}</p>
+            <p>We couldn’t load your library. {errorMessage(error)}</p>
             <Button variant="secondary" disabled={isRefetching} onClick={() => void refetch()}>
               {isRefetching ? "Trying again…" : "Try again"}
             </Button>
@@ -213,24 +213,24 @@ export function LibraryPage() {
         ) : data.total === 0 ? (
           <div className="rounded-lg border border-dashed border-ink/30 p-8 text-center">
             <h2 className="text-lg font-semibold">
-              {q ? "No matching patterns" : "No patterns yet"}
+              {q ? "No matching PDFs" : "Your library is empty"}
             </h2>
             <p className="mt-2 text-muted">
               {q
                 ? "Try another title, designer or tag, or clear your search."
                 : online
-                  ? "Upload a PDF pattern and it will appear here."
-                  : "Open a pattern while online to save a copy for offline reading."}
+                  ? "Add a pattern, its instructions or any other PDF and it will appear here."
+                  : "Open a PDF while online to save a copy for offline reading."}
             </p>
             {online && (
               <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
-                Add your first pattern
+                Add your first PDF
               </Link>
             )}
           </div>
         ) : data.items.length === 0 ? (
           <p>
-            There are no patterns on page {page}.{" "}
+            There are no PDFs on page {page}.{" "}
             <Link to="/patterns" className="text-thread underline">
               Go to the first page
             </Link>
@@ -238,7 +238,7 @@ export function LibraryPage() {
         ) : (
           <>
             <p className="text-muted">
-              {data.total} {data.total === 1 ? "pattern" : "patterns"}
+              {data.total} {data.total === 1 ? "PDF" : "PDFs"}
             </p>
             <ul className="mt-3 divide-y divide-ink/10 rounded-lg border border-ink/10 bg-white">
               {data.items.map((pattern) => (
@@ -316,7 +316,8 @@ function PatternRow({
                 {pattern.title}
               </Link>
             </h2>
-            <p className="text-muted">
+            <p className="flex flex-wrap items-center gap-x-2 text-muted">
+              <KindBadge kind={pattern.kind} />
               {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
             </p>
             {pattern.designer_tags.length > 0 && (

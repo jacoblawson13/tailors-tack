@@ -18,6 +18,7 @@ function pattern(id: number, title: string): Pattern {
     title,
     designer: "A Maker",
     designer_tags: ["Casual"],
+    kind: "pattern",
     original_filename: `${title}.pdf`,
     file_size_bytes: PDF.size,
     last_viewed_page: 2,

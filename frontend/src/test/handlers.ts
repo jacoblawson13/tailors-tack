@@ -6,6 +6,7 @@
  * server.use(...) for error cases.
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
+import type { PatternKind } from "../lib/patternKind";
 
 import type {
   Clip,
@@ -100,6 +101,7 @@ export function seedPatterns(count: number, ownerId: number): void {
       title: `Pattern ${String(i)}`,
       designer: i % 2 === 0 ? null : "Elliott Makes",
       designer_tags: [],
+      kind: "pattern",
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
       last_viewed_page: null,
@@ -127,6 +129,7 @@ export function seedDeletedPattern(
     title,
     designer: "Elliott Makes",
     designer_tags: [],
+    kind: "pattern" as const,
     file_size_bytes: 2_124_237,
     original_filename: "deleted.pdf",
     last_viewed_page: null,
@@ -228,6 +231,7 @@ export function seedFiled(projectId: number, patternId: number, size: string | n
     project_id: projectId,
     pattern_id: patternId,
     pattern_title: pattern?.title ?? "Untitled",
+    pattern_kind: pattern?.kind ?? "pattern",
     size,
     created_at: new Date(Date.UTC(2026, 9, 2, 12, fake.nextId++)).toISOString(),
   };
@@ -432,6 +436,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     title: pattern.title,
     designer: pattern.designer,
     designer_tags: pattern.designer_tags,
+    kind: pattern.kind,
     file_size_bytes: pattern.file_size_bytes,
     original_filename: pattern.original_filename,
     last_viewed_page: pattern.last_viewed_page,
@@ -650,12 +655,14 @@ export const handlers: RequestHandler[] = [
     const designerTags = form
       .getAll("designer_tags")
       .filter((tag): tag is string => typeof tag === "string");
+    const kind = (form.get("kind") ?? "pattern") as PatternKind;
     const pattern = {
       id: fake.nextId++,
       ownerId: user.id,
       title,
       designer: typeof designer === "string" && designer ? designer : null,
       designer_tags: designerTags,
+      kind,
       file_size_bytes: file.size,
       original_filename: file.name,
       last_viewed_page: null,
@@ -685,7 +692,11 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const pattern = ownPattern(user, params.id);
     if (!pattern) return patternNotFound(params.id);
-    const body = (await request.json()) as { title?: string; designer?: string | null };
+    const body = (await request.json()) as {
+      title?: string;
+      designer?: string | null;
+      kind?: PatternKind;
+    };
     const title = body.title?.trim();
     if (
       title &&
@@ -704,6 +715,7 @@ export const handlers: RequestHandler[] = [
       );
     if (title) pattern.title = title;
     if ("designer" in body) pattern.designer = body.designer?.trim() || null;
+    if (body.kind) pattern.kind = body.kind;
     return HttpResponse.json(publicPattern(pattern));
   }),
 
@@ -1509,6 +1521,7 @@ export const handlers: RequestHandler[] = [
       project_id: project.id,
       pattern_id: pattern.id,
       pattern_title: pattern.title,
+      pattern_kind: pattern.kind,
       size: optionalText(body.size),
       created_at: new Date().toISOString(),
     };

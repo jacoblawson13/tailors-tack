@@ -39,14 +39,14 @@ async function fillAndSubmit({
       await user.click(screen.getByRole("button", { name: "Add tag" }));
     }
   }
-  if (file) await user.upload(screen.getByLabelText("Pattern PDF"), file);
-  await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+  if (file) await user.upload(screen.getByLabelText("PDF file"), file);
+  await user.click(screen.getByRole("button", { name: "Upload PDF" }));
 }
 
 async function openPage() {
   seedUser();
   renderRoute("/patterns/new");
-  await screen.findByRole("heading", { name: "Add a pattern" });
+  await screen.findByRole("heading", { name: "Add a PDF" });
 }
 
 describe("Upload page", () => {
@@ -69,7 +69,7 @@ describe("Upload page", () => {
     const pattern = fake.patterns[0];
     if (pattern) pattern.designer_tags = ["Handmade"];
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a pattern" });
+    await screen.findByRole("heading", { name: "Add a PDF" });
 
     expect(await screen.findByRole("checkbox", { name: "Handmade" })).toBeVisible();
   });
@@ -94,7 +94,7 @@ describe("Upload page", () => {
       designerTags: ["Bridal", "Made by Me"],
     });
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
     // The library may still be loading, so there can be two status messages; find ours.
     expect(await screen.findByText(/Added “Chloe” to your library\./)).toHaveAttribute(
       "role",
@@ -173,7 +173,7 @@ describe("Upload page", () => {
 
     await fillAndSubmit({ file });
 
-    const input = screen.getByLabelText("Pattern PDF");
+    const input = screen.getByLabelText("PDF file");
     expect(input).toBeInvalid();
     expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
   });
@@ -183,14 +183,14 @@ describe("Upload page", () => {
 
     await fillAndSubmit({ file: withSize(pdf("exact.pdf"), 100 * 1024 * 1024) });
 
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
   it("puts a duplicate title (409) on the title input", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id); // creates "Pattern 1"
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a pattern" });
+    await screen.findByRole("heading", { name: "Add a PDF" });
 
     await fillAndSubmit({ title: "Pattern 1" });
 
@@ -215,7 +215,7 @@ describe("Upload page", () => {
 
     await fillAndSubmit({});
 
-    const input = screen.getByLabelText("Pattern PDF");
+    const input = screen.getByLabelText("PDF file");
     await vi.waitFor(() => {
       expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
     });
@@ -238,13 +238,13 @@ describe("unfinished upload session restoration", () => {
     seedUser();
     const user = userEvent.setup();
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a pattern" });
+    await screen.findByRole("heading", { name: "Add a PDF" });
 
     await user.type(screen.getByLabelText("Title"), "Restorable Coat");
     await user.type(screen.getByLabelText("Designer (optional)"), "Coat Studio");
     await user.click(screen.getByRole("checkbox", { name: "Formal" }));
     await user.type(screen.getByLabelText("Custom Designer Tag"), "draft-tag");
-    await user.upload(screen.getByLabelText("Pattern PDF"), pdf("resume.pdf"));
+    await user.upload(screen.getByLabelText("PDF file"), pdf("resume.pdf"));
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -252,14 +252,14 @@ describe("unfinished upload session restoration", () => {
     await user.type(screen.getByLabelText("Password"), "knit2purl2!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "Add a pattern" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveValue("Restorable Coat");
     expect(screen.getByLabelText("Designer (optional)")).toHaveValue("Coat Studio");
     expect(screen.getByRole("checkbox", { name: "Formal" })).toBeChecked();
     expect(screen.getByLabelText("Custom Designer Tag")).toHaveValue("draft-tag");
     // Re-submit without choosing the PDF again: this proves the actual File survived,
     // not merely the displayed filename.
-    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
     expect(await screen.findByRole("heading", { name: "Restorable Coat" })).toBeVisible();
   });
 
@@ -268,19 +268,19 @@ describe("unfinished upload session restoration", () => {
     seedUser({ signedIn: false, username: "different_reader" });
     const user = userEvent.setup();
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a pattern" });
+    await screen.findByRole("heading", { name: "Add a PDF" });
     await user.type(screen.getByLabelText("Title"), "Private unfinished upload");
-    await user.upload(screen.getByLabelText("Pattern PDF"), pdf("private.pdf"));
+    await user.upload(screen.getByLabelText("PDF file"), pdf("private.pdf"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("heading", { name: "Sign in" });
     await user.type(screen.getByLabelText("Username or email"), "different_reader");
     await user.type(screen.getByLabelText("Password"), "knit2purl2!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "My patterns" })).toBeVisible();
-    const addPatternLink = screen.getAllByRole("link", { name: "Add pattern" })[0];
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    const addPatternLink = screen.getAllByRole("link", { name: "Add PDF" })[0];
     if (!addPatternLink) throw new Error("Add pattern link is missing.");
     await user.click(addPatternLink);
-    expect(await screen.findByRole("heading", { name: "Add a pattern" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveValue("");
     expect(screen.queryByText("private.pdf")).not.toBeInTheDocument();
   });

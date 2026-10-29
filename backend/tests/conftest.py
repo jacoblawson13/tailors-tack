@@ -142,8 +142,11 @@ async def upload(
     designer_tags: list[str] | None = None,
     content: bytes = MINIMAL_PDF,
     filename: str = "sarah.pdf",
+    kind: str | None = None,
 ) -> httpx.Response:
     data: dict[str, str | list[str]] = {}
+    if kind is not None:
+        data["kind"] = kind
     if title is not None:
         data["title"] = title
     if designer is not None:

@@ -4,7 +4,7 @@ from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from starlette.responses import FileResponse
 
 from app.api.v1.dependencies import CurrentUser, PatternServiceDep
-from app.models.pattern import PatternSort
+from app.models.pattern import PatternKind, PatternSort
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.pattern import (
     Designer,
@@ -42,6 +42,7 @@ def upload_pattern(
     service: PatternServiceDep,
     designer: Annotated[Designer, Form(examples=["Elliott Makes"])] = None,
     designer_tags: Annotated[DesignerTags | None, Form()] = None,
+    kind: Annotated[PatternKind, Form(description="What the PDF is.")] = PatternKind.PATTERN,
 ) -> PatternRead:
     """Add a PDF to the signed-in user's library."""
     pattern = service.upload(
@@ -49,6 +50,7 @@ def upload_pattern(
         title=title,
         designer=designer,
         designer_tags=designer_tags or [],
+        kind=kind,
         filename=file.filename,
         stream=file.file,
     )
@@ -121,13 +123,14 @@ def read_pattern(pattern_id: int, user: CurrentUser, service: PatternServiceDep)
 def update_pattern(
     pattern_id: int, body: PatternUpdate, user: CurrentUser, service: PatternServiceDep
 ) -> PatternRead:
-    """Change a pattern's title or designer. Fields left out stay as they were."""
+    """Change a pattern's title, designer or kind. Fields left out stay as they were."""
     pattern = service.update(
         user,
         pattern_id,
         title=body.title,
         designer=body.designer,
         designer_set="designer" in body.model_fields_set,
+        kind=body.kind,
     )
     return PatternRead.model_validate(pattern)
 

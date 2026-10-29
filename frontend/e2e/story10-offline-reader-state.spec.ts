@@ -20,13 +20,13 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.getByLabel("Email").fill(`${username}@example.com`);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Pattern PDF").setInputFiles(twoPagePdf);
-  await page.getByRole("button", { name: "Upload pattern" }).click();
-  await expect(page.getByRole("heading", { name: "My patterns" })).toBeVisible();
+  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const response = await page.request.get("/api/v1/patterns");
   expect(response.ok()).toBe(true);

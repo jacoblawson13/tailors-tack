@@ -11,7 +11,7 @@ test("Designer Tags survive upload, editing and reload and can be reused", async
   await page.getByLabel("Email").fill("tags_" + runId + "@example.com");
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.getByRole("link", { name: "Add your first pattern" }).click();
+  await page.getByRole("link", { name: "Add your first PDF" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Tag audit " + runId);
   await page.getByLabel("Casual", { exact: true }).check();
   await page.getByLabel("Custom Designer Tag").fill("  Studio audit  ");
@@ -20,8 +20,8 @@ test("Designer Tags survive upload, editing and reload and can be reused", async
   await page.getByRole("button", { name: "Add tag", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("That Designer Tag is already selected.");
   await page.getByLabel("Custom Designer Tag").fill("");
-  await page.getByLabel("Pattern PDF").setInputFiles(samplePdf);
-  await page.getByRole("button", { name: "Upload pattern" }).click();
+  await page.getByLabel("PDF file").setInputFiles(samplePdf);
+  await page.getByRole("button", { name: "Upload PDF" }).click();
   await expect(page.getByText("Studio audit", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Tag audit " + runId, exact: true }).click();
   await page.getByRole("button", { name: "Designer Tags", exact: true }).click();

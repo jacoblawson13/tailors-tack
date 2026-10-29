@@ -10,13 +10,13 @@ const pdf = () => new File(["%PDF-1.7 test"], "chloe.pdf", { type: "application/
 
 async function openUpload() {
   renderRoute("/patterns/new");
-  await screen.findByRole("heading", { name: "Add a pattern" });
+  await screen.findByRole("heading", { name: "Add a PDF" });
   return screen.getByRole("group", { name: "File under projects (optional)" });
 }
 
 async function fillPattern(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Title"), "Chloe Dress");
-  await user.upload(screen.getByLabelText("Pattern PDF"), pdf());
+  await user.upload(screen.getByLabelText("PDF file"), pdf());
 }
 
 describe("Filing a pattern under projects as it is added", () => {
@@ -64,7 +64,7 @@ describe("Filing a pattern under projects as it is added", () => {
     await user.type(within(group).getByLabelText("Start a new project (optional)"), "Toile");
     await user.type(within(group).getByLabelText("Size you are cutting (optional)"), "12");
     await fillPattern(user);
-    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
 
     expect(
       await screen.findByText(/Added “Chloe Dress” to your library and filed it under 2 projects/),
@@ -82,7 +82,7 @@ describe("Filing a pattern under projects as it is added", () => {
 
     await openUpload();
     await fillPattern(user);
-    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
 
     expect(await screen.findByText(/Added “Chloe Dress” to your library\./)).toBeVisible();
     expect(fake.filed).toEqual([]);
@@ -101,7 +101,7 @@ describe("Filing a pattern under projects as it is added", () => {
     const group = await openUpload();
     await user.click(await within(group).findByRole("checkbox", { name: "Summer outfit" }));
     await fillPattern(user);
-    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "It’s in your library, but it wasn’t filed under “Summer outfit”",
@@ -118,7 +118,7 @@ describe("Filing a pattern under projects as it is added", () => {
     await user.click(size);
     await user.paste("x".repeat(101));
     await fillPattern(user);
-    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
 
     expect(size).toHaveAccessibleDescription(/100 characters or fewer/);
     expect(fake.patterns).toEqual([]);
@@ -133,7 +133,7 @@ describe("Filing a pattern under projects as it is added", () => {
     await user.click(name);
     await user.paste("x".repeat(201));
     await fillPattern(user);
-    await user.click(screen.getByRole("button", { name: "Upload pattern" }));
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
 
     expect(name).toHaveAccessibleDescription(/200 characters or fewer/);
     expect(fake.patterns).toEqual([]);

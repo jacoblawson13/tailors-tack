@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
 import {
@@ -13,8 +13,10 @@ import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { DesignerTagsField } from "../components/DesignerTagsField";
 import { FileField } from "../components/FileField";
+import { KindField } from "../components/KindField";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
+import type { PatternKind } from "../lib/patternKind";
 import { forgetUploadDraft, readUploadDraft, rememberUploadDraft } from "../lib/sessionUploadDraft";
 import {
   hasErrors,
@@ -47,6 +49,11 @@ export function UploadPage() {
   const fileNewPattern = useFileNewPattern();
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
+  // "Upload a PDF here" in a folder opens this form with that folder ticked, and
+  // comes back to the folder afterwards.
+  const [searchParams] = useSearchParams();
+  const fromProject = Number(searchParams.get("project"));
+  const fromProjectId = Number.isInteger(fromProject) && fromProject >= 1 ? fromProject : null;
 
   const [title, setTitle] = useState(restoredDraft?.title ?? "");
   const [designer, setDesigner] = useState(restoredDraft?.designer ?? "");
@@ -56,7 +63,8 @@ export function UploadPage() {
   const [errors, setErrors] = useState<FieldErrors<Field>>(restoredDraft?.errors ?? {});
   const [formError, setFormError] = useState<string | null>(restoredDraft?.formError ?? null);
   // Not kept in the session draft: the projects list is fetched fresh each visit.
-  const [projectIds, setProjectIds] = useState<number[]>([]);
+  const [projectIds, setProjectIds] = useState<number[]>(fromProjectId ? [fromProjectId] : []);
+  const [kind, setKind] = useState<PatternKind>("pattern");
   const [newProject, setNewProject] = useState("");
   const [size, setSize] = useState("");
 
@@ -88,13 +96,15 @@ export function UploadPage() {
       return;
     }
     upload.mutate(
-      { title: title.trim(), designer: designer.trim(), designerTags, file },
+      { title: title.trim(), designer: designer.trim(), designerTags, kind, file },
       {
         onSuccess: (pattern) => {
           forgetUploadDraft(ownerId);
           const state: AddedState = { added: pattern.title };
+          // Back to the folder it came from, where the new PDF now shows; else the library.
+          const done = fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns";
           if (projectIds.length === 0 && !newProject.trim()) {
-            void navigate("/patterns", { state });
+            void navigate(done, { state });
             return;
           }
           // The pattern is saved either way; filing reports its own failures.
@@ -105,7 +115,7 @@ export function UploadPage() {
                 state.filedUnder = result.filed.map((f) => f.project_id);
                 state.notFiled = result.failed;
               },
-              onSettled: () => void navigate("/patterns", { state }),
+              onSettled: () => void navigate(done, { state }),
             },
           );
         },
@@ -125,8 +135,12 @@ export function UploadPage() {
   return (
     <section aria-labelledby="upload-heading" className="mx-auto max-w-xl">
       <h1 id="upload-heading" className="text-2xl font-semibold">
-        Add a pattern
+        Add a PDF
       </h1>
+      <p className="mt-2 text-muted">
+        A pattern, its instructions, a projector file: each PDF is added on its own. Put the ones
+        for one make in the same project to keep them together.
+      </p>
       <form ref={formRef} noValidate onSubmit={handleSubmit} className="mt-6 space-y-5">
         {formError && <Alert>{formError}</Alert>}
         <TextField
@@ -138,6 +152,7 @@ export function UploadPage() {
             setTitle(e.target.value);
           }}
         />
+        <KindField value={kind} onChange={setKind} disabled={upload.isPending} />
         <TextField
           label="Designer (optional)"
           name="designer"
@@ -214,7 +229,7 @@ export function UploadPage() {
           <TextField
             label="Start a new project (optional)"
             name="newProject"
-            hint="Give it a name to start a project and file this pattern under it."
+            hint="Give it a name to start a project and file this PDF under it."
             value={newProject}
             error={errors.newProject}
             disabled={upload.isPending}
@@ -235,7 +250,7 @@ export function UploadPage() {
           />
         </fieldset>
         <FileField
-          label="Pattern PDF"
+          label="PDF file"
           hint="PDF files up to 100 MB."
           error={errors.file}
           selectedFile={file}
@@ -253,10 +268,10 @@ export function UploadPage() {
         )}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={upload.isPending || fileNewPattern.isPending}>
-            {upload.isPending ? "Uploading…" : "Upload pattern"}
+            {upload.isPending ? "Uploading…" : "Upload PDF"}
           </Button>
           <Link
-            to="/patterns"
+            to={fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns"}
             className="inline-flex min-h-11 items-center rounded-md px-4 underline"
           >
             Cancel
