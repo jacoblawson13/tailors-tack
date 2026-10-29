@@ -32,6 +32,8 @@ import {
   type OwnProject,
   type OwnProjectPage,
   type Project,
+  type ProjectDeleteResult,
+  type ProjectDetail,
   type ProjectPage,
   type Stroke,
   type StrokeCreate,
@@ -61,6 +63,11 @@ export const queryKeys = {
   // Her projects on their own, each of which can hold several patterns.
   myProjects: ["projects"] as const,
   projectPatterns: (projectId: number) => ["projects", projectId, "patterns"] as const,
+  // Projects work like folders (SCRUM-26): the top level, one folder, and what is inside.
+  topProjects: ["projects", "top"] as const,
+  project: (projectId: number) => ["projects", projectId, "detail"] as const,
+  subfolders: (projectId: number) => ["projects", projectId, "folders"] as const,
+  deletedProjects: ["projects", "deleted"] as const,
   strokesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
@@ -759,29 +766,6 @@ export function useProjects(patternId: number) {
   });
 }
 
-export interface ProjectInput {
-  name: string;
-  size: string;
-  fabric: string;
-}
-
-export function useCreateProject(patternId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: ProjectInput): Promise<Project> =>
-      unwrap(
-        await api.POST("/api/v1/patterns/{pattern_id}/projects", {
-          params: { path: { pattern_id: patternId } },
-          body: input,
-        }),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.projects(patternId) });
-      void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
-    },
-  });
-}
-
 /** All her projects, oldest first. Projects need a connection; there is no offline copy. */
 export function useMyProjects() {
   return useQuery({
@@ -814,17 +798,229 @@ export function useProjectPatterns(projectId: number) {
 export interface OwnProjectInput {
   name: string;
   fabric: string;
+  /** The folder to start it in; null or left out for the top level. */
+  parentId?: number | null;
 }
 
 /** Start a project on its own, before any pattern is filed under it. */
 export function useCreateOwnProject() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({ parentId = null, ...input }: OwnProjectInput): Promise<OwnProject> =>
+      unwrap(await api.POST("/api/v1/projects", { body: { ...input, parent_id: parentId } })),
+    onSuccess: () => {
+      refresh();
+    },
+  });
+}
+
+/**
+ * Any change to her projects or what is filed in them refreshes every projects
+ * list, every folder, and each pattern's own list of the projects it is in.
+ */
+function useRefreshProjects() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myProjects });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.patterns,
+      predicate: (query) => query.queryKey[2] === "projects",
+    });
+    void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
+  };
+}
+
+/** The projects in no folder: the top of her Projects, by name. */
+export function useTopProjects() {
+  return useQuery({
+    queryKey: queryKeys.topProjects,
+    queryFn: async (): Promise<OwnProjectPage> =>
+      unwrap(
+        await api.GET("/api/v1/projects", {
+          params: { query: { top_level: true, page_size: PROJECTS_PAGE_SIZE, sort: "name" } },
+        }),
+      ),
+  });
+}
+
+/** One project, with the folders above it for the breadcrumb. */
+export function useProject(projectId: number) {
+  return useQuery({
+    queryKey: queryKeys.project(projectId),
+    queryFn: async (): Promise<ProjectDetail> =>
+      unwrap(
+        await api.GET("/api/v1/projects/{project_id}", {
+          params: { path: { project_id: projectId } },
+        }),
+      ),
+  });
+}
+
+/** The folders directly inside one project, by name. */
+export function useSubfolders(projectId: number) {
+  return useQuery({
+    queryKey: queryKeys.subfolders(projectId),
+    queryFn: async (): Promise<OwnProjectPage> =>
+      unwrap(
+        await api.GET("/api/v1/projects/{project_id}/projects", {
+          params: {
+            path: { project_id: projectId },
+            query: { page_size: PROJECTS_PAGE_SIZE, sort: "name" },
+          },
+        }),
+      ),
+  });
+}
+
+/** Rename a project or change its fabric. */
+export function useUpdateProject() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      ...body
+    }: {
+      projectId: number;
+      name?: string;
+      fabric?: string;
+    }): Promise<ProjectDetail> =>
+      unwrap(
+        await api.PATCH("/api/v1/projects/{project_id}", {
+          params: { path: { project_id: projectId } },
+          body,
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Put a folder inside another, or back at the top level with a null parent. */
+export function useMoveProject() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      parentId,
+    }: {
+      projectId: number;
+      parentId: number | null;
+    }): Promise<ProjectDetail> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/move", {
+          params: { path: { project_id: projectId } },
+          body: { parent_id: parentId },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** File one of her patterns in a project (Drive's "add to folder"). */
+export function useFilePattern() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      patternId,
+      size = "",
+    }: {
+      projectId: number;
+      patternId: number;
+      size?: string;
+    }): Promise<FiledPattern> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/patterns", {
+          params: { path: { project_id: projectId } },
+          body: { pattern_id: patternId, size: size.trim() },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Take a pattern out of a project. The pattern stays in her library. */
+export function useUnfilePattern() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({ projectId, patternId }: { projectId: number; patternId: number }) => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/projects/{project_id}/patterns/{pattern_id}",
+        { params: { path: { project_id: projectId, pattern_id: patternId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Delete a folder and the folders inside it. Patterns in no other project go to
+ * Recently Deleted with it, so the library changes too.
+ */
+export function useDeleteProject() {
+  const refresh = useRefreshProjects();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: OwnProjectInput): Promise<OwnProject> =>
-      unwrap(await api.POST("/api/v1/projects", { body: input })),
+    mutationFn: async (projectId: number): Promise<ProjectDeleteResult> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/delete", {
+          params: { path: { project_id: projectId } },
+        }),
+      ),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myProjects });
+      refresh();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patterns });
     },
+  });
+}
+
+/** The folders she deleted in the last 30 days, most recent first. */
+export function useDeletedProjects() {
+  return useQuery({
+    queryKey: queryKeys.deletedProjects,
+    queryFn: async (): Promise<OwnProjectPage> =>
+      unwrap(
+        await api.GET("/api/v1/projects", {
+          params: { query: { deleted: true, page_size: PROJECTS_PAGE_SIZE, sort: "-deleted_at" } },
+        }),
+      ),
+  });
+}
+
+/** Bring a folder back from Recently Deleted, with the folders deleted with it. */
+export function useRestoreProject() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async (projectId: number): Promise<ProjectDetail> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/restore", {
+          params: { path: { project_id: projectId } },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Move a pattern from one project to another, keeping its size. */
+export function useMoveFiledPattern() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      fromProjectId,
+      toProjectId,
+      patternId,
+    }: {
+      fromProjectId: number;
+      toProjectId: number;
+      patternId: number;
+    }): Promise<FiledPattern> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/patterns/{pattern_id}/move", {
+          params: { path: { project_id: fromProjectId, pattern_id: patternId } },
+          body: { project_id: toProjectId },
+        }),
+      ),
+    onSuccess: refresh,
   });
 }
 

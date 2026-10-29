@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Projects work like Google Drive folders (SCRUM-26). The Projects page shows folders, which open to show the folders and patterns inside, with a breadcrumb and a folder tree. Folders can sit inside folders. Drag a pattern or folder onto a folder, or use its ⋯ menu or right-click: Open, Add to projects…, Move to…, Remove from this project, Rename…, Delete…. "All patterns" and "View all patterns" open My patterns. A folder's Add patterns window picks patterns from the library.
+- Each pattern's icon on My patterns and in folders is a small picture of its first page.
+- On a pattern's page, Designer Tags and Projects fold away to one line each; the browser remembers which were left open.
+- "Assign to project" on a pattern's page, and "Add to projects…" on each pattern in My patterns, open a window to tick the projects it is in or start a new one.
+- Deleting a folder moves it, the folders inside it, and the patterns in no other project to Recently Deleted; patterns also in another project stay. Deleted folders can be restored from Recently Deleted for 30 days.
+- New endpoints: `PATCH /api/v1/projects/{id}`, `POST /api/v1/projects/{id}/move`, `/delete` and `/restore`, `GET /api/v1/projects/{id}/projects`, `POST /api/v1/projects/{id}/patterns/{pattern_id}/move`; `GET /api/v1/projects` takes `top_level` and `deleted`; projects have `parent_id`, `pattern_count`, `folder_count`, `deleted_at` and `purge_at`, and one project read has its breadcrumb `path`. Migrations `0015` (`parent_id`) and `0016` (`deleted_at`).
 - A "New project" button on the library screen and a Projects page (`/projects`, also in the main navigation) listing each project with its fabric and the patterns filed under it, with sizes.
 - The upload form can file the new pattern under existing projects or a new one, with the size being cut.
 - Projects can hold several patterns, and a pattern can be filed under several projects (backlog item 7, changed by the team; stage 1, backend). New endpoints: `POST/GET /api/v1/projects`, `GET /api/v1/projects/{id}`, and `POST/GET /api/v1/projects/{id}/patterns`, `GET/DELETE /api/v1/projects/{id}/patterns/{pattern_id}`. Each filed pattern has its own size; name and fabric stay on the project. Migration `0014` turns every existing project into one holding its old pattern.
@@ -13,6 +19,8 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- The top bar shows just Projects, then Add pattern ("My patterns" shows there only while offline).
+- The pattern page's "New project" form is replaced by "Assign to project".
 - Deleting a pattern forever now takes it out of its projects instead of deleting them; the projects stay.
 - New clips go to the whiteboard's sidebar instead of straight onto the board. Clips that were never moved on an existing board move to the sidebar too; dragged or resized clips stay where they were.
 - The app is now called Tailor's Tack (was Tailors Tac): header, browser tab, loading and "couldn't reach" messages, and nginx's restarting message. The hosted site moves to https://tailorstack.onrender.com.

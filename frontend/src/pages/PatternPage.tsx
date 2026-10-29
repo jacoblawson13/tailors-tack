@@ -1,5 +1,6 @@
 import { Alert } from "../components/Alert";
 import { DesignerTagsField } from "../components/DesignerTagsField";
+import { Disclosure } from "../components/Disclosure";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type BlockerFunction, Link, useBlocker, useNavigate, useParams } from "react-router";
 
@@ -193,7 +194,7 @@ function Pattern({ id }: { id: number }) {
         </p>
       )}
       {online && <DesignerTagsEditor pattern={pattern.data} />}
-      <ProjectsPanel patternId={id} />
+      <ProjectsPanel patternId={id} title={pattern.data.title} />
       <div className="mt-6">
         {file.isPending ? (
           <p role="status" className="text-muted">
@@ -308,49 +309,56 @@ function DesignerTagsEditor({ pattern }: { pattern: PatternData }) {
   const [saved, setSaved] = useState(false);
 
   return (
-    <section aria-label="Edit Designer Tags" className="mt-5 max-w-2xl space-y-3">
-      <DesignerTagsField
-        value={designerTags}
-        savedTags={savedTags.data?.items.map(({ tag }) => tag)}
-        disabled={updateTags.isPending}
-        onChange={(tags) => {
-          setDesignerTags(tags);
-          setSaved(false);
-          updateTags.reset();
-        }}
-      />
-      {savedTags.isError && (
-        <Alert>
-          <span>We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}</span>{" "}
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={savedTags.isRefetching}
-            onClick={() => void savedTags.refetch()}
-          >
-            {savedTags.isRefetching ? "Trying again…" : "Try again"}
-          </Button>
-        </Alert>
-      )}
-      {updateTags.isError && <Alert>{errorMessage(updateTags.error)}</Alert>}
-      {saved && (
-        <p role="status" className="text-sm">
-          Designer Tags saved.
-        </p>
-      )}
-      <Button
-        type="button"
-        disabled={updateTags.isPending}
-        onClick={() => {
-          updateTags.mutate(designerTags, {
-            onSuccess: () => {
-              setSaved(true);
-            },
-          });
-        }}
-      >
-        {updateTags.isPending ? "Saving…" : "Save Designer Tags"}
-      </Button>
-    </section>
+    <Disclosure
+      title="Designer Tags"
+      storageKey="tailors-tack:pattern-designer-tags-open"
+      className="mt-4 max-w-4xl"
+      summary={pattern.designer_tags.length > 0 ? pattern.designer_tags.join(", ") : "None yet"}
+    >
+      <div className="mt-3 max-w-2xl space-y-3">
+        <DesignerTagsField
+          value={designerTags}
+          savedTags={savedTags.data?.items.map(({ tag }) => tag)}
+          disabled={updateTags.isPending}
+          onChange={(tags) => {
+            setDesignerTags(tags);
+            setSaved(false);
+            updateTags.reset();
+          }}
+        />
+        {savedTags.isError && (
+          <Alert>
+            <span>We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}</span>{" "}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={savedTags.isRefetching}
+              onClick={() => void savedTags.refetch()}
+            >
+              {savedTags.isRefetching ? "Trying again…" : "Try again"}
+            </Button>
+          </Alert>
+        )}
+        {updateTags.isError && <Alert>{errorMessage(updateTags.error)}</Alert>}
+        {saved && (
+          <p role="status" className="text-sm">
+            Designer Tags saved.
+          </p>
+        )}
+        <Button
+          type="button"
+          disabled={updateTags.isPending}
+          onClick={() => {
+            updateTags.mutate(designerTags, {
+              onSuccess: () => {
+                setSaved(true);
+              },
+            });
+          }}
+        >
+          {updateTags.isPending ? "Saving…" : "Save Designer Tags"}
+        </Button>
+      </div>
+    </Disclosure>
   );
 }

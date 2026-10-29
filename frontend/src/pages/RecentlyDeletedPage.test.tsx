@@ -24,7 +24,7 @@ describe("Recently Deleted page", () => {
     renderRoute("/patterns/deleted");
 
     await screen.findByRole("heading", { name: "Recently Deleted" });
-    expect(screen.getByRole("status")).toHaveTextContent("Loading Recently Deleted…");
+    expect(screen.getByText("Loading Recently Deleted…")).toHaveAttribute("role", "status");
   });
 
   it("says when there is nothing in it", async () => {

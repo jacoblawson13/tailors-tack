@@ -1,14 +1,56 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
-import { error, fake, seedPatterns, seedUser } from "../test/handlers";
+import { fakePdf } from "../test/fakePdf";
+import { error, fake, seedOwnProject, seedPatterns, seedUser } from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
 vi.mock("../lib/pdf", () => import("../test/fakePdf"));
 
 describe("Library page", () => {
+  it("has just Projects, then Add pattern, in the top bar (SCRUM-26)", async () => {
+    seedUser();
+    renderRoute("/patterns");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    await within(main).findByRole("link", { name: "Projects" });
+    expect(
+      within(main)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Tailor’s Tack", "Projects", "Add pattern"]);
+  });
+
+  it("draws each pattern's first page as its icon", async () => {
+    const owner = seedUser();
+    seedPatterns(2, owner.id);
+    const { container } = renderRoute("/patterns");
+
+    await screen.findByRole("link", { name: "Pattern 1" });
+    await vi.waitFor(() => {
+      const previews = Array.from(container.querySelectorAll("li canvas"));
+      expect(previews).toHaveLength(2);
+      for (const preview of previews) expect(preview).toBeVisible();
+    });
+    expect(fakePdf.opened).toBe(2);
+  });
+
+  it("keeps the plain pattern icon when a PDF can't be drawn", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    fakePdf.failToOpen = true;
+    const { container } = renderRoute("/patterns");
+
+    await screen.findByRole("link", { name: "Pattern 1" });
+    await vi.waitFor(() => {
+      expect(fakePdf.opened).toBe(1);
+    });
+    expect(container.querySelector("li canvas")).not.toBeVisible();
+    expect(container.querySelector("li svg")).toBeInTheDocument();
+  });
+
   it("shows a loading message while patterns load", async () => {
     seedUser();
     server.use(
@@ -231,5 +273,45 @@ describe("Deleting a pattern from the library", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
     expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Delete pattern" })).toBeEnabled();
+  });
+});
+
+describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
+  it("right-click opens the pattern's menu, and Add to projects files it", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    const row = (await screen.findByRole("link", { name: "Pattern 1" })).closest("li");
+    if (!row) throw new Error("No row");
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    await user.click(screen.getByRole("menuitem", { name: "Add to projects…" }));
+    const dialog = screen.getByRole("dialog", { name: "Assign “Pattern 1” to projects" });
+    await user.click(await within(dialog).findByRole("checkbox", { name: "Sewing" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/“Pattern 1” added to “Sewing”\./)).toBeVisible();
+    expect(screen.getByRole("link", { name: "See your projects" })).toHaveAttribute(
+      "href",
+      "/projects",
+    );
+    expect(fake.filed.map((f) => f.project_id)).toEqual([sewing.id]);
+  });
+
+  it("offers the same menu from the ⋯ button for touch and keyboard", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+
+    expect(
+      within(screen.getByRole("menu", { name: "Pattern 1" }))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Open", "Add to projects…"]);
   });
 });

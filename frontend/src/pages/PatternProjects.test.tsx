@@ -1,8 +1,17 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
-import { error, fake, seedNote, seedPatterns, seedProject, seedUser } from "../test/handlers";
+import {
+  error,
+  fake,
+  seedFiled,
+  seedNote,
+  seedOwnProject,
+  seedPatterns,
+  seedProject,
+  seedUser,
+} from "../test/handlers";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
@@ -17,6 +26,12 @@ function seedOwnPattern(): void {
   seedPatterns(1, owner.id);
 }
 
+// These tests are about what is inside the Projects section, so she left it open
+// last time. Its folding is tested in PatternPage.test.tsx.
+beforeEach(() => {
+  window.localStorage.setItem("tailors-tack:pattern-projects-open", "open");
+});
+
 const projectsSection = () => screen.getByRole("region", { name: "Projects" });
 
 async function openProjects(path = `/patterns/${String(PATTERN)}`) {
@@ -30,15 +45,11 @@ async function openNotes(user: UserEvent) {
   return screen.getByRole("complementary", { name: /^Notes for page/ });
 }
 
-async function fillProject(
-  user: UserEvent,
-  fields: { name?: string; size?: string; fabric?: string },
-) {
+async function fillProject(user: UserEvent, fields: { name?: string; fabric?: string }) {
   const form = screen.getByRole("form", { name: "New project" });
   if (fields.name) await user.type(within(form).getByLabelText("Project name"), fields.name);
-  if (fields.size) await user.type(within(form).getByLabelText(/^Size/), fields.size);
   if (fields.fabric) {
-    await user.type(within(form).getByLabelText("Fabric description"), fields.fabric);
+    await user.type(within(form).getByLabelText(/^Fabric description/), fields.fabric);
   }
   return form;
 }
@@ -59,12 +70,12 @@ describe("The Projects list on a pattern", () => {
     expect(await within(projects).findByRole("heading", { name: "Arrived" })).toBeVisible();
   });
 
-  it("says when the pattern has no projects yet", async () => {
+  it("says when the pattern is in no project yet", async () => {
     seedOwnPattern();
     const projects = await openProjects();
 
-    expect(await within(projects).findByText("No projects yet.")).toBeVisible();
-    expect(within(projects).getByRole("button", { name: "New project" })).toBeVisible();
+    expect(await within(projects).findByText("Not in any project yet.")).toBeVisible();
+    expect(within(projects).getByRole("button", { name: "Assign to project" })).toBeVisible();
   });
 
   it("explains a failed load, and Try again loads the projects", async () => {
@@ -113,165 +124,195 @@ describe("The Projects list on a pattern", () => {
   });
 });
 
-describe("Creating a project (AT-7.1, AT-7.2)", () => {
-  it("saves the name, size and fabric under this pattern and shows its notes", async () => {
-    seedOwnPattern();
-    const user = userEvent.setup();
+describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
+  /** Open the Assign window from the pattern page. Returns it. */
+  async function openAssign(user: UserEvent) {
     const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
+    await within(projects).findByText(/Not in any project yet\.|Size/);
+    await user.click(within(projects).getByRole("button", { name: "Assign to project" }));
+    return screen.getByRole("dialog", { name: "Assign “Pattern 1” to projects" });
+  }
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    expect(within(projects).getByLabelText("Project name")).toHaveFocus();
-    await fillProject(user, {
-      name: "  Linen dress ",
-      size: "12",
-      fabric: "Washed linen, olive",
-    });
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
+  it("ticks the projects the pattern is in, and Save adds and removes it", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const summer = seedOwnProject(owner.id, { name: "Summer" });
+    const winter = seedOwnProject(owner.id, { name: "Winter" });
+    seedFiled(summer.id, PATTERN, "12");
+    const user = userEvent.setup();
+    const dialog = await openAssign(user);
+
+    expect(await within(dialog).findByRole("checkbox", { name: "Summer" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Winter" })).not.toBeChecked();
+    await user.click(within(dialog).getByRole("checkbox", { name: "Summer" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Winter" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(
-      await within(projects).findByText(
-        "Project “Linen dress” saved. Its notes are in the notes sidebar.",
+      await within(projectsSection()).findByText(
+        "“Pattern 1” added to “Winter” and taken out of “Summer”.",
       ),
     ).toHaveFocus();
-    const card = within(projects).getByRole("listitem", { name: "Linen dress" });
-    expect(within(card).getByText("Washed linen, olive")).toBeVisible();
-    expect(await within(card).findByRole("button", { name: "Showing its notes" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(fake.filed.map((f) => f.project_id)).toEqual([winter.id]);
     expect(
-      fake.projects.map(({ pattern_id, name, size, fabric }) => [pattern_id, name, size, fabric]),
-    ).toEqual([[PATTERN, "Linen dress", "12", "Washed linen, olive"]]);
+      await within(projectsSection()).findByRole("listitem", { name: "Winter" }),
+    ).toBeVisible();
   });
 
-  it("keeps a second make of the same pattern as its own record", async () => {
-    seedOwnPattern();
-    seedProject(PATTERN, { name: "Summer dress", size: "12", fabric: "Linen" });
+  it("names a folder's parents for screen readers, so two of the same name differ", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByRole("heading", { name: "Summer dress" });
+    const dialog = await openAssign(user);
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Summer dress", size: "14", fabric: "Silk crepe" });
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
+    expect(
+      await within(dialog).findByRole("checkbox", { name: "Dresses (in Sewing)" }),
+    ).toBeVisible();
+  });
 
-    await within(projects).findByText(/Project “Summer dress” saved/);
-    const cards = within(projects).getAllByRole("listitem", { name: "Summer dress" });
+  it("starts a new project in the window, ticked, and saves it with the size and fabric (AT-7.1)", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    const dialog = await openAssign(user);
+    await within(dialog).findByText("No projects yet. Start one below.");
+
+    await user.click(within(dialog).getByRole("button", { name: "New project" }));
+    await fillProject(user, { name: "  Linen dress ", fabric: "Washed linen, olive" });
+    await user.click(within(dialog).getByRole("button", { name: "Save project" }));
+    expect(await within(dialog).findByRole("checkbox", { name: "Linen dress" })).toBeChecked();
+    await user.type(within(dialog).getByLabelText("Size you are cutting"), "12");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    const card = await within(projectsSection()).findByRole("listitem", { name: "Linen dress" });
+    expect(within(card).getByText("12")).toBeVisible();
+    expect(within(card).getByText("Washed linen, olive")).toBeVisible();
+    expect(fake.filed.map((f) => [f.pattern_id, f.size])).toEqual([[PATTERN, "12"]]);
+  });
+
+  it("keeps a second make of the same name as its own record (AT-7.2)", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const first = seedOwnProject(owner.id, { name: "Summer dress", fabric: "Linen" });
+    seedFiled(first.id, PATTERN, "12");
+    const user = userEvent.setup();
+    const dialog = await openAssign(user);
+    await within(dialog).findByRole("checkbox", { name: "Summer dress" });
+
+    await user.click(within(dialog).getByRole("button", { name: "New project" }));
+    await fillProject(user, { name: "Summer dress", fabric: "Silk crepe" });
+    await user.click(within(dialog).getByRole("button", { name: "Save project" }));
+    await waitFor(() => {
+      expect(within(dialog).getAllByRole("checkbox", { name: "Summer dress" })).toHaveLength(2);
+    });
+    await user.type(within(dialog).getByLabelText("Size you are cutting"), "14");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await within(projectsSection()).findByText(/added to “Summer dress”/);
+    const cards = await within(projectsSection()).findAllByRole("listitem", {
+      name: "Summer dress",
+    });
     expect(cards.map((card) => within(card).getAllByRole("definition")[0]?.textContent)).toEqual([
       "12",
       "14",
     ]);
-    expect(fake.projects).toHaveLength(2);
   });
 
-  it("saves a project with only a name, leaving size and fabric not recorded", async () => {
+  it("asks for a name, tied to the name box, and starts nothing", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
+    const dialog = await openAssign(user);
+    await within(dialog).findByText("No projects yet. Start one below.");
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Toile" });
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
+    await user.click(within(dialog).getByRole("button", { name: "New project" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save project" }));
 
-    const card = await within(projects).findByRole("listitem", { name: "Toile" });
-    expect(within(card).getAllByText("Not recorded")).toHaveLength(2);
-    expect(fake.projects[0]).toMatchObject({ size: null, fabric: null });
-  });
-
-  it("asks for a name, tied to the name box, and saves nothing", async () => {
-    seedOwnPattern();
-    const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
-
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    await fillProject(user, { size: "12" });
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
-
-    const name = within(projects).getByLabelText("Project name");
+    const name = within(dialog).getByLabelText("Project name");
     expect(name).toHaveAccessibleDescription(/Enter a name for this project\./);
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name).toHaveFocus();
-    expect(fake.projects).toEqual([]);
+    expect(fake.ownProjects).toEqual([]);
   });
 
   it("refuses a size that is too long, tied to the size box", async () => {
-    seedOwnPattern();
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    seedOwnProject(owner.id, { name: "Dress" });
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
+    const dialog = await openAssign(user);
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Dress" });
+    await user.click(await within(dialog).findByRole("checkbox", { name: "Dress" }));
     // Pasted rather than typed: 101 keystrokes would slow the suite for no gain.
-    await user.click(within(projects).getByLabelText(/^Size/));
+    await user.click(within(dialog).getByLabelText("Size you are cutting"));
     await user.paste("x".repeat(101));
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    const size = within(projects).getByLabelText(/^Size/);
-    expect(size).toHaveAccessibleDescription(/Sizes must be 100 characters or fewer\./);
-    expect(size).toHaveFocus();
-    expect(fake.projects).toEqual([]);
+    expect(within(dialog).getByLabelText("Size you are cutting")).toHaveAccessibleDescription(
+      /Sizes must be 100 characters or fewer\./,
+    );
+    expect(fake.filed).toEqual([]);
   });
 
   it("refuses a fabric description that is too long, tied to the fabric box", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
+    const dialog = await openAssign(user);
+    await within(dialog).findByText("No projects yet. Start one below.");
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
+    await user.click(within(dialog).getByRole("button", { name: "New project" }));
     await fillProject(user, { name: "Dress" });
-    await user.click(within(projects).getByLabelText("Fabric description"));
+    await user.click(within(dialog).getByLabelText(/^Fabric description/));
     await user.paste("x".repeat(1001));
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save project" }));
 
-    const fabric = within(projects).getByLabelText("Fabric description");
+    const fabric = within(dialog).getByLabelText(/^Fabric description/);
     expect(fabric).toHaveAccessibleDescription(
       /Fabric descriptions must be 1,000 characters or fewer\./,
     );
     expect(fabric).toHaveFocus();
-    expect(fake.projects).toEqual([]);
+    expect(fake.ownProjects).toEqual([]);
   });
 
-  it("explains a project the server did not save, and keeps what she typed", async () => {
-    seedOwnPattern();
+  it("explains a project it could not be added to, and stays open", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    seedOwnProject(owner.id, { name: "Dress" });
     server.use(
-      http.post(PROJECTS_URL, () => error(500, "server_error", "The server had a problem."), {
-        once: true,
-      }),
+      http.post("*/api/v1/projects/:id/patterns", () =>
+        error(409, "pattern_already_in_project", "It is already in that project."),
+      ),
     );
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
+    const dialog = await openAssign(user);
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Linen dress" });
-    await user.click(within(projects).getByRole("button", { name: "Save project" }));
+    await user.click(await within(dialog).findByRole("checkbox", { name: "Dress" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    expect(await within(projects).findByRole("alert")).toHaveTextContent(
-      "The project wasn’t saved. The server had a problem.",
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Some projects weren’t changed: “Dress” (It is already in that project.).",
     );
-    expect(within(projects).getByLabelText("Project name")).toHaveValue("Linen dress");
+    expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  it("Cancel and Escape close the form without saving, back on New project", async () => {
-    seedOwnPattern();
+  it("Cancel and Escape close the window without saving, back on Assign to project", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    seedOwnProject(owner.id, { name: "Dress" });
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await within(projects).findByText("No projects yet.");
+    let dialog = await openAssign(user);
+    await user.click(await within(dialog).findByRole("checkbox", { name: "Dress" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    const assign = within(projectsSection()).getByRole("button", { name: "Assign to project" });
+    expect(assign).toHaveFocus();
 
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Never mind" });
-    await user.click(within(projects).getByRole("button", { name: "Cancel" }));
-    expect(within(projects).getByRole("button", { name: "New project" })).toHaveFocus();
-
-    await user.click(within(projects).getByRole("button", { name: "New project" }));
+    await user.click(assign);
+    dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("checkbox", { name: "Dress" });
     await user.keyboard("{Escape}");
-    expect(within(projects).getByRole("button", { name: "New project" })).toHaveFocus();
-    expect(fake.projects).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(assign).toHaveFocus();
+    expect(fake.filed).toEqual([]);
   });
 });
 

@@ -3,19 +3,48 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.v1.dependencies import CurrentUser, ProjectServiceDep
-from app.models.project import ProjectPatternSort, ProjectSort
+from app.models.project import Project, ProjectPatternSort, ProjectSort
+from app.models.user import User
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.project import (
+    FiledPatternMove,
     FiledPatternRead,
     PatternFile,
     PatternProjectCreate,
     PatternProjectRead,
     ProjectCreate,
+    ProjectCrumb,
+    ProjectDeleteRead,
+    ProjectDetailRead,
+    ProjectMove,
     ProjectRead,
+    ProjectUpdate,
 )
+from app.services.project_service import ProjectService
 
 PageNumber = Annotated[int, Query(ge=1)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
+
+
+def _reads(service: ProjectService, user: User, projects: list[Project]) -> list[ProjectRead]:
+    counts = service.counts(user, projects)
+    return [
+        ProjectRead.from_project(
+            p, pattern_count=counts[p.id].patterns, folder_count=counts[p.id].folders
+        )
+        for p in projects
+    ]
+
+
+def _detail(service: ProjectService, user: User, project: Project) -> ProjectDetailRead:
+    counts = service.counts(user, [project])[project.id]
+    return ProjectDetailRead(
+        **ProjectRead.from_project(
+            project, pattern_count=counts.patterns, folder_count=counts.folders
+        ).model_dump(),
+        path=[ProjectCrumb.model_validate(p) for p in service.path(user, project)],
+    )
+
 
 router = APIRouter(
     prefix="/projects",
@@ -35,25 +64,48 @@ router = APIRouter(
 def create_project(
     project: ProjectCreate, response: Response, user: CurrentUser, service: ProjectServiceDep
 ) -> ProjectRead:
-    """Start a project. File patterns under it with `POST /projects/{id}/patterns`."""
-    created = service.create(user, name=project.name, fabric=project.fabric)
+    """Start a project, inside one of her folders if `parent_id` is given.
+
+    File patterns under it with `POST /projects/{id}/patterns`.
+    """
+    created = service.create(
+        user, name=project.name, fabric=project.fabric, parent_id=project.parent_id
+    )
     response.headers["Location"] = f"/api/v1/projects/{created.id}"
-    return ProjectRead.model_validate(created)
+    return _reads(service, user, [created])[0]
+
+
+SearchProjects = Annotated[str | None, Query(max_length=200, description="Search name and fabric.")]
 
 
 @router.get("")
 def list_projects(
     user: CurrentUser,
     service: ProjectServiceDep,
-    q: Annotated[str | None, Query(max_length=200, description="Search name and fabric.")] = None,
+    q: SearchProjects = None,
     sort: ProjectSort = ProjectSort.CREATED_AT,
     page: PageNumber = 1,
     page_size: PageSize = 25,
+    top_level: Annotated[
+        bool, Query(description="Only projects that are not inside another folder.")
+    ] = False,
+    deleted: Annotated[
+        bool,
+        Query(
+            description="Her Recently Deleted instead: each folder she deleted in the last "
+            "30 days, without the folders that went with it. `q` and `top_level` are ignored."
+        ),
+    ] = False,
 ) -> Page[ProjectRead]:
-    """All her projects, oldest first by default."""
-    result = service.list(user, q=q, sort=sort, page=page, page_size=page_size)
+    """All her projects, oldest first by default, wherever they are filed."""
+    if deleted:
+        result = service.list_deleted(user, sort=sort, page=page, page_size=page_size)
+    else:
+        result = service.list(
+            user, q=q, sort=sort, page=page, page_size=page_size, top_level=top_level
+        )
     return Page[ProjectRead](
-        items=[ProjectRead.model_validate(p) for p in result.items],
+        items=_reads(service, user, result.items),
         total=result.total,
         page=page,
         page_size=page_size,
@@ -61,8 +113,96 @@ def list_projects(
 
 
 @router.get("/{project_id}")
-def read_project(project_id: int, user: CurrentUser, service: ProjectServiceDep) -> ProjectRead:
-    return ProjectRead.model_validate(service.get(user, project_id))
+def read_project(
+    project_id: int, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDetailRead:
+    """One project, with the folders above it for the breadcrumb."""
+    return _detail(service, user, service.get(user, project_id))
+
+
+@router.patch(
+    "/{project_id}",
+    responses={422: {"model": ErrorResponse, "description": "A blank name, or a field too long"}},
+)
+def update_project(
+    project_id: int, body: ProjectUpdate, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDetailRead:
+    """Rename a project or change its fabric. Fields left out stay as they were."""
+    updated = service.update(
+        user,
+        project_id,
+        name=body.name,
+        fabric=body.fabric,
+        fabric_set="fabric" in body.model_fields_set,
+    )
+    return _detail(service, user, updated)
+
+
+@router.post(
+    "/{project_id}/move",
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "The folder would go inside itself or a folder within it",
+        }
+    },
+)
+def move_project(
+    project_id: int, body: ProjectMove, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDetailRead:
+    """Put a project inside another of her folders, or at the top level."""
+    return _detail(service, user, service.move(user, project_id, parent_id=body.parent_id))
+
+
+@router.post("/{project_id}/delete")
+def delete_project(
+    project_id: int, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDeleteRead:
+    """Move a folder, and the folders inside it, to Recently Deleted for 30 days.
+
+    Its patterns go to Recently Deleted too, unless they are also in another
+    project; those stay in her library. The answer lists which went and which stayed.
+    """
+    result = service.delete(user, project_id)
+    return ProjectDeleteRead(
+        project_id=result.project.id,
+        folder_count=result.folders,
+        trashed_patterns=result.trashed,
+        kept_patterns=result.kept,
+    )
+
+
+@router.post(
+    "/{project_id}/restore",
+    responses={
+        409: {"model": ErrorResponse, "description": "The project is not in Recently Deleted"}
+    },
+)
+def restore_project(
+    project_id: int, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDetailRead:
+    """Bring a folder back from Recently Deleted, with the folders deleted with it."""
+    return _detail(service, user, service.restore(user, project_id))
+
+
+@router.get("/{project_id}/projects")
+def list_folders(
+    project_id: int,
+    user: CurrentUser,
+    service: ProjectServiceDep,
+    q: SearchProjects = None,
+    sort: ProjectSort = ProjectSort.NAME,
+    page: PageNumber = 1,
+    page_size: PageSize = 25,
+) -> Page[ProjectRead]:
+    """The folders directly inside this one, by name by default."""
+    result = service.list_folders(user, project_id, q=q, sort=sort, page=page, page_size=page_size)
+    return Page[ProjectRead](
+        items=_reads(service, user, result.items),
+        total=result.total,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.post(
@@ -114,6 +254,24 @@ def read_filed_pattern(
     project_id: int, pattern_id: int, user: CurrentUser, service: ProjectServiceDep
 ) -> FiledPatternRead:
     return FiledPatternRead.from_filed(service.get_filed(user, project_id, pattern_id))
+
+
+@router.post(
+    "/{project_id}/patterns/{pattern_id}/move",
+    responses={
+        409: {"model": ErrorResponse, "description": "The pattern is already in that project"}
+    },
+)
+def move_filed_pattern(
+    project_id: int,
+    pattern_id: int,
+    body: FiledPatternMove,
+    user: CurrentUser,
+    service: ProjectServiceDep,
+) -> FiledPatternRead:
+    """Move a pattern from this project to another, keeping its size there."""
+    moved = service.move_pattern(user, project_id, pattern_id, to_project_id=body.project_id)
+    return FiledPatternRead.from_filed(moved)
 
 
 @router.delete("/{project_id}/patterns/{pattern_id}", status_code=status.HTTP_204_NO_CONTENT)

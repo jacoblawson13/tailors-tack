@@ -26,6 +26,11 @@ interface StoredUser extends User {
   password: string;
 }
 
+/** A project as stored: the counts in `OwnProject` are worked out on every read. */
+type StoredProject = Omit<OwnProject, "pattern_count" | "folder_count" | "purge_at"> & {
+  ownerId: number;
+};
+
 interface FakeState {
   users: StoredUser[];
   patterns: (Pattern & { ownerId: number })[];
@@ -33,7 +38,7 @@ interface FakeState {
   notes: (Note & { isDeleted: boolean })[];
   projects: Project[];
   /** Her projects on their own (backlog item 7 as changed on 2026-10-28). */
-  ownProjects: (OwnProject & { ownerId: number })[];
+  ownProjects: StoredProject[];
   /** Patterns filed under those projects. */
   filed: FiledPattern[];
   strokes: (Stroke & { isDeleted: boolean })[];
@@ -198,12 +203,17 @@ export function seedProject(patternId: number, changes: Partial<Project> = {}): 
 }
 
 /** Add one of her projects on its own, with no patterns yet. Returns it. */
-export function seedOwnProject(ownerId: number, changes: Partial<OwnProject> = {}): OwnProject {
-  const project = {
+export function seedOwnProject(
+  ownerId: number,
+  changes: Partial<Omit<OwnProject, "pattern_count" | "folder_count" | "purge_at">> = {},
+): OwnProject {
+  const project: StoredProject = {
     id: fake.nextId++,
     ownerId,
     name: "Summer outfit",
     fabric: "Washed linen, olive",
+    parent_id: null,
+    deleted_at: null,
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
     ...changes,
   };
@@ -348,17 +358,72 @@ function publicUser(user: StoredUser): User {
   };
 }
 
-function publicOwnProject(project: OwnProject & { ownerId: number }): OwnProject {
+function publicOwnProject(project: StoredProject): OwnProject {
+  const owner = fake.users.find((u) => u.id === project.ownerId);
   return {
     id: project.id,
     name: project.name,
     fabric: project.fabric,
+    parent_id: project.parent_id,
+    pattern_count: fake.filed.filter(
+      (f) => f.project_id === project.id && owner && ownPattern(owner, f.pattern_id),
+    ).length,
+    folder_count: fake.ownProjects.filter(
+      (p) => p.parent_id === project.id && p.deleted_at === null,
+    ).length,
     created_at: project.created_at,
+    deleted_at: project.deleted_at,
+    purge_at:
+      project.deleted_at === null
+        ? null
+        : new Date(Date.parse(project.deleted_at) + RECENTLY_DELETED_MS).toISOString(),
   };
 }
 
+/** One project with the folders above it, outermost first. */
+function projectDetail(project: StoredProject) {
+  const path: { id: number; name: string }[] = [];
+  let parent = fake.ownProjects.find((p) => p.id === project.parent_id);
+  while (parent) {
+    path.unshift({ id: parent.id, name: parent.name });
+    const above = parent.parent_id;
+    parent = fake.ownProjects.find((p) => p.id === above);
+  }
+  return { ...publicOwnProject(project), path };
+}
+
+function pageOf<T>(request: Request, all: T[]) {
+  const url = new URL(request.url);
+  const page = Number(url.searchParams.get("page") ?? "1");
+  const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+  return {
+    items: all.slice((page - 1) * pageSize, page * pageSize),
+    total: all.length,
+    page,
+    page_size: pageSize,
+  };
+}
+
+const byProjectName = (a: StoredProject, b: StoredProject) =>
+  a.name.localeCompare(b.name) || a.id - b.id;
+
+/** One of her projects, unless it is in Recently Deleted. */
 function myProject(user: StoredUser, id: unknown) {
-  return fake.ownProjects.find((p) => p.id === Number(id) && p.ownerId === user.id);
+  return fake.ownProjects.find(
+    (p) => p.id === Number(id) && p.ownerId === user.id && p.deleted_at === null,
+  );
+}
+
+/** A folder and every live folder inside it, at any depth. */
+function withInside(project: StoredProject): StoredProject[] {
+  const found = [project];
+  for (let i = 0; i < found.length; i++) {
+    const parentId = found[i]?.id;
+    found.push(
+      ...fake.ownProjects.filter((p) => p.parent_id === parentId && p.deleted_at === null),
+    );
+  }
+  return found;
 }
 
 function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
@@ -1139,9 +1204,28 @@ export const handlers: RequestHandler[] = [
     const url = new URL(request.url);
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const topLevel = url.searchParams.get("top_level") === "true";
+    if (url.searchParams.get("deleted") === "true") {
+      const deleted = fake.ownProjects
+        .filter((p) => {
+          const parent = fake.ownProjects.find((q) => q.id === p.parent_id);
+          return (
+            p.ownerId === user.id && p.deleted_at !== null && parent?.deleted_at !== p.deleted_at
+          );
+        })
+        .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""));
+      return HttpResponse.json(pageOf(request, deleted.map(publicOwnProject)));
+    }
     const projects = fake.ownProjects
-      .filter((p) => p.ownerId === user.id)
-      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
+      .filter(
+        (p) =>
+          p.ownerId === user.id && p.deleted_at === null && (!topLevel || p.parent_id === null),
+      )
+      .sort(
+        url.searchParams.get("sort") === "name"
+          ? byProjectName
+          : (a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id,
+      );
     return HttpResponse.json({
       items: projects.slice((page - 1) * pageSize, page * pageSize).map(publicOwnProject),
       total: projects.length,
@@ -1150,19 +1234,191 @@ export const handlers: RequestHandler[] = [
     });
   }),
 
+  http.get(`${API}/projects/:id`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    return project ? HttpResponse.json(projectDetail(project)) : projectNotFound(params.id);
+  }),
+
+  http.patch(`${API}/projects/:id`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const body = (await request.json()) as { name?: string | null; fabric?: string | null };
+    if (body.name != null) {
+      const name = body.name.trim();
+      if (!name)
+        return error(422, "validation_error", "body.name: String should have at least 1 character");
+      project.name = name;
+    }
+    if ("fabric" in body) project.fabric = optionalText(body.fabric);
+    return HttpResponse.json(projectDetail(project));
+  }),
+
+  http.post(`${API}/projects/:id/move`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const { parent_id: parentId } = (await request.json()) as { parent_id: number | null };
+    if (parentId !== null) {
+      const parent = myProject(user, parentId);
+      if (!parent) return projectNotFound(parentId);
+      for (let at: StoredProject | undefined = parent; at;) {
+        if (at.id === project.id)
+          return error(
+            409,
+            "project_move_cycle",
+            `Project ${String(project.id)} cannot go inside itself or a folder within it.`,
+          );
+        const above: number | null = at.parent_id;
+        at = fake.ownProjects.find((p) => p.id === above);
+      }
+    }
+    project.parent_id = parentId;
+    return HttpResponse.json(projectDetail(project));
+  }),
+
+  http.post(`${API}/projects/:id/delete`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const going = withInside(project);
+    const ids = new Set(going.map((p) => p.id));
+    const now = new Date().toISOString();
+    const trashed: string[] = [];
+    const kept: string[] = [];
+    const patternIds = new Set(
+      fake.filed.filter((f) => ids.has(f.project_id)).map((f) => f.pattern_id),
+    );
+    for (const patternId of patternIds) {
+      const pattern = ownPattern(user, patternId);
+      if (!pattern) continue;
+      const elsewhere = fake.filed.some(
+        (f) =>
+          f.pattern_id === patternId && !ids.has(f.project_id) && myProject(user, f.project_id),
+      );
+      if (elsewhere) kept.push(pattern.title);
+      else {
+        pattern.deleted_at = now;
+        pattern.purge_at = new Date(Date.parse(now) + RECENTLY_DELETED_MS).toISOString();
+        trashed.push(pattern.title);
+      }
+    }
+    for (const folder of going) folder.deleted_at = now;
+    return HttpResponse.json({
+      project_id: project.id,
+      folder_count: going.length - 1,
+      trashed_patterns: trashed,
+      kept_patterns: kept,
+    });
+  }),
+
+  http.post(`${API}/projects/:id/restore`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    if (myProject(user, params.id))
+      return error(
+        409,
+        "project_not_deleted",
+        `Project ${String(params.id)} is in your projects, not in Recently Deleted.`,
+      );
+    const project = fake.ownProjects.find(
+      (p) => p.id === Number(params.id) && p.ownerId === user.id && p.deleted_at !== null,
+    );
+    if (!project) return projectNotFound(params.id);
+    const when = project.deleted_at;
+    const back = [project];
+    for (let i = 0; i < back.length; i++) {
+      const parentId = back[i]?.id;
+      back.push(
+        ...fake.ownProjects.filter((p) => p.parent_id === parentId && p.deleted_at === when),
+      );
+    }
+    if (project.parent_id !== null && !myProject(user, project.parent_id)) project.parent_id = null;
+    for (const folder of back) folder.deleted_at = null;
+    return HttpResponse.json(projectDetail(project));
+  }),
+
+  http.get(`${API}/projects/:id/projects`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const inside = fake.ownProjects
+      .filter((p) => p.parent_id === project.id && p.deleted_at === null)
+      .sort(byProjectName);
+    return HttpResponse.json(pageOf(request, inside.map(publicOwnProject)));
+  }),
+
+  http.delete(`${API}/projects/:id/patterns/:patternId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const at = fake.filed.findIndex(
+      (f) => f.project_id === project.id && f.pattern_id === Number(params.patternId),
+    );
+    if (at === -1 || !ownPattern(user, params.patternId))
+      return error(
+        404,
+        "pattern_not_in_project",
+        `Pattern ${String(params.patternId)} is not in project ${String(project.id)}.`,
+      );
+    fake.filed.splice(at, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${API}/projects/:id/patterns/:patternId/move`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const patternId = Number(params.patternId);
+    const filed = fake.filed.find((f) => f.project_id === project.id && f.pattern_id === patternId);
+    if (!filed || !ownPattern(user, patternId))
+      return error(
+        404,
+        "pattern_not_in_project",
+        `Pattern ${String(patternId)} is not in project ${String(project.id)}.`,
+      );
+    const { project_id: toId } = (await request.json()) as { project_id: number };
+    const target = myProject(user, toId);
+    if (!target) return projectNotFound(toId);
+    if (fake.filed.some((f) => f.project_id === target.id && f.pattern_id === patternId))
+      return error(
+        409,
+        "pattern_already_in_project",
+        `Pattern ${String(patternId)} is already in project ${String(target.id)}.`,
+      );
+    filed.project_id = target.id;
+    return HttpResponse.json(filed);
+  }),
+
   http.post(`${API}/projects`, async ({ request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
-    const body = (await request.json()) as { name: string; fabric?: string | null };
+    const body = (await request.json()) as {
+      name: string;
+      fabric?: string | null;
+      parent_id?: number | null;
+    };
     const name = body.name.trim();
     if (!name)
       return error(422, "validation_error", "body.name: String should have at least 1 character");
-    const project = {
+    const parentId = body.parent_id ?? null;
+    if (parentId !== null && !myProject(user, parentId)) return projectNotFound(parentId);
+    const project: StoredProject = {
       id: fake.nextId++,
       ownerId: user.id,
       name,
       fabric: optionalText(body.fabric),
+      parent_id: parentId,
       created_at: new Date().toISOString(),
+      deleted_at: null,
     };
     fake.ownProjects.push(project);
     return HttpResponse.json(publicOwnProject(project), {

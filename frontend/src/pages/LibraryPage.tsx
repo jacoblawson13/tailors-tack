@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { errorMessage, type Pattern } from "../api/client";
 import { useDeletePattern, usePatterns } from "../api/queries";
+import { ActionMenu, MenuButton, useActionMenu } from "../components/ActionMenu";
+import { AssignProjectsDialog } from "../components/AssignProjectsDialog";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
+import { PatternPreview } from "../components/PatternPreview";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -33,6 +36,7 @@ export function LibraryPage() {
   const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const deletedRef = useRef<HTMLParagraphElement>(null);
+  const [assigned, setAssigned] = useState("");
 
   // The deleted pattern's row is gone, so focus moves to the message about it.
   useEffect(() => {
@@ -161,6 +165,16 @@ export function LibraryPage() {
         </p>
       )}
 
+      {assigned && (
+        <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
+          <span aria-hidden="true">✓ </span>
+          {assigned}{" "}
+          <Link to="/projects" className="text-thread underline">
+            See your projects
+          </Link>
+        </p>
+      )}
+
       {deletedTitle && (
         <p
           ref={deletedRef}
@@ -232,6 +246,7 @@ export function LibraryPage() {
                   key={pattern.id}
                   pattern={pattern}
                   onDeleted={setDeletedTitle}
+                  onAssigned={setAssigned}
                   readOnly={!online}
                 />
               ))}
@@ -247,12 +262,17 @@ export function LibraryPage() {
 function PatternRow({
   pattern,
   onDeleted,
+  onAssigned,
   readOnly = false,
 }: {
   pattern: Pattern;
   onDeleted: (title: string) => void;
+  onAssigned: (message: string) => void;
   readOnly?: boolean;
 }) {
+  const navigate = useNavigate();
+  const menu = useActionMenu();
+  const [assigning, setAssigning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const remove = useDeletePattern();
   const deleteButton = useRef<HTMLButtonElement>(null);
@@ -273,52 +293,96 @@ function PatternRow({
   };
 
   return (
-    <li className="p-4">
+    <li
+      className="p-4"
+      onContextMenu={(event) => {
+        if (readOnly) return;
+        // Right-click opens the same menu as the ⋯ button.
+        event.preventDefault();
+        menu.openAt(event.clientX, event.clientY);
+      }}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">
-            <Link
-              to={`/patterns/${String(pattern.id)}`}
-              className="text-thread underline underline-offset-4"
-            >
-              {pattern.title}
-            </Link>
-          </h2>
-          <p className="text-muted">
-            {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
-          </p>
-          {pattern.designer_tags.length > 0 && (
-            <ul aria-label="Designer Tags" className="mt-2 flex flex-wrap gap-2">
-              {pattern.designer_tags.map((tag) => (
-                <li
-                  key={tag}
-                  className="rounded-full border border-thread/40 px-2 py-1 text-sm text-thread"
-                >
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          )}
-          {pattern.designer_tags.length === 0 && (
-            <p className="mt-2 text-sm text-muted">No Designer Tags</p>
-          )}
-          <p className="mt-1 text-sm text-muted">
-            {formatFileSize(pattern.file_size_bytes)} · Added {formatDate(pattern.created_at)}
-          </p>
+        <div className="flex min-w-0 items-start gap-3">
+          <Link to={`/patterns/${String(pattern.id)}`} tabIndex={-1} aria-hidden="true">
+            <PatternPreview patternId={pattern.id} />
+          </Link>
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">
+              <Link
+                to={`/patterns/${String(pattern.id)}`}
+                className="text-thread underline underline-offset-4"
+              >
+                {pattern.title}
+              </Link>
+            </h2>
+            <p className="text-muted">
+              {pattern.designer ? `by ${pattern.designer}` : "Designer not listed"}
+            </p>
+            {pattern.designer_tags.length > 0 && (
+              <ul aria-label="Designer Tags" className="mt-2 flex flex-wrap gap-2">
+                {pattern.designer_tags.map((tag) => (
+                  <li
+                    key={tag}
+                    className="rounded-full border border-thread/40 px-2 py-1 text-sm text-thread"
+                  >
+                    {tag}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pattern.designer_tags.length === 0 && (
+              <p className="mt-2 text-sm text-muted">No Designer Tags</p>
+            )}
+            <p className="mt-1 text-sm text-muted">
+              {formatFileSize(pattern.file_size_bytes)} · Added {formatDate(pattern.created_at)}
+            </p>
+          </div>
         </div>
         {!confirming && !readOnly && (
-          <Button
-            ref={deleteButton}
-            variant="secondary"
-            aria-label={`Delete ${pattern.title}`}
-            onClick={() => {
-              setConfirming(true);
-            }}
-          >
-            Delete
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              ref={deleteButton}
+              variant="secondary"
+              aria-label={`Delete ${pattern.title}`}
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              Delete
+            </Button>
+            <MenuButton menu={menu} label={`More for ${pattern.title}`} />
+          </div>
+        )}
+        {menu.open && (
+          <ActionMenu
+            menu={menu}
+            label={pattern.title}
+            items={[
+              { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
+              {
+                label: "Add to projects…",
+                onSelect: () => {
+                  setAssigning(true);
+                },
+              },
+            ]}
+          />
         )}
       </div>
+      {assigning && (
+        <AssignProjectsDialog
+          patternId={pattern.id}
+          title={pattern.title}
+          onClose={() => {
+            setAssigning(false);
+          }}
+          onSaved={(message) => {
+            setAssigning(false);
+            onAssigned(message);
+          }}
+        />
+      )}
       {confirming && !readOnly && (
         <ConfirmPanel
           message={`Move “${pattern.title}” to Recently Deleted? Its clips go with it. You can restore it for 30 days.`}

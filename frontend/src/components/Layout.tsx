@@ -91,18 +91,20 @@ export function Layout() {
             )}
             {user && (
               <>
-                <NavLink to="/patterns" end className={navLink}>
-                  My patterns
-                </NavLink>
-                {online && (
+                {/* Projects and uploads need the internet; offline, her saved copies are all there is. */}
+                {online ? (
                   <>
-                    <NavLink to="/patterns/new" className={navLink}>
-                      Add pattern
-                    </NavLink>
                     <NavLink to="/projects" className={navLink}>
                       Projects
                     </NavLink>
+                    <NavLink to="/patterns/new" className={navLink}>
+                      Add pattern
+                    </NavLink>
                   </>
+                ) : (
+                  <NavLink to="/patterns" end className={navLink}>
+                    My patterns
+                  </NavLink>
                 )}
                 <span className="px-2 text-sm text-muted">
                   {online ? "Signed in as" : "Offline reader:"} {user.username}

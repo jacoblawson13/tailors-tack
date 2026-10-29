@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -302,3 +304,53 @@ def test_get_for_pattern_needs_the_pattern_filed_under_the_project(
         service.get_for_pattern(owner, pattern.id, knit.project_id)
 
     assert service.get_for_pattern(owner, sweater.id, knit.project_id).project.name == "Knit"
+
+
+# --- Deleting a folder (Jacob's rule, 2026-10-28) -----------------------------------
+
+
+def test_delete_trashes_patterns_in_no_other_project_and_keeps_the_rest(
+    db_session: Session, service: ProjectService, owner: User, pattern: Pattern
+) -> None:
+    sewing = service.create(owner, name="Sewing", fabric=None)
+    dresses = service.create(owner, name="Dresses", fabric=None, parent_id=sewing.id)
+    elsewhere = service.create(owner, name="Elsewhere", fabric=None)
+    skirt = _pattern(db_session, owner, "Skirt")
+    service.file_pattern(owner, dresses.id, pattern.id, size=None)
+    service.file_pattern(owner, sewing.id, skirt.id, size=None)
+    service.file_pattern(owner, elsewhere.id, skirt.id, size=None)
+
+    result = service.delete(owner, sewing.id)
+
+    assert (result.folders, result.trashed, result.kept) == (1, ["Chloe Dress"], ["Skirt"])
+    assert pattern.deleted_at is not None
+    assert skirt.deleted_at is None
+    assert sewing.deleted_at == dresses.deleted_at == pattern.deleted_at
+    assert elsewhere.deleted_at is None
+
+
+def test_remove_expired_clears_folders_after_30_days_but_not_their_patterns(
+    db_session: Session, service: ProjectService, owner: User, pattern: Pattern
+) -> None:
+    old = service.create(owner, name="Old", fabric=None)
+    recent = service.create(owner, name="Recent", fabric=None)
+    service.create(owner, name="Live", fabric=None)
+    service.file_pattern(owner, old.id, pattern.id, size=None)
+    old.deleted_at = utc_now() - timedelta(days=31)
+    recent.deleted_at = utc_now() - timedelta(days=29)
+    db_session.commit()
+
+    assert service.remove_expired() == 1
+
+    names = db_session.scalars(select(Project.name).order_by(Project.name)).all()
+    assert names == ["Live", "Recent"]
+    assert db_session.scalars(select(ProjectPattern)).all() == []
+    assert db_session.get(Pattern, pattern.id) is not None
+
+
+def test_remove_expired_with_nothing_expired_removes_nothing(
+    service: ProjectService, owner: User
+) -> None:
+    service.create(owner, name="Live", fabric=None)
+
+    assert service.remove_expired() == 0

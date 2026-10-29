@@ -47,7 +47,7 @@ async def test_clean_up_runs_at_once_then_again_and_survives_a_failure(
 
     assert calls == 3
     assert "clean-up failed" in caplog.text
-    assert "Removed 1 expired pattern(s)" in caplog.text
+    assert "Removed 1 expired item(s)" in caplog.text
 
 
 async def test_lifespan_starts_the_clean_up_and_stops_it_on_shutdown(

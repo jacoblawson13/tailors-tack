@@ -120,7 +120,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
     await expect(spot).toHaveCSS("left", `${String(left + 200)}px`);
-    await page.getByRole("link", { name: "My patterns" }).first().click();
+    await page.getByRole("button", { name: "My patterns" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
@@ -145,7 +145,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
       "true",
     );
     await expect(notes.getByText("Used a 1 cm seam allowance")).toBeVisible();
-    await page.getByRole("link", { name: "My patterns" }).first().click();
+    await page.getByRole("button", { name: "My patterns" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
@@ -172,7 +172,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.reload();
     await expect(drawings).toBeVisible();
     await expect(drawings.locator("polyline")).toHaveCount(1);
-    await page.getByRole("link", { name: "My patterns" }).first().click();
+    await page.getByRole("button", { name: "My patterns" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
