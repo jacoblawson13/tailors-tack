@@ -131,16 +131,16 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: title }).click();
 
     await page.getByRole("button", { name: "PDF" }).click();
-    await page.getByRole("button", { name: "Notes" }).click();
-    const notes = page.getByRole("complementary", { name: "Notes for page 1" });
-    await expect(notes.getByText("No notes on this page yet.")).toBeVisible();
-    await notes.getByRole("button", { name: "Add a note" }).click();
-    await notes.getByLabel("New note for page 1").fill("Used a 1 cm seam allowance");
+    await page.getByRole("button", { name: "Edit notes" }).click();
+    const notes = page.getByRole("complementary", { name: "Pattern notes, page 1" });
+    await expect(notes.getByText("No pattern notes on this page.")).toBeVisible();
+    await notes.getByRole("button", { name: "Add a pattern note" }).click();
+    await notes.getByLabel("New pattern note for page 1").fill("Used a 1 cm seam allowance");
     await notes.getByRole("button", { name: "Save note" }).click();
     await expect(notes.getByText("Note saved.")).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole("button", { name: "Notes" })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "Edit notes" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

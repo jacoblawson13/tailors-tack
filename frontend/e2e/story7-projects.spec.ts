@@ -43,40 +43,45 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await assign.getByLabel("Size you are cutting").fill("12");
     await assign.getByRole("button", { name: "Save", exact: true }).click();
     await expect(projects.getByText(/added to “Linen dress”/)).toBeVisible();
-    await projects.getByRole("button", { name: "Show its notes" }).click();
   });
 
   await test.step("write a pattern note and a project note on page 1", async () => {
-    await page.getByRole("button", { name: "Notes", exact: true }).click();
-    const notes = page.getByRole("complementary", { name: "Notes for page 1" });
+    await page.getByRole("button", { name: "Edit notes" }).click();
+    // At iPad size the sheet shows one list at a time; it starts on the project's.
+    const show = page.getByRole("group", { name: "Notes to show" });
+    await show.getByRole("button", { name: /^Pattern/ }).click();
+    const patternNotes = page.getByRole("complementary", { name: "Pattern notes, page 1" });
+    const projectNotes = page.getByRole("complementary", { name: "Linen dress notes, page 1" });
 
-    await notes.getByRole("button", { name: "Add a pattern note" }).click();
-    await notes.getByLabel("New pattern note for page 1").fill("Easier to do step 8 first");
-    await notes.getByRole("button", { name: "Save note" }).click();
-    await expect(notes.getByText("Note saved.")).toBeVisible();
+    await patternNotes.getByRole("button", { name: "Add a pattern note" }).click();
+    await patternNotes.getByLabel("New pattern note for page 1").fill("Easier to do step 8 first");
+    await patternNotes.getByRole("button", { name: "Save note" }).click();
+    await expect(patternNotes.getByText("Note saved.")).toBeVisible();
 
-    await notes.getByRole("button", { name: "Add a note for Linen dress" }).click();
-    await notes.getByLabel("New note for Linen dress, page 1").fill("Lengthened the hem 3 cm");
-    await notes.getByRole("button", { name: "Save note" }).click();
-    await expect(notes.getByText("Lengthened the hem 3 cm")).toBeVisible();
+    await show.getByRole("button", { name: /^Linen dress/ }).click();
+    await projectNotes.getByRole("button", { name: "Add a note for Linen dress" }).click();
+    await projectNotes
+      .getByLabel("New note for Linen dress, page 1")
+      .fill("Lengthened the hem 3 cm");
+    await projectNotes.getByRole("button", { name: "Save note" }).click();
+    await expect(projectNotes.getByText("Lengthened the hem 3 cm")).toBeVisible();
   });
 
   await test.step("after a reload, the project and both notes are where they belong", async () => {
     await page.reload();
     const card = projects.getByRole("listitem", { name: "Linen dress" });
     await expect(card.getByText("Washed linen, olive")).toBeVisible();
-    await expect(card.getByRole("button", { name: "Showing its notes" })).toBeVisible();
-
-    const notes = page.getByRole("complementary", { name: "Notes for page 1" });
+    const show = page.getByRole("group", { name: "Notes to show" });
     await expect(
-      notes
-        .getByRole("region", { name: "Pattern notes for page 1" })
-        .getByText("Easier to do step 8 first"),
-    ).toBeVisible();
-    await expect(
-      notes
-        .getByRole("region", { name: "Linen dress notes for page 1" })
+      page
+        .getByRole("complementary", { name: "Linen dress notes, page 1" })
         .getByText("Lengthened the hem 3 cm"),
+    ).toBeVisible();
+    await show.getByRole("button", { name: /^Pattern/ }).click();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Pattern notes, page 1" })
+        .getByText("Easier to do step 8 first"),
     ).toBeVisible();
   });
 });

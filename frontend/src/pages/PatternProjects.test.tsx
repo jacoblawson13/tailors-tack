@@ -39,11 +39,15 @@ async function openProjects(path = `/patterns/${String(PATTERN)}`) {
   return screen.findByRole("region", { name: "Projects" });
 }
 
-/** Open the notes sidebar. Returns it. */
-async function openNotes(user: UserEvent) {
-  await user.click(await screen.findByRole("button", { name: "Notes" }));
-  return screen.getByRole("complementary", { name: /^Notes for page/ });
+/** Turn on Edit notes. */
+async function editNotes(user: UserEvent) {
+  await user.click(await screen.findByRole("button", { name: "Edit notes" }));
 }
+
+/** The column left of the PDF, headed with the project's name. */
+const projectColumn = (name: string) =>
+  screen.findByRole("complementary", { name: `${name} notes, page 1` });
+const patternColumn = () => screen.getByRole("complementary", { name: "Pattern notes, page 1" });
 
 async function fillProject(user: UserEvent, fields: { name?: string; fabric?: string }) {
   const form = screen.getByRole("form", { name: "New project" });
@@ -81,10 +85,9 @@ describe("The Projects list on a pattern", () => {
   it("explains a failed load, and Try again loads the projects", async () => {
     seedOwnPattern();
     seedProject(PATTERN, { name: "Back again" });
+    // Failing until she presses Try again, however many times the page asks.
     server.use(
-      http.get(PROJECTS_URL, () => error(500, "server_error", "The server had a problem."), {
-        once: true,
-      }),
+      http.get(PROJECTS_URL, () => error(500, "server_error", "The server had a problem.")),
     );
     const user = userEvent.setup();
     const projects = await openProjects();
@@ -93,6 +96,7 @@ describe("The Projects list on a pattern", () => {
     expect(alert).toHaveTextContent(
       "We couldn’t load this pattern’s projects. The server had a problem.",
     );
+    server.resetHandlers();
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
     expect(await within(projects).findByRole("heading", { name: "Back again" })).toBeVisible();
@@ -361,34 +365,31 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
   });
 });
 
-describe("Pattern notes and project notes in the sidebar (AT-7.4 to AT-7.7)", () => {
-  it("without a project, shows the pattern's notes and says project notes are elsewhere", async () => {
+describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)", () => {
+  it("shows the first project's notes on the left when the link names none", async () => {
     seedOwnPattern();
     const project = seedProject(PATTERN, { name: "Project One" });
     seedNote(PATTERN, { body: "For every make" });
     seedNote(PATTERN, { body: "Only Project One", project_id: project.id });
-    const user = userEvent.setup();
     await openProjects();
-    const notes = await openNotes(user);
 
-    expect(await within(notes).findByText("For every make")).toBeVisible();
-    expect(within(notes).queryByText("Only Project One")).not.toBeInTheDocument();
-    expect(
-      within(notes).getByText(/1 more note on this page belongs to a project\./),
-    ).toBeVisible();
+    const projectNotes = await projectColumn("Project One");
+    expect(await within(projectNotes).findByText("Only Project One")).toBeVisible();
+    expect(within(projectNotes).queryByText("For every make")).not.toBeInTheDocument();
+    expect(within(patternColumn()).getByText("For every make")).toBeVisible();
+    expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
+    // One project: nothing to choose between.
+    expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
   });
 
-  it("saves a note for the chosen project on the page she is reading (AT-7.5)", async () => {
+  it("saves a note for the project on the page she is reading (AT-7.5)", async () => {
     seedOwnPattern();
     const project = seedProject(PATTERN, { name: "Project One" });
     const user = userEvent.setup();
-    const projects = await openProjects();
-    await user.click(await within(projects).findByRole("button", { name: "Show its notes" }));
-    const notes = await openNotes(user);
-    const projectNotes = within(notes).getByRole("region", {
-      name: "Project One notes for page 1",
-    });
-    await within(projectNotes).findByText("No notes for this project on this page yet.");
+    await openProjects();
+    await editNotes(user);
+    const projectNotes = await projectColumn("Project One");
+    await within(projectNotes).findByText("No Project One notes on this page.");
 
     await user.click(
       within(projectNotes).getByRole("button", { name: "Add a note for Project One" }),
@@ -399,23 +400,22 @@ describe("Pattern notes and project notes in the sidebar (AT-7.4 to AT-7.7)", ()
     );
     await user.click(within(projectNotes).getByRole("button", { name: "Save note" }));
 
-    expect(await within(notes).findByText("Note saved.")).toHaveFocus();
+    expect(await within(projectNotes).findByText("Note saved.")).toHaveFocus();
     expect(within(projectNotes).getByText("Lengthened the hem 3 cm")).toBeVisible();
-    const patternNotes = within(notes).getByRole("region", { name: "Pattern notes for page 1" });
-    expect(within(patternNotes).queryByText("Lengthened the hem 3 cm")).not.toBeInTheDocument();
+    expect(within(patternColumn()).queryByText("Lengthened the hem 3 cm")).not.toBeInTheDocument();
     expect(
       fake.notes.map(({ project_id, page_number, body }) => [project_id, page_number, body]),
     ).toEqual([[project.id, 1, "Lengthened the hem 3 cm"]]);
   });
 
-  it("saves a pattern note while a project is chosen, without giving it to the project (AT-7.4)", async () => {
+  it("saves a pattern note while a project is shown, without giving it to the project (AT-7.4)", async () => {
     seedOwnPattern();
     const project = seedProject(PATTERN, { name: "Project One" });
     const user = userEvent.setup();
     await openProjects(`/patterns/${String(PATTERN)}?project=${String(project.id)}`);
-    const notes = await openNotes(user);
-    const patternNotes = within(notes).getByRole("region", { name: "Pattern notes for page 1" });
-    await within(patternNotes).findByText("No pattern notes on this page yet.");
+    await editNotes(user);
+    const patternNotes = patternColumn();
+    await within(patternNotes).findByText("No pattern notes on this page.");
 
     await user.click(within(patternNotes).getByRole("button", { name: "Add a pattern note" }));
     await user.type(
@@ -425,38 +425,36 @@ describe("Pattern notes and project notes in the sidebar (AT-7.4 to AT-7.7)", ()
     await user.click(within(patternNotes).getByRole("button", { name: "Save note" }));
 
     expect(await within(patternNotes).findByText("Easier to do step 8 first")).toBeVisible();
+    expect(within(patternNotes).getByText("Note saved.")).toHaveFocus();
     expect(fake.notes.map(({ project_id, body }) => [project_id, body])).toEqual([
       [null, "Easier to do step 8 first"],
     ]);
   });
 
-  it("never shows one project's notes as another's (AT-7.6)", async () => {
+  it("never shows one project's notes as another's, and the picker switches (AT-7.6)", async () => {
     seedOwnPattern();
     const one = seedProject(PATTERN, { name: "Project One" });
     const two = seedProject(PATTERN, { name: "Project Two" });
     seedNote(PATTERN, { body: "One's note", project_id: one.id });
     const user = userEvent.setup();
     await openProjects(`/patterns/${String(PATTERN)}?project=${String(two.id)}`);
-    const notes = await openNotes(user);
 
-    const twoNotes = within(notes).getByRole("region", { name: "Project Two notes for page 1" });
+    const twoNotes = await projectColumn("Project Two");
+    expect(await within(twoNotes).findByText("No Project Two notes on this page.")).toBeVisible();
+    expect(screen.queryByText("One's note")).not.toBeInTheDocument();
     expect(
-      await within(twoNotes).findByText("No notes for this project on this page yet."),
-    ).toBeVisible();
-    expect(within(notes).queryByText("One's note")).not.toBeInTheDocument();
-    expect(
-      within(notes).getByText(/1 more note on this page belongs to another project\./),
+      within(twoNotes).getByText(
+        "1 more note on this page belongs to another project. Choose another project above to see them.",
+      ),
     ).toBeVisible();
 
-    // Switching to Project One shows its note there.
-    await user.click(
-      within(projectsSection()).getByRole("button", {
-        name: "Show its notes",
-        description: "Project One",
-      }),
-    );
-    const oneNotes = within(notes).getByRole("region", { name: "Project One notes for page 1" });
+    const picker = within(twoNotes).getByRole("combobox", { name: "Project" });
+    expect(picker).toHaveDisplayValue("Project Two");
+    await user.selectOptions(picker, "Project One");
+
+    const oneNotes = await projectColumn("Project One");
     expect(await within(oneNotes).findByText("One's note")).toBeVisible();
+    expect(within(patternColumn()).queryByText("One's note")).not.toBeInTheDocument();
   });
 
   it("reopening the pattern with its project shows both notes where they belong (AT-7.7)", async () => {
@@ -468,42 +466,52 @@ describe("Pattern notes and project notes in the sidebar (AT-7.4 to AT-7.7)", ()
       project_id: project.id,
       created_at: "2026-10-01T11:00:00Z",
     });
-    const user = userEvent.setup();
     await openProjects(`/patterns/${String(PATTERN)}?project=${String(project.id)}`);
 
-    const card = await within(projectsSection()).findByRole("listitem", { name: "Project One" });
-    expect(within(card).getByRole("button", { name: "Showing its notes" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    const notes = await openNotes(user);
-    const patternNotes = within(notes).getByRole("region", { name: "Pattern notes for page 1" });
-    const projectNotes = within(notes).getByRole("region", {
-      name: "Project One notes for page 1",
-    });
-    expect(await within(patternNotes).findByText("Pattern-wide")).toBeVisible();
-    expect(within(patternNotes).queryByText("Project only")).not.toBeInTheDocument();
-    expect(within(projectNotes).getByText("Project only")).toBeVisible();
+    const projectNotes = await projectColumn("Project One");
+    expect(await within(projectNotes).findByText("Project only")).toBeVisible();
+    expect(within(projectNotes).queryByText("Pattern-wide")).not.toBeInTheDocument();
+    expect(within(patternColumn()).getByText("Pattern-wide")).toBeVisible();
+    expect(within(patternColumn()).queryByText("Project only")).not.toBeInTheDocument();
+    // The notes are always on show, so the project card has no button for them.
+    const card = within(projectsSection()).getByRole("listitem", { name: "Project One" });
+    expect(within(card).queryByRole("button", { name: /notes/ })).not.toBeInTheDocument();
   });
 
-  it("choosing the project again goes back to the pattern's notes only", async () => {
+  it("explains a failed project load beside the PDF, and Try again loads it", async () => {
     seedOwnPattern();
-    const project = seedProject(PATTERN, { name: "Project One" });
-    seedNote(PATTERN, { body: "Project only", project_id: project.id });
-    const user = userEvent.setup();
-    await openProjects(`/patterns/${String(PATTERN)}?project=${String(project.id)}`);
-    const notes = await openNotes(user);
-    await within(notes).findByText("Project only");
-
-    await user.click(
-      await within(projectsSection()).findByRole("button", { name: "Showing its notes" }),
+    seedProject(PATTERN, { name: "Back again" });
+    server.use(
+      http.get(PROJECTS_URL, () => error(500, "server_error", "The server had a problem.")),
     );
+    const user = userEvent.setup();
+    await openProjects();
 
-    expect(within(notes).queryByText("Project only")).not.toBeInTheDocument();
-    expect(within(notes).getByRole("button", { name: "Add a note" })).toBeVisible();
+    const column = await projectColumn("Project");
     expect(
-      within(projectsSection()).getByRole("button", { name: "Show its notes" }),
-    ).toHaveAttribute("aria-pressed", "false");
+      await within(column).findByText(
+        "We couldn’t load this pattern’s projects. The server had a problem.",
+      ),
+    ).toBeVisible();
+    server.resetHandlers();
+    await user.click(within(column).getByRole("button", { name: "Try again" }));
+
+    expect(await projectColumn("Back again")).toBeVisible();
+  });
+
+  it("says when the pattern is in no project, and offers to assign it", async () => {
+    seedOwnPattern();
+    seedNote(PATTERN, { body: "For every make" });
+    const user = userEvent.setup();
+    await openProjects();
+
+    const projectNotes = await projectColumn("Project");
+    expect(
+      await within(projectNotes).findByText("This pattern isn’t in a project yet."),
+    ).toBeVisible();
+    await user.click(within(projectNotes).getByRole("button", { name: "Assign to project" }));
+
+    expect(screen.getByRole("dialog", { name: /^Assign “.+” to projects$/ })).toBeVisible();
   });
 });
 

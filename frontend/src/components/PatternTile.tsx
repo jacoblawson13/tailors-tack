@@ -37,7 +37,8 @@ export function PatternTile({
       className="flex items-center gap-2 rounded-card border border-line bg-surface p-3 shadow-card"
     >
       <Link
-        to={`/patterns/${String(patternId)}`}
+        // Opened from a folder, the pattern shows that project's notes beside the PDF.
+        to={`/patterns/${String(patternId)}?project=${String(fromProjectId)}`}
         draggable={false}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
       >

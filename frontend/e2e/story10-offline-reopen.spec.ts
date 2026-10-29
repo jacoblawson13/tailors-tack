@@ -70,9 +70,9 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
 
   await page.goto(`/patterns/${String(pattern.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByRole("button", { name: "Notes" }).click();
-  await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByLabel("New note for page 1").fill(noteBody);
+  await page.getByRole("button", { name: "Edit notes" }).click();
+  await page.getByRole("button", { name: "Add a pattern note" }).click();
+  await page.getByLabel("New pattern note for page 1").fill(noteBody);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(noteBody)).toBeVisible();
 
@@ -111,18 +111,12 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
         .evaluate((canvas) => (canvas as HTMLCanvasElement).width),
     )
     .toBeGreaterThan(0);
-  if (
-    !(await reopened
-      .getByText(noteBody)
-      .isVisible()
-      .catch(() => false))
-  ) {
-    await reopened.getByRole("button", { name: "Notes" }).click();
-  }
+  // Notes are always on show; offline there is no Edit notes button.
+  await expect(reopened.getByRole("button", { name: "Edit notes" })).toHaveCount(0);
   await expect(reopened.getByText(noteBody)).toBeVisible();
   await expect(reopened.getByText("Notes are read-only while offline.")).toBeVisible();
   await expect(reopened.getByRole("navigation", { name: "Main" })).toContainText("Offline");
-  await expect(reopened.getByRole("button", { name: "Add a note" })).toHaveCount(0);
+  await expect(reopened.getByRole("button", { name: "Add a pattern note" })).toHaveCount(0);
   await expect(reopened.getByRole("button", { name: "Draw" })).toHaveCount(0);
   await context.setOffline(false);
 });

@@ -24,13 +24,13 @@ async function changePage(page: Page, target: number): Promise<void> {
   await page.getByRole("textbox", { name: "Go to page" }).fill(String(target));
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(
-    page.getByRole("complementary", { name: `Notes for page ${String(target)}` }),
+    page.getByRole("complementary", { name: `Pattern notes, page ${String(target)}` }),
   ).toBeVisible();
 }
 
 async function addNote(page: Page, pageNumber: number, content: string): Promise<void> {
-  await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByLabel(`New note for page ${String(pageNumber)}`).fill(content);
+  await page.getByRole("button", { name: "Add a pattern note" }).click();
+  await page.getByLabel(`New pattern note for page ${String(pageNumber)}`).fill(content);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(content)).toBeVisible();
 }
@@ -87,7 +87,7 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
 
   await page.goto(`/patterns/${String(found.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByRole("button", { name: "Notes" }).click();
+  await page.getByRole("button", { name: "Edit notes" }).click();
   await addNote(page, 1, firstNote);
   await changePage(page, 2);
   await addNote(page, 2, secondNote);
@@ -107,13 +107,13 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   await reopened.goto(`/patterns?multi_page_offline=${unique}`);
   await reopened.getByRole("link", { name: title }).click();
   await expect(reopened.getByRole("heading", { name: title })).toBeVisible();
-  const notesToggle = reopened.getByRole("button", { name: "Notes" });
-  if ((await notesToggle.getAttribute("aria-pressed")) !== "true") await notesToggle.click();
+  // Notes are always on show; offline there is no Edit notes to turn on.
+  await expect(reopened.getByRole("button", { name: "Edit notes" })).toHaveCount(0);
   await expect(reopened.getByText(firstNote)).toBeVisible();
   await changePage(reopened, 2);
   await expect(reopened.getByText(secondNote)).toBeVisible();
   await expect(reopened.getByText("Notes are read-only while offline.")).toBeVisible();
-  await expect(reopened.getByRole("button", { name: "Add a note" })).toHaveCount(0);
+  await expect(reopened.getByRole("button", { name: "Add a pattern note" })).toHaveCount(0);
   await context.setOffline(false);
 });
 

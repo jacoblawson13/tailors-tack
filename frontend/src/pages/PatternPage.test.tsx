@@ -214,7 +214,7 @@ describe("Pattern page", () => {
     const toolbar = view.closest(".sticky");
 
     expect(toolbar).toHaveClass("top-[var(--app-header-height)]");
-    expect(toolbar).toContainElement(screen.getByRole("button", { name: "Notes" }));
+    expect(toolbar).toContainElement(screen.getByRole("button", { name: "Edit notes" }));
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "Draw" }));
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "Clip an area" }));
     expect(toolbar).toContainElement(
@@ -236,7 +236,7 @@ describe("Pattern page", () => {
     await user.click(screen.getByRole("button", { name: "PDF" }));
     const reopenedView = screen.getByRole("group", { name: "View" });
     expect(reopenedView.closest(".sticky")).toContainElement(
-      screen.getByRole("button", { name: "Notes" }),
+      screen.getByRole("button", { name: "Edit notes" }),
     );
   });
 
@@ -252,7 +252,7 @@ describe("Pattern page", () => {
     expect(controls).toHaveClass("hidden");
     expect(controls).toHaveAttribute("hidden");
     expect(screen.queryByRole("textbox", { name: "Go to page" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Notes" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Edit notes" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Draw" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Clip an area" })).toBeVisible();
 
@@ -310,12 +310,12 @@ describe("Pattern page", () => {
     expect(fake.signedInUserId).not.toBeNull();
   });
 
-  it("remembers Notes and Clip mode after signing out and back in", async () => {
+  it("remembers Edit notes and Clip mode after signing out and back in", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();
     renderRoute(url);
 
-    const notes = await screen.findByRole("button", { name: "Notes" });
+    const notes = await screen.findByRole("button", { name: "Edit notes" });
     const clipping = screen.getByRole("button", { name: "Clip an area" });
 
     await user.click(notes);
@@ -334,20 +334,20 @@ describe("Pattern page", () => {
 
     expect(await screen.findByRole("heading", { name: "Pattern 1" })).toBeVisible();
 
-    const reopenedNotes = await screen.findByRole("button", { name: "Notes" });
+    const reopenedNotes = await screen.findByRole("button", { name: "Edit notes" });
     const reopenedClipping = screen.getByRole("button", { name: "Clip an area" });
 
     expect(reopenedNotes).toHaveAttribute("aria-pressed", "true");
     expect(reopenedClipping).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("complementary", { name: /^Notes for page/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add a pattern note" })).toBeVisible();
   });
 
-  it("restores Draw, tool, pen colour, zoom, and Notes after sign-out/sign-in", async () => {
+  it("restores Draw, tool, pen colour, zoom, and Edit notes after sign-out/sign-in", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();
     renderRoute(url);
 
-    const notes = await screen.findByRole("button", { name: "Notes" });
+    const notes = await screen.findByRole("button", { name: "Edit notes" });
     await user.click(notes);
     await user.click(screen.getByRole("button", { name: "Draw" }));
     fireEvent.change(screen.getByLabelText("Colour"), { target: { value: "#336699" } });
@@ -370,8 +370,11 @@ describe("Pattern page", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("complementary", { name: /^Notes for page/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Edit notes" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Add a pattern note" })).toBeVisible();
     expect(screen.getByLabelText("Colour")).toHaveValue("#336699");
     expect(screen.getByText("125%")).toBeVisible();
   });

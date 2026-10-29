@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { errorMessage, type Project } from "../api/client";
 import { useProjects } from "../api/queries";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
-import { useSelectedProjectId } from "../lib/useSelectedProject";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { Disclosure } from "./Disclosure";
@@ -13,13 +12,11 @@ import { EditSizeDialog } from "./EditSizeDialog";
  * The projects this pattern is in (backlog item 7, as made into folders by
  * SCRUM-26), each with the size she cut and the fabric. "Assign to project"
  * opens a window to add it to projects, take it out, or start a new one.
- * Choosing a project shows its notes in the notes sidebar beside the pattern's
- * own notes.
+ * Each project's notes show in the column to the left of the PDF.
  */
 export function ProjectsPanel({ patternId, title }: { patternId: number; title: string }) {
   const online = useOnlineStatus();
   const projects = useProjects(patternId);
-  const [selectedId, select] = useSelectedProjectId();
   const [assigning, setAssigning] = useState(false);
   const [sizing, setSizing] = useState<Project | null>(null);
   const [message, setMessage] = useState("");
@@ -83,10 +80,6 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
               <ProjectCard
                 key={project.id}
                 project={project}
-                selected={project.id === selectedId}
-                onToggle={() => {
-                  select(project.id === selectedId ? null : project.id);
-                }}
                 onChangeSize={
                   online
                     ? () => {
@@ -153,22 +146,15 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
 
 function ProjectCard({
   project,
-  selected,
-  onToggle,
   onChangeSize,
 }: {
   project: Project;
-  selected: boolean;
-  onToggle: () => void;
   /** Left out while offline, when sizes cannot be saved. */
   onChangeSize?: (() => void) | undefined;
 }) {
   const nameId = useId();
   return (
-    <li
-      aria-labelledby={nameId}
-      className={`rounded-md border bg-white p-3 ${selected ? "border-2 border-thread" : "border-ink/20"}`}
-    >
+    <li aria-labelledby={nameId} className="rounded-md border border-ink/20 bg-white p-3">
       <h3 id={nameId} className="font-semibold break-words">
         {project.name}
       </h3>
@@ -178,23 +164,13 @@ function ProjectCard({
         <dt className="font-medium">Fabric</dt>
         <dd className="break-words whitespace-pre-wrap">{project.fabric ?? "Not recorded"}</dd>
       </dl>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {/* Pressed state shows as text and underline too, never colour alone. */}
-        <Button
-          variant={selected ? "primary" : "secondary"}
-          aria-pressed={selected}
-          aria-describedby={nameId}
-          className={selected ? "underline decoration-2 underline-offset-4" : ""}
-          onClick={onToggle}
-        >
-          {selected ? "Showing its notes" : "Show its notes"}
-        </Button>
-        {onChangeSize && (
+      {onChangeSize && (
+        <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="secondary" aria-describedby={nameId} onClick={onChangeSize}>
             Change size
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </li>
   );
 }

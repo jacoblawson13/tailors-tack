@@ -36,7 +36,7 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
 
   await page.goto(`/patterns/${String(pattern.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByRole("button", { name: "Notes" }).click();
+  await page.getByRole("button", { name: "Edit notes" }).click();
   await page.getByRole("button", { name: "Draw" }).click();
   await page.getByRole("button", { name: "Eraser" }).click();
   await page.getByRole("button", { name: "More", exact: true }).click();
@@ -44,8 +44,8 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.getByRole("textbox", { name: "Go to page" }).fill("2");
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
-  await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByLabel("New note for page 2").fill(savedNote);
+  await page.getByRole("button", { name: "Add a pattern note" }).click();
+  await page.getByLabel("New pattern note for page 2").fill(savedNote);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(savedNote)).toBeVisible();
 
@@ -64,7 +64,10 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Edit notes" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(page.getByText("125%")).toBeVisible();
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
   await expect(page.getByText(savedNote)).toBeVisible();

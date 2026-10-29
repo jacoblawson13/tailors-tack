@@ -21,6 +21,7 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- Notes are always on show beside the PDF: the project's notes on the left, headed with the project's name, and the pattern's own notes on the right, for the page being read. A "Project" dropdown switches projects; a pattern opened from a folder shows that folder's notes. On phones and an upright iPad, one list shows at a time in a sheet along the bottom, which "Hide notes" folds away. The Notes button is now "Edit notes": notes are compact and read-only until it is on. "Show its notes" on project cards is removed.
 - The top bar shows just Projects, then Add pattern ("My patterns" shows there only while offline).
 - The pattern page's "New project" form is replaced by "Assign to project".
 - Deleting a pattern forever now takes it out of its projects instead of deleting them; the projects stay.

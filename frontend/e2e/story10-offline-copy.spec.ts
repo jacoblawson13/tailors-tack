@@ -69,9 +69,9 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   if (!pattern) throw new Error("The uploaded pattern was not found.");
 
   await page.goto(`/patterns/${String(pattern.id)}`);
-  await page.getByRole("button", { name: "Notes" }).click();
-  await page.getByRole("button", { name: "Add a note" }).click();
-  await page.getByLabel("New note for page 1").fill("Remember the seam allowance");
+  await page.getByRole("button", { name: "Edit notes" }).click();
+  await page.getByRole("button", { name: "Add a pattern note" }).click();
+  await page.getByLabel("New pattern note for page 1").fill("Remember the seam allowance");
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Remember the seam allowance")).toBeVisible();
 
@@ -91,9 +91,8 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   await page.context().setOffline(true);
   await page.getByRole("link", { name: `Offline sample ${unique}` }).click();
   await expect(page.getByRole("heading", { name: `Offline sample ${unique}` })).toBeVisible();
-  // The viewer remembers that Notes was open. Clicking it again would close the sidebar.
-  await expect(page.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("complementary", { name: "Notes for page 1" })).toContainText(
+  // Notes are always on show beside the PDF, offline too.
+  await expect(page.getByRole("complementary", { name: "Pattern notes, page 1" })).toContainText(
     "Remember the seam allowance",
   );
   await page.context().setOffline(false);

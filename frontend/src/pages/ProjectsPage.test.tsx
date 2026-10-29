@@ -253,9 +253,10 @@ describe("Inside a project", () => {
     expect(screen.getByText("Fabric:").parentElement).toHaveTextContent("Fabric: Linen");
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Summer");
     const patterns = patternGrid();
+    // Opened from the folder, the pattern shows this project's notes beside the PDF.
     expect(within(patterns).getByRole("link", { name: /Pattern 1/ })).toHaveAttribute(
       "href",
-      `/patterns/${String(one.id)}`,
+      `/patterns/${String(one.id)}?project=${String(dresses.id)}`,
     );
     expect(within(patterns).getByText("Size 12")).toBeVisible();
   });
