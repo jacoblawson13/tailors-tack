@@ -58,7 +58,7 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("PDF file").setInputFiles(samplePdf);
+  await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
   await page.getByRole("button", { name: "Upload PDF" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 

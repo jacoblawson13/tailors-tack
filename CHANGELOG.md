@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Photos become PDFs (Sprint 3 feature 1): "Add a PDF" also takes JPG, PNG and HEIC (iPhone) photos. Several photos chosen together become one PDF with a page per photo, in the order shown under the picker; only the PDF is kept. `POST /api/v1/patterns` accepts the `file` field more than once. New errors: 422 `pdf_not_alone` (a PDF sent with other files), 422 `unreadable_image` (a damaged photo), 413 `image_too_large` (a photo over 50 megapixels). Backend adds Pillow and pi-heif.
 - Each PDF says what it is: Pattern, Instructions, Projector file or Other. The upload form asks "What is this?" and Edit details can change it; the label shows in the library, in folders and on the pattern's page (`kind` on patterns, `pattern_kind` on filed patterns, migration `0017`).
 - Choosing Other lets her name a new type, such as "Fabric chart". The name becomes the PDF's label, and her own types are offered beside Pattern, Instructions and Projector file next time, until no PDF uses them (`kind_name` on patterns, migration `0018`, `pattern_kind_name` on filed patterns, `GET /api/v1/patterns/kind-names`).
 - "Upload a PDF here" inside a folder adds a new PDF straight into that folder.

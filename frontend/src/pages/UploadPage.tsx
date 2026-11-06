@@ -22,7 +22,7 @@ import {
   hasErrors,
   validateDesigner,
   validateKindName,
-  validatePdfFile,
+  validateUploadFiles,
   validateProjectName,
   validateProjectSize,
   validateTitle,
@@ -36,7 +36,14 @@ const FIELD_FOR_CODE: Record<string, Field> = {
   duplicate_title: "title",
   not_a_pdf: "file",
   file_too_large: "file",
+  pdf_not_alone: "file",
+  unreadable_image: "file",
+  image_too_large: "file",
 };
+
+// PDFs, and photos from a camera or phone, which become one PDF.
+const ACCEPTED_FILES =
+  "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/heic,image/heif,.heic,.heif";
 
 export function UploadPage() {
   const navigate = useNavigate();
@@ -60,7 +67,7 @@ export function UploadPage() {
   const [designer, setDesigner] = useState(restoredDraft?.designer ?? "");
   const [designerTags, setDesignerTags] = useState<string[]>(restoredDraft?.designerTags ?? []);
   const [customTag, setCustomTag] = useState(restoredDraft?.customTag ?? "");
-  const [file, setFile] = useState<File | null>(restoredDraft?.file ?? null);
+  const [files, setFiles] = useState<File[]>(restoredDraft?.files ?? []);
   const [errors, setErrors] = useState<FieldErrors<Field>>(restoredDraft?.errors ?? {});
   const [formError, setFormError] = useState<string | null>(restoredDraft?.formError ?? null);
   // Not kept in the session draft: the projects list is fetched fresh each visit.
@@ -75,11 +82,11 @@ export function UploadPage() {
       designer,
       designerTags,
       customTag,
-      file,
+      files,
       errors,
       formError,
     });
-  }, [ownerId, title, designer, designerTags, customTag, file, errors, formError]);
+  }, [ownerId, title, designer, designerTags, customTag, files, errors, formError]);
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -88,12 +95,12 @@ export function UploadPage() {
       title: validateTitle(title),
       kindName: validateKindName(kind.kindName),
       designer: validateDesigner(designer),
-      file: validatePdfFile(file),
+      file: validateUploadFiles(files),
       newProject: newProject.trim() ? validateProjectName(newProject) : undefined,
       size: validateProjectSize(size),
     };
     setErrors(found);
-    if (hasErrors(found) || !file) {
+    if (hasErrors(found)) {
       focusFirstInvalid();
       return;
     }
@@ -104,7 +111,7 @@ export function UploadPage() {
         designerTags,
         kind: kind.kind,
         kindName: kind.kind === "other" ? kind.kindName.trim() : "",
-        file,
+        files,
       },
       {
         onSuccess: (pattern) => {
@@ -264,15 +271,17 @@ export function UploadPage() {
           />
         </fieldset>
         <FileField
-          label="PDF file"
-          hint="PDF files up to 100 MB."
+          label="PDF or photos"
+          hint="A PDF, or photos (JPG, PNG, HEIC) that become one PDF with a page each. Up to 100 MB."
+          accept={ACCEPTED_FILES}
+          multiple
           error={errors.file}
-          selectedFile={file}
-          onChange={setFile}
+          selectedFiles={files}
+          onChange={setFiles}
         />
         {upload.isPending && (
           <p role="status" className="text-muted">
-            Uploading… Large PDFs can take a minute. Keep this page open.
+            Uploading… Large PDFs and photos can take a minute. Keep this page open.
           </p>
         )}
         {fileNewPattern.isPending && (

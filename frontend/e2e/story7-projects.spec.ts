@@ -23,7 +23,7 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
 
     await page.goto("/patterns/new");
     await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("PDF file").setInputFiles(samplePdf);
+    await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
     await page.getByRole("button", { name: "Upload PDF" }).click();
     await page.getByRole("link", { name: title }).click();
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();

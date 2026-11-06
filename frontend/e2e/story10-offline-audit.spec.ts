@@ -76,7 +76,7 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByLabel("PDF or photos").setInputFiles(twoPagePdf);
   await page.getByRole("button", { name: "Upload PDF" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
   const listResponse = await page.request.get("/api/v1/patterns");
@@ -128,7 +128,7 @@ test("offline storage unavailable: the reader does not falsely claim it was save
   await createAccount(page, unique);
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByLabel("PDF or photos").setInputFiles(twoPagePdf);
   await page.getByRole("button", { name: "Upload PDF" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
   const listResponse = await page.request.get("/api/v1/patterns");

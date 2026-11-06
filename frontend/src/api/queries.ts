@@ -521,7 +521,8 @@ export interface UploadInput {
   kind: PatternKind;
   /** Her own name for an "other" PDF; blank for none. */
   kindName: string;
-  file: File;
+  /** One PDF, or photos the server makes into one PDF, a page each in this order. */
+  files: File[];
 }
 
 export function useUploadPattern() {
@@ -537,7 +538,7 @@ export function useUploadPattern() {
             kind: input.kind,
             kind_name: input.kindName,
             // The OpenAPI schema describes a file as a binary string; at runtime it is a File.
-            file: input.file as unknown as string,
+            file: input.files as unknown as string[],
           },
           // Send multipart/form-data; the browser sets the boundary header itself.
           bodySerializer: (body) => {
@@ -549,7 +550,7 @@ export function useUploadPattern() {
             });
             form.append("kind", body.kind);
             if (body.kind_name) form.append("kind_name", body.kind_name);
-            form.append("file", body.file as unknown as File);
+            for (const file of body.file as unknown as File[]) form.append("file", file);
             return form;
           },
         }),

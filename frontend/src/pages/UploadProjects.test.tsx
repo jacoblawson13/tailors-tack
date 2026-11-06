@@ -16,7 +16,7 @@ async function openUpload() {
 
 async function fillPattern(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Title"), "Chloe Dress");
-  await user.upload(screen.getByLabelText("PDF file"), pdf());
+  await user.upload(screen.getByLabelText("PDF or photos"), pdf());
 }
 
 describe("Filing a pattern under projects as it is added", () => {

@@ -22,7 +22,7 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
     await page.getByLabel("Title", { exact: true }).fill(title);
     await page.getByLabel("Designer (optional)").fill(i === 0 ? "Elliott Makes" : "Studio North");
     await page.getByLabel(i === 0 ? "Casual" : "Formal", { exact: true }).check();
-    await page.getByLabel("PDF file").setInputFiles(samplePdf);
+    await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
     await page.getByRole("button", { name: "Upload PDF" }).click();
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }

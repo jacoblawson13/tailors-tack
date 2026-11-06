@@ -1019,3 +1019,5 @@ Sprint 3 feature 1 (Jacob): "Automatically convert image files to PDF format upo
 
 **The stored file name** is the first photo's name with `.pdf` (`IMG_1234.HEIC` becomes `IMG_1234.pdf`).
 
+**On the form**, the file box is now "PDF or photos" and lets her choose several files at once. Below it, a numbered list shows the files in the order they will become pages. There is no way to reorder them yet: she picks them again in another order. Alternative: drag-to-reorder. Not taken: not asked for, and it can be added if the order the phone or computer gives proves wrong. The form checks names and types first (a HEIC photo often has no type in Chrome, so its name counts); the server looks inside each file and has the final say.
+

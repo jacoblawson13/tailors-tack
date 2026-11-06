@@ -25,7 +25,7 @@ test("unfinished Add a pattern form and PDF selection survive sign-out and same-
   await page.getByLabel("Designer (optional)").fill("Draft Studio");
   await page.getByRole("checkbox", { name: "Formal" }).check();
   await page.getByLabel("Custom Designer Tag").fill("unfinished custom tag");
-  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByLabel("PDF or photos").setInputFiles(twoPagePdf);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
