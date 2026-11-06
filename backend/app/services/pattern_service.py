@@ -19,6 +19,7 @@ from app.core.errors import (
     NotAPdfError,
     PatternNotDeletedError,
     PatternNotFoundError,
+    PdfNotAloneError,
 )
 from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternKind, PatternSort
 from app.models.types import utc_now
@@ -27,6 +28,7 @@ from app.models.whiteboard import DEFAULT_WHITEBOARD_NAME, Whiteboard
 from app.repositories.file_store import FileStore, StoreLimitExceededError
 from app.repositories.pattern_repository import PatternPage, PatternRepository
 from app.repositories.whiteboard_repository import WhiteboardRepository
+from app.services.image_to_pdf import images_to_pdf, is_accepted_image
 
 # Product owner rule: 100 MB per PDF. Binary megabytes, matching how Finder,
 # Files, and Windows Explorer usually report file sizes.
@@ -36,6 +38,14 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 # a few junk bytes first, and readers accept the marker anywhere in the first 1 KiB.
 PDF_MARKER = b"%PDF-"
 PDF_MARKER_WINDOW = 1024
+
+
+@dataclass(frozen=True)
+class IncomingFile:
+    """One file from the upload form: the name her device gave it, and its bytes."""
+
+    filename: str | None
+    stream: BinaryIO
 
 
 @dataclass(frozen=True)
@@ -64,6 +74,25 @@ def _kind_name_for(kind: PatternKind, kind_name: str | None) -> str | None:
     return kind_name if kind == PatternKind.OTHER else None
 
 
+def _is_pdf(stream: BinaryIO) -> bool:
+    stream.seek(0)
+    found = PDF_MARKER in stream.read(PDF_MARKER_WINDOW)
+    stream.seek(0)
+    return found
+
+
+def _size_of(stream: BinaryIO) -> int:
+    size = stream.seek(0, 2)
+    stream.seek(0)
+    return size
+
+
+def _as_pdf_name(raw: str | None) -> str:
+    """IMG_1234.HEIC is saved as IMG_1234.pdf, since the PDF is what we keep."""
+    name = PureWindowsPath(raw or "").name.strip()
+    return f"{Path(name).stem or 'photos'}.pdf"
+
+
 def _clean_filename(raw: str | None) -> str:
     """Keep only the last path segment and strip any non-ASCII characters for headers."""
     # PureWindowsPath splits on both / and \\, whichever OS the browser ran on.
@@ -90,8 +119,7 @@ class PatternService:
         *,
         title: str,
         designer: str | None,
-        filename: str | None,
-        stream: BinaryIO,
+        files: Sequence[IncomingFile],
         designer_tags: list[str] | None = None,
         kind: PatternKind = PatternKind.PATTERN,
         kind_name: str | None = None,
@@ -101,15 +129,12 @@ class PatternService:
             raise DuplicatePatternTitleError(
                 f"You already have a pattern called '{title}'. Choose a different title."
             )
-        if PDF_MARKER not in stream.read(PDF_MARKER_WINDOW):
-            raise NotAPdfError("That file is not a PDF. Choose a PDF file.")
-        stream.seek(0)
+        filename, stream = self._as_one_pdf(files)
 
         try:
             stored = self._store.save(stream, max_bytes=self._max_upload_bytes)
         except StoreLimitExceededError:
-            limit_mb = self._max_upload_bytes // (1024 * 1024)
-            raise FileTooLargeError(f"PDFs can be at most {limit_mb} MB.") from None
+            raise FileTooLargeError(self._too_large_message()) from None
 
         try:
             pattern = self._patterns.add(
@@ -135,6 +160,36 @@ class PatternService:
             self._store.delete(stored.key)
             raise
         return pattern
+
+    def _as_one_pdf(self, files: Sequence[IncomingFile]) -> tuple[str | None, BinaryIO]:
+        """The single PDF to store: a PDF as it came, or her photos made into one.
+
+        Photos (JPG, PNG, HEIC) become one PDF with a page per photo, in the order
+        she picked them. A PDF can't be combined with anything, so it comes alone.
+        """
+        if not files:
+            raise NotAPdfError("Choose a PDF or photos to add.")
+        if len(files) == 1 and _is_pdf(files[0].stream):
+            return files[0].filename, files[0].stream
+        for file in files:
+            if _is_pdf(file.stream):
+                raise PdfNotAloneError(
+                    "Add a PDF on its own. Only photos can be combined into one PDF."
+                )
+            if not is_accepted_image(file.stream):
+                name = _clean_filename(file.filename) if len(files) > 1 else "That file"
+                raise NotAPdfError(
+                    f"{name} is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file."
+                )
+        # The 100 MB rule applies to what she sends as well as to what we store.
+        if sum(_size_of(file.stream) for file in files) > self._max_upload_bytes:
+            raise FileTooLargeError(self._too_large_message())
+        pdf = images_to_pdf([(_clean_filename(f.filename), f.stream) for f in files])
+        return _as_pdf_name(files[0].filename), pdf
+
+    def _too_large_message(self) -> str:
+        limit_mb = self._max_upload_bytes // (1024 * 1024)
+        return f"PDFs can be at most {limit_mb} MB."
 
     def list(
         self,

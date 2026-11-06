@@ -7,6 +7,7 @@ Set TEST_DATABASE_URL to a PostgreSQL URL to run the same suite against
 PostgreSQL instead (CI does both). Every table is dropped after each test.
 """
 
+import io
 import os
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -15,6 +16,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from PIL import Image, PdfParser
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 from sqlalchemy import Engine
@@ -32,6 +34,31 @@ VALID_PASSWORD = "knit2purl2!"
 
 # The smallest bytes our checks accept as a PDF. Tests do not need a renderable file.
 MINIMAL_PDF = b"%PDF-1.7\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n"
+
+
+# A real iPhone-format photo, 64 x 48: left half red, right half blue.
+HEIC_PHOTO = (Path(__file__).parent / "fixtures" / "photo.heic").read_bytes()
+
+
+def photo(
+    width: int = 40, height: int = 30, image_format: str = "PNG", colour: str = "red", **save: Any
+) -> bytes:
+    """A small solid-colour photo in the given format."""
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(out, image_format, **save)
+    return out.getvalue()
+
+
+def pdf_pages(pdf: bytes) -> list[tuple[float, float, Image.Image]]:
+    """Each page of a PDF made from photos: its width and height in points, and its picture."""
+    parser = PdfParser.PdfParser(buf=pdf)
+    pages = []
+    for ref in parser.pages:
+        page = parser.read_indirect(ref)
+        _, _, width, height = page.MediaBox
+        picture = parser.read_indirect(page.Resources.XObject.image)
+        pages.append((float(width), float(height), Image.open(io.BytesIO(picture.buf))))
+    return pages
 
 
 @pytest.fixture

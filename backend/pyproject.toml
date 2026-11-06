@@ -7,6 +7,8 @@ dependencies = [
     "alembic>=1.20.0",
     "fastapi>=0.142.2",
     "httpx>=0.28.1",
+    "pi-heif>=1.4.0",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.6",
     "pwdlib[argon2]>=0.3.1",
     "pydantic>=2.13.5",
@@ -55,6 +57,11 @@ strict = true
 python_version = "3.13"
 packages = ["app"]
 plugins = ["pydantic.mypy"]
+
+# pi-heif ships no type hints. It is only imported to register the HEIC opener.
+[[tool.mypy.overrides]]
+module = ["pi_heif"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

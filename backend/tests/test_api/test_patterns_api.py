@@ -11,7 +11,16 @@ from app.api.v1.dependencies import get_file_store, get_max_upload_bytes
 from app.models.pattern import Pattern
 from app.models.types import utc_now
 from app.repositories.file_store import LocalFileStore, SupabaseFileStore
-from tests.conftest import MINIMAL_PDF, sign_up, stored_files, upload
+from app.services import image_to_pdf
+from tests.conftest import (
+    HEIC_PHOTO,
+    MINIMAL_PDF,
+    pdf_pages,
+    photo,
+    sign_up,
+    stored_files,
+    upload,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -194,7 +203,80 @@ async def test_upload_of_non_pdf_returns_422_not_a_pdf(
     assert response.status_code == 422
     assert response.json() == {
         "code": "not_a_pdf",
-        "detail": "That file is not a PDF. Choose a PDF file.",
+        "detail": "That file is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file.",
+    }
+    assert stored_files(storage_dir) == []
+
+
+async def _upload_files(
+    client: httpx.AsyncClient, *files: tuple[str, bytes, str]
+) -> httpx.Response:
+    return await client.post(
+        "/api/v1/patterns",
+        data={"title": "Photos"},
+        files=[("file", file) for file in files],
+    )
+
+
+async def test_upload_of_several_photos_returns_201_with_one_pdf(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    response = await _upload_files(
+        signed_in,
+        ("IMG_1.HEIC", HEIC_PHOTO, "image/heic"),
+        ("IMG_2.jpg", photo(30, 60, "JPEG"), "image/jpeg"),
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert response.headers["location"] == f"/api/v1/patterns/{data['id']}"
+    assert data["original_filename"] == "IMG_1.pdf"
+    pdf = await signed_in.get(f"/api/v1/patterns/{data['id']}/file")
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert [p.size for _, _, p in pdf_pages(pdf.content)] == [(64, 48), (30, 60)]
+    assert data["file_size_bytes"] == len(pdf.content)
+
+
+async def test_upload_of_a_pdf_with_a_photo_returns_422_pdf_not_alone(
+    signed_in: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    response = await _upload_files(
+        signed_in,
+        ("sarah.pdf", MINIMAL_PDF, "application/pdf"),
+        ("IMG_1.png", photo(), "image/png"),
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "pdf_not_alone",
+        "detail": "Add a PDF on its own. Only photos can be combined into one PDF.",
+    }
+    assert stored_files(storage_dir) == []
+
+
+async def test_upload_of_a_damaged_photo_returns_422_unreadable_image(
+    signed_in: httpx.AsyncClient, storage_dir: Path
+) -> None:
+    whole = photo(200, 200, "JPEG")
+
+    response = await _upload_files(signed_in, ("IMG_1.jpg", whole[: len(whole) // 2], "image/jpeg"))
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "unreadable_image"
+    assert stored_files(storage_dir) == []
+
+
+async def test_upload_of_a_photo_over_the_pixel_limit_returns_413(
+    signed_in: httpx.AsyncClient, storage_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(image_to_pdf, "MAX_PIXELS", 1_000_000)
+
+    response = await _upload_files(signed_in, ("big.png", photo(1001, 1000), "image/png"))
+
+    assert response.status_code == 413
+    assert response.json() == {
+        "code": "image_too_large",
+        "detail": "big.png is over 1 megapixels. Choose a smaller photo.",
     }
     assert stored_files(storage_dir) == []
 

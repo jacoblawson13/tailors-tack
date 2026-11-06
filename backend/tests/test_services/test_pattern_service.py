@@ -13,6 +13,7 @@ from app.core.errors import (
     NotAPdfError,
     PatternNotDeletedError,
     PatternNotFoundError,
+    PdfNotAloneError,
 )
 from app.models.clip import Clip
 from app.models.note import Note
@@ -24,8 +25,8 @@ from app.models.whiteboard import Whiteboard
 from app.repositories.file_store import LocalFileStore
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.user_repository import UserRepository
-from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
-from tests.conftest import MINIMAL_PDF, stored_files
+from app.services.pattern_service import MAX_UPLOAD_BYTES, IncomingFile, PatternService
+from tests.conftest import HEIC_PHOTO, MINIMAL_PDF, pdf_pages, photo, stored_files
 
 
 @pytest.fixture
@@ -56,7 +57,10 @@ def _upload(
     designer: str | None = None,
 ) -> Pattern:
     return service.upload(
-        owner, title=title, designer=designer, filename=filename, stream=io.BytesIO(content)
+        owner,
+        title=title,
+        designer=designer,
+        files=[IncomingFile(filename, io.BytesIO(content))],
     )
 
 
@@ -198,6 +202,117 @@ def test_file_over_the_limit_is_refused_and_nothing_is_left(
     assert refused.value.code == "file_too_large"
     assert stored_files(storage_dir) == []
     assert db_session.scalars(select(Pattern)).all() == []
+
+
+# --- Photos become one PDF -----------------------------------------------------
+
+
+@pytest.fixture
+def roomy(db_session: Session, storage_dir: Path) -> PatternService:
+    """A PDF made from photos is a few KB, more than the 1 KB `service` allows."""
+    return PatternService(db_session, LocalFileStore(storage_dir), max_upload_bytes=1024 * 1024)
+
+
+def _upload_files(service: PatternService, owner: User, *files: tuple[str, bytes]) -> Pattern:
+    return service.upload(
+        owner,
+        title="Photos",
+        designer=None,
+        files=[IncomingFile(name, io.BytesIO(data)) for name, data in files],
+    )
+
+
+def test_one_photo_is_stored_as_a_one_page_pdf_named_after_it(
+    roomy: PatternService, owner: User, storage_dir: Path
+) -> None:
+    pattern = _upload_files(roomy, owner, ("IMG_1234.HEIC", HEIC_PHOTO))
+
+    [stored] = stored_files(storage_dir)
+    assert len(pdf_pages(stored.read_bytes())) == 1
+    assert pattern.original_filename == "IMG_1234.pdf"
+    assert pattern.file_size_bytes == stored.stat().st_size
+
+
+def test_several_photos_are_stored_as_one_pdf_a_page_each_in_order(
+    roomy: PatternService, owner: User, storage_dir: Path, db_session: Session
+) -> None:
+    pattern = _upload_files(
+        roomy,
+        owner,
+        ("front.jpg", photo(40, 30, "JPEG")),
+        ("back.png", photo(30, 60, "PNG")),
+        ("sleeve.heic", HEIC_PHOTO),
+    )
+
+    [stored] = stored_files(storage_dir)
+    pages = pdf_pages(stored.read_bytes())
+    assert [picture.size for _, _, picture in pages] == [(40, 30), (30, 60), (64, 48)]
+    assert pattern.original_filename == "front.pdf"
+    assert db_session.scalar(select(func.count()).select_from(Pattern)) == 1
+
+
+def test_a_pdf_with_photos_is_refused_and_nothing_is_written(
+    roomy: PatternService, owner: User, storage_dir: Path
+) -> None:
+    with pytest.raises(PdfNotAloneError) as refused:
+        _upload_files(roomy, owner, ("a.jpg", photo(image_format="JPEG")), ("b.pdf", MINIMAL_PDF))
+
+    assert refused.value.code == "pdf_not_alone"
+    assert stored_files(storage_dir) == []
+
+
+def test_two_pdfs_are_refused(roomy: PatternService, owner: User) -> None:
+    with pytest.raises(PdfNotAloneError):
+        _upload_files(roomy, owner, ("a.pdf", MINIMAL_PDF), ("b.pdf", MINIMAL_PDF))
+
+
+def test_a_non_photo_among_photos_is_refused_by_its_name(
+    roomy: PatternService, owner: User, storage_dir: Path
+) -> None:
+    with pytest.raises(NotAPdfError) as refused:
+        _upload_files(roomy, owner, ("a.png", photo()), ("notes.txt", b"hello"))
+
+    assert refused.value.detail.startswith("notes.txt is not a PDF or a photo.")
+    assert stored_files(storage_dir) == []
+
+
+def test_an_upload_with_no_files_is_refused(roomy: PatternService, owner: User) -> None:
+    with pytest.raises(NotAPdfError):
+        _upload_files(roomy, owner)
+
+
+def test_photos_over_the_limit_together_are_refused_before_converting(
+    db_session: Session, storage_dir: Path, owner: User
+) -> None:
+    first, second = photo(40, 30), photo(30, 40)
+    limit = len(first) + len(second) - 1
+    service = PatternService(db_session, LocalFileStore(storage_dir), max_upload_bytes=limit)
+
+    with pytest.raises(FileTooLargeError) as refused:
+        _upload_files(service, owner, ("a.png", first), ("b.png", second))
+
+    assert refused.value.detail == f"PDFs can be at most {limit // (1024 * 1024)} MB."
+    assert stored_files(storage_dir) == []
+
+
+def test_a_pdf_made_from_photos_that_comes_out_over_the_limit_is_refused(
+    db_session: Session, storage_dir: Path, owner: User
+) -> None:
+    # HEIC is compact; the same picture stored as JPEG in a PDF can be larger.
+    limit = len(HEIC_PHOTO)
+    service = PatternService(db_session, LocalFileStore(storage_dir), max_upload_bytes=limit)
+
+    with pytest.raises(FileTooLargeError):
+        _upload_files(service, owner, ("a.heic", HEIC_PHOTO))
+
+    assert stored_files(storage_dir) == []
+
+
+def test_duplicate_title_applies_to_photos_too(roomy: PatternService, owner: User) -> None:
+    _upload_files(roomy, owner, ("a.png", photo()))
+
+    with pytest.raises(DuplicatePatternTitleError):
+        _upload_files(roomy, owner, ("a.png", photo()))
 
 
 # --- Reading -------------------------------------------------------------------
