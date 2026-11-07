@@ -155,7 +155,7 @@ function FolderPage({ id }: { id: number }) {
                 setAdding(false);
                 folders.setOutcome({
                   ok: true,
-                  text: `Project “${created.name}” saved in “${here.name}”.`,
+                  text: `Folder “${created.name}” saved in “${here.name}”.`,
                 });
                 focusNext.current = "outcome";
               }}
@@ -249,7 +249,7 @@ function Contents({
           <h2 className="mt-6 text-lg font-semibold">Folders</h2>
           <ul
             aria-label="Folders"
-            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
+            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
           >
             {subfolders.data.items.map((folder) => (
               <FolderTile
@@ -267,7 +267,7 @@ function Contents({
           <h2 className="mt-6 text-lg font-semibold">Files</h2>
           <ul
             aria-label="Files"
-            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
+            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
           >
             {patterns.data.items.map((filed) => (
               <PatternTile

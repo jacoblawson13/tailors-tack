@@ -1735,6 +1735,71 @@
         "title": "SnapshotLineRead",
         "type": "object"
       },
+      "StrokeBatchEdit": {
+        "description": "One atomic drawing edit. Undo and redo use the same contract.",
+        "properties": {
+          "create": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeCreate"
+            },
+            "maxItems": 100,
+            "title": "Create",
+            "type": "array"
+          },
+          "erase_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Erase Ids",
+            "type": "array"
+          },
+          "restore_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Restore Ids",
+            "type": "array"
+          }
+        },
+        "title": "StrokeBatchEdit",
+        "type": "object"
+      },
+      "StrokeBatchResult": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeRead"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "erased_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Erased Ids",
+            "type": "array"
+          },
+          "restored": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeRead"
+            },
+            "title": "Restored",
+            "type": "array"
+          }
+        },
+        "required": [
+          "erased_ids",
+          "restored",
+          "created"
+        ],
+        "title": "StrokeBatchResult",
+        "type": "object"
+      },
       "StrokeCreate": {
         "properties": {
           "color": {
@@ -4493,6 +4558,89 @@
           }
         },
         "summary": "Create Stroke",
+        "tags": [
+          "strokes"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/strokes/batch": {
+      "post": {
+        "description": "Change several strokes together. Supports partial eraser and atomic undo/redo.",
+        "operationId": "batch_edit_strokes_api_v1_patterns__pattern_id__strokes_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrokeBatchEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrokeBatchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or line in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid stroke state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Batch Edit Strokes",
         "tags": [
           "strokes"
         ]

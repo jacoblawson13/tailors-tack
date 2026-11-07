@@ -407,6 +407,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/strokes/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Batch Edit Strokes
+     * @description Change several strokes together. Supports partial eraser and atomic undo/redo.
+     */
+    post: operations["batch_edit_strokes_api_v1_patterns__pattern_id__strokes_batch_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/strokes/{stroke_id}": {
     parameters: {
       query?: never;
@@ -1501,6 +1521,27 @@ export interface components {
       points: number[][];
       /** Width */
       width: number;
+    };
+    /**
+     * StrokeBatchEdit
+     * @description One atomic drawing edit. Undo and redo use the same contract.
+     */
+    StrokeBatchEdit: {
+      /** Create */
+      create?: components["schemas"]["StrokeCreate"][];
+      /** Erase Ids */
+      erase_ids?: number[];
+      /** Restore Ids */
+      restore_ids?: number[];
+    };
+    /** StrokeBatchResult */
+    StrokeBatchResult: {
+      /** Created */
+      created: components["schemas"]["StrokeRead"][];
+      /** Erased Ids */
+      erased_ids: number[];
+      /** Restored */
+      restored: components["schemas"]["StrokeRead"][];
     };
     /** StrokeCreate */
     StrokeCreate: {
@@ -3188,6 +3229,68 @@ export interface operations {
         };
       };
       /** @description Bad points, colour or thickness */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  batch_edit_strokes_api_v1_patterns__pattern_id__strokes_batch_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StrokeBatchEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StrokeBatchResult"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or line in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid stroke state */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
       422: {
         headers: {
           [name: string]: unknown;

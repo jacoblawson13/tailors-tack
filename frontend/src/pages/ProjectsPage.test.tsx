@@ -10,7 +10,6 @@ const PROJECTS_URL = "*/api/v1/projects";
 
 const folderGrid = () => screen.getByRole("list", { name: "Folders" });
 const patternGrid = () => screen.getByRole("list", { name: "Files" });
-const sidebar = () => screen.getByRole("navigation", { name: "Project folders" });
 
 /** A stand-in for the browser's drag data, which jsdom does not provide. */
 function dragData() {
@@ -43,6 +42,29 @@ function seedLibrary() {
 }
 
 describe("The Projects page", () => {
+  it("uses a clear editorial header without hiding project actions", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    expect(await screen.findByRole("heading", { name: "Projects" })).toHaveClass("text-3xl");
+    expect(screen.getByRole("button", { name: "New project" })).toBeVisible();
+  });
+
+  it("uses a narrow navigation tree and compact folder grid", async () => {
+    const owner = seedUser();
+    const project = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    expect(await screen.findByRole("navigation", { name: "Project folders" })).toHaveClass(
+      "w-44",
+      "xl:w-48",
+    );
+    const folders = await screen.findByRole("list", { name: "Folders" });
+    expect(folders).toHaveClass("grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]");
+    expect(within(folders).getByRole("link", { name: /Sewing/ })).toHaveAttribute(
+      "href",
+      `/projects/${String(project.id)}`,
+    );
+  });
   it("says it is loading until the projects arrive", async () => {
     const owner = seedUser();
     seedOwnProject(owner.id, { name: "Arrived" });
@@ -109,20 +131,25 @@ describe("The Projects page", () => {
     expect(tiles[1]).toHaveAttribute("href", `/projects/${String(outfit.id)}`);
   });
 
-  it("sends View all patterns to My patterns, and keeps the folder tree to folders", async () => {
+  it("uses the global Library link instead of a duplicate View all files action", async () => {
     const owner = seedUser();
     seedOwnProject(owner.id, { name: "Sewing" });
     renderRoute("/projects");
     const user = userEvent.setup();
 
-    const viewAll = await screen.findByRole("link", { name: "View all files" });
-    await within(sidebar()).findByRole("link", { name: "Sewing" });
+    const projectSidebar = await screen.findByRole("navigation", { name: "Project folders" });
+    await within(projectSidebar).findByRole("link", { name: "Sewing" });
     expect(
-      within(sidebar())
+      within(projectSidebar)
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Projects", "Sewing"]);
-    await user.click(viewAll);
+    expect(screen.queryByRole("link", { name: "View all files" })).not.toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Library",
+      }),
+    );
     expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
@@ -302,10 +329,11 @@ describe("Inside a project", () => {
 
     await user.click(await screen.findByRole("button", { name: "New folder" }));
     const form = screen.getByRole("form", { name: "New folder in Sewing" });
-    await user.type(within(form).getByLabelText("Project name"), "Dresses");
-    await user.click(within(form).getByRole("button", { name: "Save project" }));
+    expect(within(form).queryByLabelText("Project name")).not.toBeInTheDocument();
+    await user.type(within(form).getByLabelText("Folder name"), "Dresses");
+    await user.click(within(form).getByRole("button", { name: "Save folder" }));
 
-    expect(await screen.findByText("Project “Dresses” saved in “Sewing”.")).toHaveFocus();
+    expect(await screen.findByText("Folder “Dresses” saved in “Sewing”.")).toHaveFocus();
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Dresses");
     expect(fake.ownProjects.find((p) => p.name === "Dresses")?.parent_id).toBe(sewing.id);
   });

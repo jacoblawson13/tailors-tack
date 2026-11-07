@@ -24,12 +24,15 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
   await test.step("sign up and land in an empty library", async () => {
     await page.getByRole("link", { name: "Create an account" }).click();
-    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Username").pressSequentially(username);
     await page.getByLabel("Email").fill(`${username}@example.com`);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
-    await expect(page.getByText(`Signed in as ${username}`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    const profileResponse = await page.request.get("/api/v1/users/me");
+    expect(profileResponse.ok()).toBeTruthy();
+    expect((await profileResponse.json()) as { username: string }).toMatchObject({ username });
   });
 
   await test.step("upload a PDF and see it in the library", async () => {

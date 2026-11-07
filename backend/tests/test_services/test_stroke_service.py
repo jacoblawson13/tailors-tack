@@ -8,6 +8,7 @@ from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.user_repository import UserRepository
+from app.schemas.stroke import StrokeBatchEdit, StrokeCreate
 from app.services.stroke_service import StrokeService
 
 LINE = [(0.1, 0.2), (0.3, 0.4)]
@@ -195,3 +196,74 @@ def test_restore_of_another_users_line_is_refused_and_leaves_it_erased(
     with pytest.raises(PatternNotFoundError):
         service.restore(other, pattern.id, stroke.id)
     assert _visible(service, owner, pattern) == []
+
+
+# --- Atomic batch editing for partial erasing and undo / redo ---------------------
+
+
+def test_batch_replaces_line_with_two_surviving_fragments_and_undoes_it(
+    service: StrokeService, owner: User, pattern: Pattern
+) -> None:
+    original = _draw(service, owner, pattern)
+    first = [[0.1, 0.2], [0.15, 0.25]]
+    second = [[0.25, 0.35], [0.3, 0.4]]
+    erased, restored, created = service.batch_edit(
+        owner,
+        pattern.id,
+        StrokeBatchEdit(
+            erase_ids=[original.id],
+            create=[
+                StrokeCreate(page_number=1, points=first, color="#d81b60", width=0.004),
+                StrokeCreate(page_number=1, points=second, color="#d81b60", width=0.004),
+            ],
+        ),
+    )
+    assert erased == [original.id] and restored == []
+    assert [stroke.points for stroke in created] == [first, second]
+    assert _visible(service, owner, pattern) == [s.id for s in created]
+
+    _, restored, _ = service.batch_edit(
+        owner,
+        pattern.id,
+        StrokeBatchEdit(erase_ids=[s.id for s in created], restore_ids=[original.id]),
+    )
+    assert [s.id for s in restored] == [original.id]
+    assert _visible(service, owner, pattern) == [original.id]
+
+    service.batch_edit(
+        owner,
+        pattern.id,
+        StrokeBatchEdit(erase_ids=[original.id], restore_ids=[s.id for s in created]),
+    )
+    assert _visible(service, owner, pattern) == [s.id for s in created]
+
+
+def test_batch_rejects_invalid_id_without_partially_erasing_other_strokes(
+    service: StrokeService, owner: User, pattern: Pattern
+) -> None:
+    original = _draw(service, owner, pattern)
+    with pytest.raises(StrokeNotFoundError):
+        service.batch_edit(owner, pattern.id, StrokeBatchEdit(erase_ids=[original.id, 99999]))
+    assert _visible(service, owner, pattern) == [original.id]
+
+
+def test_batch_refuses_to_edit_another_accounts_stroke(
+    service: StrokeService, owner: User, other: User, pattern: Pattern
+) -> None:
+    original = _draw(service, owner, pattern)
+    with pytest.raises(PatternNotFoundError):
+        service.batch_edit(other, pattern.id, StrokeBatchEdit(erase_ids=[original.id]))
+    assert _visible(service, owner, pattern) == [original.id]
+
+
+def test_batch_refuses_same_id_on_both_sides_without_any_writes(
+    service: StrokeService, owner: User, pattern: Pattern
+) -> None:
+    original = _draw(service, owner, pattern)
+    from app.core.errors import BusinessRuleError
+
+    with pytest.raises(BusinessRuleError):
+        service.batch_edit(
+            owner, pattern.id, StrokeBatchEdit(erase_ids=[original.id], restore_ids=[original.id])
+        )
+    assert _visible(service, owner, pattern) == [original.id]

@@ -10,7 +10,40 @@ import { server } from "../test/server";
 vi.mock("../lib/pdf", () => import("../test/fakePdf"));
 
 describe("Library page", () => {
-  it("has just Projects, then Add pattern, in the top bar (SCRUM-26)", async () => {
+  it("uses a wider shared workspace without losing mobile gutters", async () => {
+    seedUser();
+    renderRoute("/patterns");
+
+    const navigation = await screen.findByRole("navigation", { name: "Main" });
+    const main = screen.getByRole("main");
+    expect(navigation).toHaveClass("max-w-[100rem]", "sm:px-6", "xl:px-8");
+    expect(main).toHaveClass("max-w-[100rem]", "px-4", "sm:px-6", "xl:px-8");
+  });
+
+  it("puts search in a distinct compact surface under the library header", async () => {
+    seedUser();
+    renderRoute("/patterns");
+    const heading = await screen.findByRole("heading", { name: "My library" });
+    expect(heading).toHaveClass("text-2xl");
+    expect(screen.getByRole("search")).toHaveClass("flex", "flex-1");
+    expect(screen.getByRole("search").parentElement).toContainElement(
+      screen.getByRole("navigation", { name: "Library view" }),
+    );
+  });
+
+  it("arranges library items into space-efficient cards on very wide screens", async () => {
+    const owner = seedUser();
+    seedPatterns(2, owner.id);
+    renderRoute("/patterns");
+
+    const rows = await screen.findAllByRole("listitem");
+    const libraryRows = rows.filter((row) => row.classList.contains("2xl:rounded-card"));
+    expect(libraryRows).toHaveLength(2);
+    const library = libraryRows[0]?.parentElement;
+    expect(library).toHaveClass("grid", "sm:grid-cols-2", "xl:grid-cols-2", "2xl:grid-cols-2");
+  });
+
+  it("offers explicit Library, Projects and Add PDF destinations in the main menu", async () => {
     seedUser();
     renderRoute("/patterns");
 
@@ -20,7 +53,15 @@ describe("Library page", () => {
       within(main)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Tailor’s Tack", "Projects", "Add PDF"]);
+    ).toEqual(["Tailor’s Tack", "Library", "Projects", "Add PDF"]);
+    expect(within(main).getByRole("link", { name: "Library" })).toHaveAttribute(
+      "href",
+      "/patterns",
+    );
+    expect(within(main).getByRole("link", { name: "Library" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("draws each pattern's first page as its icon", async () => {
@@ -90,7 +131,7 @@ describe("Library page", () => {
     expect(within(newest).getByText("Designer not listed")).toBeVisible();
     expect(within(oldest).getByText("by Elliott Makes")).toBeVisible();
     expect(within(oldest).getByText(/2\.0 MB · Added/)).toBeVisible();
-    expect(screen.getByText("2 PDFs")).toBeVisible();
+    expect(screen.getByText("2 PDFs in your collection")).toBeVisible();
   });
 
   it("shows saved Designer Tags on each pattern", async () => {
@@ -252,7 +293,7 @@ describe("Deleting a pattern from the library", () => {
     );
     expect(message).toHaveFocus();
     expect(within(message).getByRole("link", { name: "Recently Deleted" })).toBeVisible();
-    expect(await screen.findByText("1 PDF")).toBeVisible();
+    expect(await screen.findByText("1 PDF in your collection")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Pattern 2" })).not.toBeInTheDocument();
   });
 

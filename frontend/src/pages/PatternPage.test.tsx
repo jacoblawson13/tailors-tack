@@ -55,6 +55,15 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 1 of 24")).toBeVisible();
   });
 
+  it("places metadata disclosures side by side without moving the reader", async () => {
+    const url = seedOwnPattern();
+    renderRoute(url);
+    const tagsButton = await screen.findByRole("button", { name: "Designer Tags" });
+    const tags = tagsButton.closest("section");
+    expect(tags?.parentElement).toHaveClass("xl:grid", "xl:grid-cols-2");
+    expect(await screen.findByRole("region", { name: "PDF pages" })).toBeInTheDocument();
+  });
+
   it("shows Designer Tags expanded by default and preserves selections when collapsed", async () => {
     const url = seedOwnPattern();
     seededPattern(0).designer_tags = ["Bridal", "Couture"];
@@ -119,6 +128,40 @@ describe("Pattern page", () => {
       "Chloe dress",
       "Made for Mermaids",
     ]);
+  });
+
+  it("keeps Edit details above the reader with either floating toolbar panel open", async () => {
+    const url = seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(url);
+    await user.click(await screen.findByRole("button", { name: "Draw" }));
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    expect(screen.getByRole("button", { name: "Colours" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    const assertDialogAboveReader = () => {
+      const dialog = screen.getByRole("dialog", { name: "Edit “Pattern 1”" });
+      const backdrop = dialog.parentElement;
+      expect(backdrop?.parentElement).toBe(document.body);
+      expect(backdrop).toHaveClass("z-[100]");
+      expect(within(dialog).getByLabelText("Title")).toBeVisible();
+    };
+
+    await user.click(screen.getByRole("button", { name: "Edit details" }));
+    assertDialogAboveReader();
+    expect(screen.getByRole("button", { name: "Colours" }).closest(".sticky")).toHaveClass(
+      "z-[50]",
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Edit “Pattern 1”" })).not.toBeInTheDocument();
+
+    // The reader intentionally closes Colours when More opens. Check that case separately.
+    await user.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: "Edit details" }));
+    assertDialogAboveReader();
   });
 
   it("asks for a title before saving, tied to the title box", async () => {
@@ -250,6 +293,39 @@ describe("Pattern page", () => {
     );
   });
 
+  it("keeps active drawing tools compact without adding full-height hint or popup rows", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute("/patterns/2");
+    await user.click(await screen.findByRole("button", { name: "Draw" }));
+
+    const reader = screen.getByRole("toolbar", { name: "Reader controls" });
+    const drawing = screen.getByRole("toolbar", { name: "Drawing tools" });
+    const shell = reader.closest(".sticky");
+    expect(reader).toHaveClass("flex-nowrap", "overflow-x-auto");
+    const buttons = Array.from(reader.querySelectorAll<HTMLElement>("button"));
+    expect(buttons.indexOf(screen.getByRole("button", { name: "Draw" }))).toBeLessThan(
+      buttons.indexOf(screen.getByRole("button", { name: "More" })),
+    );
+    expect(drawing).toHaveClass("flex-nowrap", "overflow-x-auto");
+    expect(shell).toHaveClass("2xl:flex-row");
+    expect(shell).toContainElement(screen.getByRole("button", { name: "Undo" }));
+    expect(shell).toContainElement(screen.getByRole("slider", { name: "Pen thickness" }));
+
+    const more = screen.getByRole("button", { name: "More" });
+    await user.click(more);
+    const options = document.getElementById(more.getAttribute("aria-controls") ?? "");
+    expect(options).toHaveClass("absolute", "top-full");
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    expect(palette).toHaveClass("absolute", "top-full");
+    expect(drawing).toContainElement(screen.getByRole("slider", { name: "Pen thickness" }));
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    expect(drawing).toContainElement(screen.getByRole("slider", { name: "Eraser size" }));
+  });
+
   it("keeps secondary page controls folded into More without hiding the primary tools", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
@@ -352,7 +428,7 @@ describe("Pattern page", () => {
     expect(screen.getByRole("button", { name: "Add a pattern note" })).toBeVisible();
   });
 
-  it("restores Draw, tool, pen colour, zoom, and Edit notes after sign-out/sign-in", async () => {
+  it("restores Draw, tool, pen colour, thickness, zoom, and Edit notes after sign-out/sign-in", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();
     renderRoute(url);
@@ -360,7 +436,12 @@ describe("Pattern page", () => {
     const notes = await screen.findByRole("button", { name: "Edit notes" });
     await user.click(notes);
     await user.click(screen.getByRole("button", { name: "Draw" }));
+    await user.click(screen.getByRole("button", { name: "Colours" }));
     fireEvent.change(screen.getByLabelText("Colour"), { target: { value: "#336699" } });
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Pen thickness" }), {
+      target: { value: "0.008" },
+    });
     await user.click(screen.getByRole("button", { name: "Eraser" }));
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
@@ -385,7 +466,15 @@ describe("Pattern page", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Add a pattern note" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Colours" }));
     expect(screen.getByLabelText("Colour")).toHaveValue("#336699");
+    await user.click(screen.getByRole("button", { name: "Pen" }));
+    expect(screen.getByRole("slider", { name: "Pen thickness" })).toHaveValue("0.008");
+    const reopenedMore = screen.getByRole("button", { name: "More" });
+    if (reopenedMore.getAttribute("aria-expanded") === "false") {
+      await user.click(reopenedMore);
+    }
+    expect(reopenedMore).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("125%")).toBeVisible();
   });
 
@@ -491,21 +580,55 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 3 of 3")).toBeVisible();
   });
 
-  it("leaves without saving when she chooses Leave", async () => {
+  it("resets the next opening to page 1 when she chooses Leave", async () => {
     const url = seedOwnPattern();
     seededPattern(0).last_viewed_page = 2;
     const user = userEvent.setup();
-    renderRoute(url);
+    const firstView = renderRoute(url);
 
     scrollMiddleTo(await screen.findByRole("figure", { name: "Page 3 of 3" }));
     expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "My library" }));
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    expect(within(dialog).getByText(/start from page 1 next time/i)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Leave" }));
 
     expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(seededPattern(0).last_viewed_page).toBe(1);
+
+    firstView.unmount();
+    scrollIntoView.mockClear();
+    renderRoute(url);
+    await screen.findByRole("figure", { name: "Page 1 of 3" });
+    // The default opening page needs no programmatic jump; old page 2 must not be restored.
+    expect(screen.getByText("Page 1 of 3")).toBeVisible();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does not navigate away when resetting the opening page fails", async () => {
+    const url = seedOwnPattern();
+    seededPattern(0).last_viewed_page = 2;
+    const user = userEvent.setup();
+    renderRoute(url);
+    await screen.findByRole("figure", { name: "Page 2 of 3" });
+
+    server.use(
+      http.put("*/api/v1/patterns/:id/reading-position", () =>
+        HttpResponse.json({ code: "server_error", message: "Please retry." }, { status: 500 }),
+      ),
+    );
+
+    await user.click(screen.getByRole("button", { name: "My library" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "We couldn’t update your reading position. Something went wrong. Please try again.",
+    );
+    expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(2);
+    expect(within(dialog).getByRole("button", { name: "Leave" })).toBeEnabled();
   });
 
   it.each([
@@ -825,6 +948,78 @@ describe("Pattern page", () => {
   });
 
   describe("zoom", () => {
+    it("pinch-zooms while simply reading, without enabling Draw", async () => {
+      const url = seedOwnPattern();
+      renderRoute(url);
+      const page = await screen.findByRole("figure", { name: "Page 1 of 3" });
+      const viewport = screen.getByRole("region", { name: "PDF pages" });
+      const canvas = page.querySelector("canvas");
+      if (!canvas) throw new Error("Missing PDF canvas");
+      const one = { identifier: 1, clientX: 100, clientY: 200 };
+      const two = { identifier: 2, clientX: 200, clientY: 200 };
+      const scrolling = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+      try {
+        const start = fireEvent.touchStart(canvas, { touches: [one, two] });
+        expect(start).toBe(false); // The two-finger gesture cancels native page zoom.
+        act(() => {
+          fireEvent.touchMove(canvas, { touches: [one, { ...two, clientX: 300 }] });
+          fireEvent.touchEnd(canvas, { touches: [] });
+        });
+        expect(page).toHaveStyle({ width: "200%" });
+        expect(viewport).toBeInTheDocument();
+        expect(screen.queryByRole("application")).not.toBeInTheDocument();
+        expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("5");
+      } finally {
+        scrolling.mockRestore();
+      }
+    });
+
+    it("recovers a pinch in reading mode when Safari omits touchstart", async () => {
+      renderRoute(seedOwnPattern());
+      const page = await screen.findByRole("figure", { name: "Page 1 of 3" });
+      const canvas = page.querySelector("canvas");
+      if (!canvas) throw new Error("Missing PDF canvas");
+      const one = { identifier: 1, clientX: 100, clientY: 200 };
+      const two = { identifier: 2, clientX: 200, clientY: 200 };
+      const scrolling = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+      try {
+        act(() => {
+          fireEvent.touchMove(canvas, { touches: [one, two] });
+          fireEvent.touchMove(canvas, { touches: [one, { ...two, clientX: 300 }] });
+          fireEvent.touchEnd(canvas, { touches: [] });
+        });
+        expect(page).toHaveStyle({ width: "200%" });
+      } finally {
+        scrolling.mockRestore();
+      }
+    });
+
+    it("pinch-zooms in Clip mode without saving a stray clipping area", async () => {
+      renderRoute(seedOwnPattern());
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Clip an area" }));
+      const target = screen.getByRole("application", { name: "Select an area on page 1" });
+      const page = screen.getByRole("figure", { name: "Page 1 of 3" });
+      const one = { identifier: 1, clientX: 100, clientY: 200 };
+      const two = { identifier: 2, clientX: 200, clientY: 200 };
+      const scrolling = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+      try {
+        act(() => {
+          fireEvent.touchStart(target, { touches: [one, two] });
+          fireEvent.touchMove(target, { touches: [one, { ...two, clientX: 300 }] });
+          fireEvent.touchEnd(target, { touches: [] });
+        });
+        expect(page).toHaveStyle({ width: "200%" });
+        expect(screen.getByRole("button", { name: "Clip an area" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        expect(screen.queryByRole("form", { name: "Save this clip" })).not.toBeInTheDocument();
+      } finally {
+        scrolling.mockRestore();
+      }
+    });
+
     it("zooms in and out in steps, and returns to the page's full width", async () => {
       const url = seedOwnPattern();
       const user = userEvent.setup();

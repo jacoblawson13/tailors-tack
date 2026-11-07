@@ -46,105 +46,107 @@ export function LibraryPage() {
 
   return (
     <section aria-labelledby="library-heading">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 id="library-heading" className="text-2xl font-semibold">
-          My library
-        </h1>
-        <div className="flex flex-wrap items-center gap-4">
-          {online && (
-            <>
-              <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
-                Recently Deleted
-              </Link>
-              <Link
-                to="/projects?new=1"
-                className="inline-flex min-h-11 items-center rounded-md border border-thread bg-white px-5 font-medium text-thread"
-              >
-                New project
-              </Link>
-              <Link
-                to="/patterns/new"
-                className="inline-flex min-h-11 items-center rounded-md bg-thread px-5 font-medium text-white"
-              >
-                Add PDF
-              </Link>
-            </>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
+        <div className="min-w-0">
+          <h1 id="library-heading" className="text-2xl font-semibold tracking-tight">
+            My library
+          </h1>
         </div>
-      </div>
-
-      <nav aria-label="Library view" className="mt-6 flex gap-4">
-        <Link
-          className="text-thread underline"
-          aria-current={!clipsView ? "page" : undefined}
-          to={`/patterns?${new URLSearchParams(q ? { q } : {}).toString()}`}
-        >
-          Patterns
-        </Link>
         {online && (
-          <Link
-            className="text-thread underline"
-            aria-current={clipsView ? "page" : undefined}
-            to={`/patterns?${new URLSearchParams({ view: "clips", ...(q ? { q } : {}) }).toString()}`}
-          >
-            All clips
-          </Link>
-        )}
-      </nav>
-      <form
-        key={`${q}|${tag}|${String(clipsView)}`}
-        role="search"
-        className="mt-4 flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const next = new URLSearchParams();
-          if (clipsView) next.set("view", "clips");
-          const search = (form.elements.namedItem("q") as HTMLInputElement).value.trim();
-          const filter =
-            (form.elements.namedItem("tag") as HTMLInputElement | null)?.value.trim() ?? "";
-          if (search) next.set("q", search);
-          if (clipsView && filter) next.set("tag", filter);
-          setParams(next, { flushSync: true });
-        }}
-      >
-        <div className="min-w-48 flex-1">
-          <label htmlFor="library-search" className="mb-1 block font-medium">
-            Search library
-          </label>
-          <input
-            id="library-search"
-            name="q"
-            defaultValue={q}
-            maxLength={200}
-            placeholder="Title, designer or tag"
-            className="min-h-11 w-full rounded-md border border-ink/30 bg-white px-3"
-          />
-        </div>
-        {clipsView && (
-          <div>
-            <label htmlFor="clip-tag-filter" className="mb-1 block font-medium">
-              Filter by clip tag
-            </label>
-            <input
-              id="clip-tag-filter"
-              name="tag"
-              defaultValue={tag}
-              placeholder="For example, yardage"
-              className="min-h-11 rounded-md border border-ink/30 bg-white px-3"
-            />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
+              Recently Deleted
+            </Link>
+            <Link to="/projects?new=1" className="text-thread underline underline-offset-4">
+              New project
+            </Link>
+            <Link
+              to="/patterns/new"
+              className="inline-flex min-h-10 items-center rounded-control bg-thread px-3 font-semibold text-white"
+            >
+              Add PDF
+            </Link>
           </div>
         )}
-        <Button>Search</Button>
-        {(q || tag) && (
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <nav
+          aria-label="Library view"
+          className="flex shrink-0 gap-1 rounded-lg border border-line bg-white p-0.5"
+        >
           <Link
-            className="text-thread underline"
-            to={clipsView ? "/patterns?view=clips" : "/patterns"}
+            className={`rounded-md px-3 py-2 text-sm font-semibold transition-colors ${!clipsView ? "bg-thread text-white" : "text-muted hover:bg-wash"}`}
+            aria-current={!clipsView ? "page" : undefined}
+            to={`/patterns?${new URLSearchParams(q ? { q } : {}).toString()}`}
           >
-            Clear search
+            Patterns
           </Link>
-        )}
-      </form>
+          {online && (
+            <Link
+              className={`rounded-md px-3 py-2 text-sm font-semibold transition-colors ${clipsView ? "bg-thread text-white" : "text-muted hover:bg-wash"}`}
+              aria-current={clipsView ? "page" : undefined}
+              to={`/patterns?${new URLSearchParams({ view: "clips", ...(q ? { q } : {}) }).toString()}`}
+            >
+              All clips
+            </Link>
+          )}
+        </nav>
+        <form
+          key={`${q}|${tag}|${String(clipsView)}`}
+          role="search"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const next = new URLSearchParams();
+            if (clipsView) next.set("view", "clips");
+            const search = (form.elements.namedItem("q") as HTMLInputElement).value.trim();
+            const filter =
+              (form.elements.namedItem("tag") as HTMLInputElement | null)?.value.trim() ?? "";
+            if (search) next.set("q", search);
+            if (clipsView && filter) next.set("tag", filter);
+            setParams(next, { flushSync: true });
+          }}
+        >
+          <div className="min-w-48 flex-1 sm:max-w-sm">
+            <label htmlFor="library-search" className="sr-only">
+              Search library
+            </label>
+            <input
+              id="library-search"
+              name="q"
+              defaultValue={q}
+              maxLength={200}
+              placeholder="Title, designer or tag"
+              className="min-h-10 w-full rounded-lg border border-field/70 bg-white px-3 text-sm transition-colors focus:border-thread"
+            />
+          </div>
+          {clipsView && (
+            <div className="min-w-40 flex-1 sm:max-w-xs">
+              <label htmlFor="clip-tag-filter" className="sr-only">
+                Filter by clip tag
+              </label>
+              <input
+                id="clip-tag-filter"
+                name="tag"
+                defaultValue={tag}
+                placeholder="For example, yardage"
+                className="min-h-10 w-full rounded-lg border border-field/70 bg-white px-3 text-sm transition-colors focus:border-thread"
+              />
+            </div>
+          )}
+          <Button className="!min-h-10 !px-3 text-sm">Search</Button>
+          {(q || tag) && (
+            <Link
+              className="text-thread underline"
+              to={clipsView ? "/patterns?view=clips" : "/patterns"}
+            >
+              Clear search
+            </Link>
+          )}
+        </form>
+      </div>
 
       {added && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
@@ -196,7 +198,7 @@ export function LibraryPage() {
           Showing only PDFs saved for offline reading on this device. Editing requires a connection.
         </p>
       )}
-      <div className="mt-6">
+      <div className="mt-3">
         {clipsView && online ? (
           <LibraryClips page={page} q={q} tag={tag} />
         ) : isPending ? (
@@ -211,7 +213,7 @@ export function LibraryPage() {
             </Button>
           </div>
         ) : data.total === 0 ? (
-          <div className="rounded-lg border border-dashed border-ink/30 p-8 text-center">
+          <div className="rounded-3xl border border-dashed border-line bg-white p-10 text-center shadow-sm">
             <h2 className="text-lg font-semibold">
               {q ? "No matching PDFs" : "Your library is empty"}
             </h2>
@@ -237,10 +239,10 @@ export function LibraryPage() {
           </p>
         ) : (
           <>
-            <p className="text-muted">
-              {data.total} {data.total === 1 ? "PDF" : "PDFs"}
+            <p className="text-sm font-semibold text-muted">
+              {data.total} {data.total === 1 ? "PDF" : "PDFs"} in your collection
             </p>
-            <ul className="mt-3 divide-y divide-ink/10 rounded-lg border border-ink/10 bg-white">
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-2">
               {data.items.map((pattern) => (
                 <PatternRow
                   key={pattern.id}
@@ -294,7 +296,7 @@ function PatternRow({
 
   return (
     <li
-      className="p-4"
+      className="group min-w-0 rounded-2xl border border-line bg-white p-4 shadow-[0_3px_15px_rgb(7_70_106/0.05)] transition-all hover:-translate-y-0.5 hover:border-sky/60 hover:shadow-[0_8px_24px_rgb(7_70_106/0.10)] focus-within:border-thread 2xl:rounded-card"
       onContextMenu={(event) => {
         if (readOnly) return;
         // Right-click opens the same menu as the ⋯ button.
@@ -311,7 +313,7 @@ function PatternRow({
             <h2 className="text-lg font-semibold">
               <Link
                 to={`/patterns/${String(pattern.id)}`}
-                className="text-thread underline underline-offset-4"
+                className="text-ink underline decoration-transparent underline-offset-4 transition-colors hover:text-thread hover:decoration-thread focus-visible:decoration-thread"
               >
                 {pattern.title}
               </Link>
@@ -325,7 +327,7 @@ function PatternRow({
                 {pattern.designer_tags.map((tag) => (
                   <li
                     key={tag}
-                    className="rounded-full border border-thread/40 px-2 py-1 text-sm text-thread"
+                    className="rounded-full border border-sky/35 bg-wash px-2 py-1 text-xs font-semibold text-navy"
                   >
                     {tag}
                   </li>

@@ -38,8 +38,10 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
     await folders.getByRole("link", { name: /Sewing/ }).click();
 
     await page.getByRole("button", { name: "New folder" }).click();
-    await page.getByLabel("Project name").fill("Dresses");
-    await page.getByRole("button", { name: "Save project" }).click();
+    const folderForm = page.getByRole("form", { name: "New folder in Sewing" });
+    await expect(folderForm).toBeVisible();
+    await folderForm.getByLabel("Folder name").fill("Dresses");
+    await folderForm.getByRole("button", { name: "Save folder" }).click();
     await folders.getByRole("link", { name: /Dresses/ }).click();
     const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(crumbs).toContainText("Projects›Sewing›Dresses");

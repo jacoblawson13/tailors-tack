@@ -74,16 +74,18 @@ export function FolderTile({
         menu.openAt(event.clientX, event.clientY);
       }}
       {...target.handlers}
-      className={`flex items-center gap-2 rounded-card border bg-surface p-3 shadow-card transition-colors ${
+      className={`group flex items-center gap-2 rounded-2xl border bg-white p-4 shadow-[0_3px_15px_rgb(7_70_106/0.05)] transition-all hover:-translate-y-0.5 hover:border-sky/60 hover:shadow-[0_8px_24px_rgb(7_70_106/0.10)] focus-within:border-thread ${
         target.over ? "border-2 border-sky bg-wash" : "border-line"
       }`}
     >
       <Link
         to={`/projects/${String(project.id)}`}
         draggable={false}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1.5"
       >
-        <FolderIcon className="size-10 shrink-0" />
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-wash ring-1 ring-sky/20">
+          <FolderIcon className="size-8" />
+        </span>
         <span className="min-w-0">
           <span className="block font-semibold break-words text-ink">{project.name}</span>
           <span className="block text-sm text-muted">{contentsLabel(project)}</span>

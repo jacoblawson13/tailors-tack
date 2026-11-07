@@ -481,6 +481,53 @@ describe("Deleting a note (AT-5.5)", () => {
   });
 });
 
+describe("Desktop PDF focus mode", () => {
+  it("widens the PDF without unmounting notes, and remembers the choice", async () => {
+    seedOwnPattern();
+    seedNote(PATTERN, { body: "Keep this note" });
+    const user = userEvent.setup();
+    const first = renderRoute(`/patterns/${String(PATTERN)}`);
+    const notes = await screen.findByRole("complementary", { name: "Pattern notes, page 1" });
+    expect(await within(notes).findByText("Keep this note")).toBeVisible();
+
+    const focus = screen.getByRole("button", { name: "Focus PDF" });
+    expect(focus).toHaveAttribute("aria-pressed", "false");
+    await user.click(focus);
+    expect(screen.getByRole("button", { name: "Show side notes" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(notes).toHaveClass("lg:hidden");
+    expect(screen.getByRole("region", { name: "PDF pages" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("pattern-clipper:pattern:2:sideNotesHidden")).toBe("true");
+
+    first.unmount();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    const restore = await screen.findByRole("button", { name: "Show side notes" });
+    await user.click(restore);
+    expect(screen.getByRole("button", { name: "Focus PDF" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(window.localStorage.getItem("pattern-clipper:pattern:2:sideNotesHidden")).toBe("false");
+  });
+
+  it("reveals the notes when editing begins and does not allow hiding an active editor", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    await user.click(await screen.findByRole("button", { name: "Focus PDF" }));
+    await user.click(screen.getByRole("button", { name: "Edit notes" }));
+    const focus = screen.getByRole("button", { name: "Focus PDF" });
+    expect(focus).toBeDisabled();
+    expect(focus).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("complementary", { name: "Pattern notes, page 1" })).not.toHaveClass(
+      "lg:hidden",
+    );
+    expect(window.localStorage.getItem("pattern-clipper:pattern:2:sideNotesHidden")).toBe("false");
+  });
+});
+
 describe("Narrow screens: one list at a time in a sheet", () => {
   it("switches between the project and pattern lists, and folds the sheet away", async () => {
     seedOwnPattern();

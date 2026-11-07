@@ -57,6 +57,28 @@ describe("Backlog 4 library tags and search", () => {
     expect(await screen.findByRole("heading", { name: "Chloe dress" })).toBeVisible();
   });
 
+  it("uses compact preview cards for All clips without hiding the PDF link", async () => {
+    seed();
+    renderRoute("/patterns?view=clips");
+
+    const region = await screen.findByRole("region", { name: "Clips across all patterns" });
+    const list = within(region).getByRole("list");
+    expect(list).toHaveClass("gap-2", "lg:grid-cols-2", "2xl:grid-cols-3");
+    const card = (await within(region).findByRole("heading", { name: "Dress fabric" })).closest(
+      "li",
+    );
+    expect(card).not.toBeNull();
+    expect(card).toHaveClass("flex", "p-3");
+    expect(
+      within(card as HTMLElement).getByRole("img", { name: "Preview of Dress fabric" }),
+    ).toHaveClass("max-h-24");
+    expect(
+      within(card as HTMLElement).getByRole("button", {
+        name: "Show in PDF, Dress fabric, page 1",
+      }),
+    ).toBeVisible();
+  });
+
   it("filters one clip kind across two patterns and persists edited tags on remount", async () => {
     const { a } = seed();
     const user = userEvent.setup();

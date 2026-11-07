@@ -1300,6 +1300,50 @@ function useStrokeCache(patternId: number) {
   };
 }
 
+/** Atomically replace erased portions with surviving fragments; also powers Undo/Redo. */
+export function useBatchEditStrokes(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (edit: {
+      erase_ids?: number[];
+      restore_ids?: number[];
+      create?: StrokeCreate[];
+    }) =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/strokes/batch", {
+          params: { path: { pattern_id: patternId } },
+          body: edit,
+        }),
+      ),
+    onSuccess: ({ erased_ids, restored, created }) => {
+      const erased = new Set(erased_ids);
+      for (const [key, strokes] of queryClient.getQueriesData<Stroke[]>({
+        queryKey: ["patterns", patternId, "strokes"],
+      })) {
+        if (!strokes) continue;
+        const pageNumber = (key[3] as { pageNumber?: number } | undefined)?.pageNumber;
+        if (pageNumber === undefined) continue;
+        const next = [
+          ...strokes.filter((stroke) => !erased.has(stroke.id)),
+          ...restored.filter((stroke) => stroke.page_number === pageNumber),
+          ...created.filter((stroke) => stroke.page_number === pageNumber),
+        ];
+        queryClient.setQueryData<Stroke[]>(
+          key,
+          next
+            .filter((stroke, index) => next.findIndex((item) => item.id === stroke.id) === index)
+            .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id),
+        );
+      }
+      // Ensure empty or offscreen pages are eventually refreshed too.
+      void queryClient.invalidateQueries({
+        queryKey: ["patterns", patternId, "strokes"],
+        refetchType: "inactive",
+      });
+    },
+  });
+}
+
 export function useDrawStroke(patternId: number) {
   const cache = useStrokeCache(patternId);
   return useMutation({

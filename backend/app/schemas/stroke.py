@@ -44,3 +44,21 @@ class StrokeRead(BaseModel):
     color: str
     width: float
     created_at: datetime
+
+
+class StrokeBatchEdit(BaseModel):
+    """One atomic drawing edit. Undo and redo use the same contract."""
+
+    erase_ids: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=100)] = Field(
+        default_factory=list
+    )
+    restore_ids: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=100)] = Field(
+        default_factory=list
+    )
+    create: Annotated[list[StrokeCreate], Field(max_length=100)] = Field(default_factory=list)
+
+
+class StrokeBatchResult(BaseModel):
+    erased_ids: list[int]
+    restored: list[StrokeRead]
+    created: list[StrokeRead]

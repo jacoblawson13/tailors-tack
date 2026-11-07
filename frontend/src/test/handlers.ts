@@ -1122,6 +1122,65 @@ export const handlers: RequestHandler[] = [
     });
   }),
 
+  http.post(`${API}/patterns/:id/strokes/batch`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const edit = (await request.json()) as {
+      erase_ids?: number[];
+      restore_ids?: number[];
+      create?: StrokeCreate[];
+    };
+    const eraseIds = edit.erase_ids ?? [];
+    const restoreIds = edit.restore_ids ?? [];
+    const create = edit.create ?? [];
+    if (
+      new Set(eraseIds).size !== eraseIds.length ||
+      new Set(restoreIds).size !== restoreIds.length ||
+      eraseIds.some((id) => restoreIds.includes(id))
+    ) {
+      return error(409, "business_rule", "Each stroke can be changed at most once in a batch.");
+    }
+    const erasing = [];
+    for (const id of eraseIds) {
+      const stroke = fake.strokes.find(
+        (s) => s.id === id && s.pattern_id === pattern.id && !s.isDeleted,
+      );
+      if (!stroke) return strokeNotFound(id);
+      erasing.push(stroke);
+    }
+    const restoring = [];
+    for (const id of restoreIds) {
+      const stroke = fake.strokes.find((s) => s.id === id && s.pattern_id === pattern.id);
+      if (!stroke) return strokeNotFound(id);
+      if (!stroke.isDeleted)
+        return error(409, "stroke_not_erased", `Stroke ${String(id)} has not been erased.`);
+      restoring.push(stroke);
+    }
+    for (const stroke of erasing) stroke.isDeleted = true;
+    for (const stroke of restoring) stroke.isDeleted = false;
+    const created = create.map((body) => {
+      const stroke = {
+        id: fake.nextId++,
+        pattern_id: pattern.id,
+        page_number: body.page_number,
+        points: body.points,
+        color: body.color.toLowerCase(),
+        width: body.width,
+        created_at: new Date().toISOString(),
+        isDeleted: false,
+      };
+      fake.strokes.push(stroke);
+      return publicStroke(stroke);
+    });
+    return HttpResponse.json({
+      erased_ids: eraseIds,
+      restored: restoring.map(publicStroke),
+      created,
+    });
+  }),
+
   http.delete(`${API}/patterns/:id/strokes/:strokeId`, ({ params }) => {
     const user = currentUser();
     if (!user) return notSignedIn();

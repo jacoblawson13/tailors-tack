@@ -21,6 +21,7 @@ export function NewProjectForm({
   onCancel: () => void;
 }) {
   const createProject = useCreateOwnProject();
+  const isFolder = parentId !== null;
   const fabricId = useId();
   const fabricErrorId = `${fabricId}-error`;
   const formRef = useRef<HTMLFormElement>(null);
@@ -38,7 +39,7 @@ export function NewProjectForm({
       ref={formRef}
       noValidate
       aria-label={label}
-      className="max-w-xl space-y-3 rounded-card border border-line bg-surface p-4"
+      className="max-w-2xl space-y-4 rounded-2xl border border-line bg-white p-5 shadow-[0_4px_24px_rgb(7_70_106/0.06)] sm:p-6"
       onSubmit={(event) => {
         event.preventDefault();
         const found = { name: validateProjectName(name), fabric: validateProjectFabric(fabric) };
@@ -60,7 +61,7 @@ export function NewProjectForm({
       }}
     >
       <TextField
-        label="Project name"
+        label={isFolder ? "Folder name" : "Project name"}
         value={name}
         error={errors.name}
         onChange={(event) => {
@@ -85,11 +86,13 @@ export function NewProjectForm({
         {errors.fabric && <FieldError id={fabricErrorId} message={errors.fabric} />}
       </div>
       {createProject.isError && (
-        <Alert>The project wasn’t saved. {errorMessage(createProject.error)}</Alert>
+        <Alert>
+          The {isFolder ? "folder" : "project"} wasn’t saved. {errorMessage(createProject.error)}
+        </Alert>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={createProject.isPending}>
-          {createProject.isPending ? "Saving…" : "Save project"}
+          {createProject.isPending ? "Saving…" : isFolder ? "Save folder" : "Save project"}
         </Button>
         <Button
           type="button"

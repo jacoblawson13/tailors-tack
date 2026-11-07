@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 import { errorMessage } from "../api/client";
 import { useTopProjects } from "../api/queries";
@@ -10,9 +10,6 @@ import { OutcomeLine } from "../components/Outcome";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
-
-export const linkButton =
-  "inline-flex min-h-11 items-center rounded-control border border-field bg-surface px-5 font-semibold text-ink hover:bg-wash";
 
 /**
  * The top of her Projects, laid out like Google Drive (SCRUM-26): each project is
@@ -48,33 +45,43 @@ export function ProjectsPage() {
   return (
     <ProjectsShell folders={folders}>
       <section aria-labelledby="projects-heading">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 id="projects-heading" className="text-2xl font-semibold">
-            Projects
-          </h1>
-          {online && (
-            <div className="flex flex-wrap gap-2">
-              <Link to="/patterns" className={linkButton}>
-                View all files
-              </Link>
-              {!adding && (
-                <Button
-                  ref={newButton}
-                  onClick={() => {
-                    folders.setOutcome(null);
-                    setAdding(true);
-                  }}
-                >
-                  New project
-                </Button>
-              )}
+        <div className="relative overflow-hidden rounded-[26px] border border-line/80 bg-[linear-gradient(120deg,#fff_0%,#eaf8fe_100%)] p-5 shadow-[0_8px_32px_rgb(7_70_106/0.05)] sm:p-7">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-20 size-60 rounded-full border-[36px] border-white/50"
+          />
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-navy/70">
+                Your workspace
+              </p>
+              <h1
+                id="projects-heading"
+                className="text-3xl font-semibold tracking-tight sm:text-4xl"
+              >
+                Projects
+              </h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+                Keep each make organized in its own folder, with patterns and notes together.
+              </p>
             </div>
-          )}
+            {online && (
+              <div className="flex flex-wrap gap-2">
+                {!adding && (
+                  <Button
+                    ref={newButton}
+                    onClick={() => {
+                      folders.setOutcome(null);
+                      setAdding(true);
+                    }}
+                  >
+                    New project
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-        <p className="mt-1 text-muted">
-          Each project is a folder for the patterns you’re making it from. A pattern can be in as
-          many projects as you like.
-        </p>
 
         {!online && (
           <p role="status" className="mt-4 text-sm text-muted">
@@ -83,7 +90,7 @@ export function ProjectsPage() {
         )}
 
         {online && adding && (
-          <div className="mt-6">
+          <div className="mt-5">
             <NewProjectForm
               onSaved={(project) => {
                 closeForm();
@@ -118,7 +125,7 @@ export function ProjectsPage() {
                 </Button>
               </div>
             ) : projects.data.items.length === 0 ? (
-              <div className="rounded-card border border-dashed border-line p-8 text-center">
+              <div className="rounded-3xl border border-dashed border-line bg-white p-10 text-center shadow-sm">
                 <h2 className="text-lg font-semibold">No projects yet</h2>
                 <p className="mt-2 text-muted">
                   Press New project to make a folder, then add patterns to it.
@@ -129,7 +136,7 @@ export function ProjectsPage() {
                 <h2 className="sr-only">Folders</h2>
                 <ul
                   aria-label="Folders"
-                  className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
+                  className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4"
                 >
                   {projects.data.items.map((project) => (
                     <FolderTile
