@@ -62,6 +62,7 @@ export function NotesColumns({
   currentPage,
   editing,
   sheetHidden,
+  wideHidden,
   onSheetHiddenChange,
   onShowPage,
 }: {
@@ -71,6 +72,8 @@ export function NotesColumns({
   editing: boolean;
   /** Narrow screens: she folded the sheet down to its tab bar. */
   sheetHidden: boolean;
+  /** Wide screens only: hide both columns without affecting the mobile sheet. */
+  wideHidden: boolean;
   onSheetHiddenChange: (hidden: boolean) => void;
   /** Bring a note's page into view in the PDF (backlog item 8). */
   onShowPage: (pageNumber: number) => void;
@@ -179,7 +182,7 @@ export function NotesColumns({
   const folded = sheetHidden && !canEdit;
   // Narrow screens only (`max-lg:`): the list not chosen, or both while folded, hide.
   const narrowHidden = (scope: Tab) => (folded || tab !== scope ? "max-lg:hidden" : "");
-  const columnClasses = `overflow-y-auto px-4 pb-4 ${canEdit ? "max-h-[45dvh]" : "max-h-[30dvh]"} lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:row-start-1 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:bg-surface lg:p-3`;
+  const columnClasses = `min-w-0 overflow-y-auto px-2.5 pb-2.5 ${canEdit ? "max-h-[32dvh]" : "max-h-[19dvh]"} lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+0.5rem)] lg:row-start-1 lg:mt-4 lg:max-h-[72dvh] lg:rounded-2xl lg:border lg:border-line lg:bg-white/95 lg:p-3 lg:shadow-[0_4px_18px_rgb(7_70_106/0.06)] ${wideHidden ? "lg:hidden" : ""}`;
 
   const sectionProps = {
     loaded: notes.isSuccess,
@@ -234,7 +237,7 @@ export function NotesColumns({
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[45] border-t border-ink/20 bg-paper shadow-lg lg:contents">
+    <div className="fixed inset-x-0 bottom-0 z-[45] rounded-t-2xl border-t border-line bg-white/95 shadow-[0_-8px_32px_rgb(7_70_106/0.10)] backdrop-blur-sm lg:contents">
       {/* Narrow screens: choose which list the sheet shows, or fold it away. */}
       <div className="flex items-center gap-1 px-2 py-1 lg:hidden">
         <div role="group" aria-label="Notes to show" className="flex min-w-0 gap-1">
@@ -283,12 +286,15 @@ export function NotesColumns({
       <aside
         id={projectColumnId}
         aria-label={`${project ? `${project.name} notes` : "Project notes"}, page ${pageLabel}`}
-        // A thick top edge and the word "Project" in the heading mark it, not colour alone.
-        className={`${narrowHidden("project")} ${columnClasses} lg:col-start-1 lg:border-t-4 lg:border-ink/20 lg:border-t-sky`}
+        // Distinct headings identify each panel even without their accent colours.
+        className={`${narrowHidden("project")} ${columnClasses} lg:col-start-1`}
       >
-        <h2 className="text-base font-semibold break-words lg:text-lg">
-          {project ? `${project.name} notes` : "Project notes"}
-        </h2>
+        <div className="mb-2 flex items-center gap-2 border-b border-line/70 pb-2">
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-sky" />
+          <h2 className="min-w-0 text-sm font-semibold break-words">
+            {project ? `${project.name} notes` : "Project notes"}
+          </h2>
+        </div>
         {projectList.length > 1 && project && (
           <ProjectPicker
             projects={projectList}
@@ -303,7 +309,7 @@ export function NotesColumns({
         </p>
         {stillOnPage("project")}
         {statusLine("project")}
-        <div className="mt-3">
+        <div className="mt-2">
           {projects.isPending ? (
             <p className="text-muted">Loading projects…</p>
           ) : projects.isError ? (
@@ -352,13 +358,16 @@ export function NotesColumns({
       <aside
         id={patternColumnId}
         aria-label={`Pattern notes, page ${pageLabel}`}
-        className={`${narrowHidden("pattern")} ${columnClasses} lg:col-start-3 lg:border-ink/20`}
+        className={`${narrowHidden("pattern")} ${columnClasses} lg:col-start-3`}
       >
-        <h2 className="text-base font-semibold lg:text-lg">Pattern notes</h2>
+        <div className="mb-2 flex items-center gap-2 border-b border-line/70 pb-2">
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-coral" />
+          <h2 className="text-sm font-semibold">Pattern notes</h2>
+        </div>
         <p className="text-sm text-muted">Every time you make it · page {pageLabel}</p>
         {stillOnPage("pattern")}
         {statusLine("pattern")}
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-2">
           {notes.isPending ? (
             <p role="status" className="text-muted">
               Loading notes…
@@ -495,7 +504,7 @@ function NoteSectionView({
           {section.notes.map((note) => (
             <li
               key={note.id}
-              className={`rounded-md border border-ink/20 bg-white ${canEdit ? "p-3" : "px-3 py-2"}`}
+              className={`rounded-xl border border-line/80 bg-paper/70 transition-colors hover:bg-white ${canEdit ? "p-2.5" : "px-2.5 py-2"}`}
             >
               {canEdit && mode.kind === "editing" && mode.noteId === note.id ? (
                 <NoteForm
@@ -666,16 +675,28 @@ function NoteItem({
         {/* The note's text describes each button, so a screen reader knows which note. */}
         <Button
           variant="secondary"
+          className="lg:!min-h-9 lg:!px-2 lg:text-xs"
           aria-label={showInPdfLabel}
           aria-describedby={textId}
           onClick={onShowPage}
         >
           Show in PDF
         </Button>
-        <Button ref={editRef} variant="secondary" aria-describedby={textId} onClick={onEdit}>
+        <Button
+          ref={editRef}
+          variant="secondary"
+          className="lg:!min-h-9 lg:!px-2 lg:text-xs"
+          aria-describedby={textId}
+          onClick={onEdit}
+        >
           Edit
         </Button>
-        <Button variant="secondary" aria-describedby={textId} onClick={onDelete}>
+        <Button
+          variant="secondary"
+          className="lg:!min-h-9 lg:!px-2 lg:text-xs"
+          aria-describedby={textId}
+          onClick={onDelete}
+        >
           Delete
         </Button>
       </div>

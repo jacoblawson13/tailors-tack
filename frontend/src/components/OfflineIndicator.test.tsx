@@ -27,18 +27,18 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     renderRoute("/patterns");
 
     await screen.findByRole("heading", { name: "My library" });
-    expect(within(screen.getByRole("banner")).getByRole("status")).toHaveTextContent(
-      "Offline — changes requiring internet are unavailable",
-    );
+    const status = within(screen.getByRole("banner")).getByRole("status");
+    expect(status).toHaveTextContent("Offline mode");
+    expect(status).toHaveTextContent("Saved PDFs are readable; editing resumes when connected.");
   });
 
-  it("keeps a way back to My patterns in the top bar while offline (SCRUM-26)", async () => {
+  it("keeps the Library destination available while offline", async () => {
     online = false;
     seedUser();
     renderRoute("/patterns");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    expect(await within(main).findByRole("link", { name: "My library" })).toHaveAttribute(
+    expect(await within(main).findByRole("link", { name: "Library" })).toHaveAttribute(
       "href",
       "/patterns",
     );
@@ -50,7 +50,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     renderRoute("/patterns");
 
     await screen.findByRole("heading", { name: "My library" });
-    expect(screen.queryByText(/Offline — changes requiring internet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Offline mode/)).not.toBeInTheDocument();
 
     act(() => {
       online = false;
@@ -62,6 +62,6 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
       online = true;
       window.dispatchEvent(new Event("online"));
     });
-    expect(screen.queryByText(/Offline — changes requiring internet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Offline mode/)).not.toBeInTheDocument();
   });
 });

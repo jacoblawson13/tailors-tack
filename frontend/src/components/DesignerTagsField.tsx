@@ -22,6 +22,7 @@ export function DesignerTagsField({
   disabled = false,
   customTagValue,
   onCustomTagChange,
+  compact = false,
 }: {
   value: string[];
   onChange: (tags: string[]) => void;
@@ -29,6 +30,7 @@ export function DesignerTagsField({
   disabled?: boolean;
   customTagValue?: string;
   onCustomTagChange?: (tag: string) => void;
+  compact?: boolean;
 }) {
   const id = useId();
   const [localCustomTag, setLocalCustomTag] = useState("");
@@ -78,7 +80,13 @@ export function DesignerTagsField({
   return (
     <fieldset className="space-y-3">
       <legend className="font-medium">Designer Tags</legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div
+        className={
+          compact
+            ? "grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-5"
+            : "grid grid-cols-2 gap-2 sm:grid-cols-3"
+        }
+      >
         {availableTags.map((tag, index) => {
           const checkboxId = `${id}-tag-${String(index)}`;
           const checked = value.some((selected) => selected.toLowerCase() === tag.toLowerCase());

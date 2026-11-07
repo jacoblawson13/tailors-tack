@@ -50,6 +50,18 @@ async function openPage() {
 }
 
 describe("Upload page", () => {
+  it("organizes the upload form into clear steps without changing its fields", async () => {
+    await openPage();
+    expect(screen.getByRole("heading", { name: "Document details" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Choose your PDF" })).toBeVisible();
+    expect(screen.getByLabelText("PDF file")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload PDF" })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: "Add a PDF" })).toHaveClass("text-2xl");
+    expect(
+      screen.queryByRole("heading", { name: "Keep every piece together." }),
+    ).not.toBeInTheDocument();
+  });
+
   it("offers saved tags beyond the first API page", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);

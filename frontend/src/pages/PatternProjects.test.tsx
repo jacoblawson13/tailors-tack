@@ -143,6 +143,11 @@ describe("Changing the size on a pattern's project card (product owner feedback)
     const projects = await openProjects();
 
     const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
+    const sizeValue = within(card).getByText("12").closest("dd");
+    expect(sizeValue).not.toBeNull();
+    expect(
+      within(sizeValue as HTMLElement).getByRole("button", { name: "Change size" }),
+    ).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Change size" }));
     const dialog = screen.getByRole("dialog", { name: "Size of “Pattern 1” in “Linen dress”" });
     const field = within(dialog).getByLabelText(/^Size you are cutting/);
@@ -262,10 +267,11 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     const cards = await within(projectsSection()).findAllByRole("listitem", {
       name: "Summer dress",
     });
-    expect(cards.map((card) => within(card).getAllByRole("definition")[0]?.textContent)).toEqual([
-      "12",
-      "14",
-    ]);
+    const displayedSizes = cards.map((card) => within(card).getByText(/^(?:12|14)$/));
+    for (const size of displayedSizes) {
+      expect(size).toBeVisible();
+    }
+    expect(displayedSizes.map((size) => size.textContent)).toEqual(["12", "14"]);
   });
 
   it("asks for a name, tied to the name box, and starts nothing", async () => {

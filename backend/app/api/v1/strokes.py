@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, Response, status
 from app.api.v1.dependencies import CurrentUser, StrokeServiceDep
 from app.models.stroke import StrokeSort
 from app.schemas.common import ErrorResponse, Page
-from app.schemas.stroke import StrokeCreate, StrokeRead
+from app.schemas.stroke import StrokeBatchEdit, StrokeBatchResult, StrokeCreate, StrokeRead
 
 router = APIRouter(
     prefix="/patterns/{pattern_id}/strokes",
@@ -63,6 +63,22 @@ def list_strokes(
         total=result.total,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.post(
+    "/batch",
+    responses={409: {"model": ErrorResponse, "description": "Invalid stroke state"}},
+)
+def batch_edit_strokes(
+    pattern_id: int, edit: StrokeBatchEdit, user: CurrentUser, service: StrokeServiceDep
+) -> StrokeBatchResult:
+    """Change several strokes together. Supports partial eraser and atomic undo/redo."""
+    erased, restored, created = service.batch_edit(user, pattern_id, edit)
+    return StrokeBatchResult(
+        erased_ids=erased,
+        restored=[StrokeRead.model_validate(stroke) for stroke in restored],
+        created=[StrokeRead.model_validate(stroke) for stroke in created],
     )
 
 

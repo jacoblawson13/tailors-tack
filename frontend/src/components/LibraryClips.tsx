@@ -29,7 +29,7 @@ export function LibraryClips({ page, q, tag }: { page: number; q: string; tag: s
     );
   return (
     <section aria-label="Clips across all patterns">
-      <p className="text-muted">
+      <p className="text-sm font-semibold text-muted">
         {clips.data.total} {clips.data.total === 1 ? "clip" : "clips"} across your library
       </p>
       {clips.data.total === 0 && (
@@ -42,7 +42,7 @@ export function LibraryClips({ page, q, tag }: { page: number; q: string; tag: s
       {clips.data.total > 0 && clips.data.items.length === 0 && (
         <p>No clips on this page. Return to the first page.</p>
       )}
-      <ul className="mt-3 grid gap-4 sm:grid-cols-2">
+      <ul className="mt-2 grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
         {clips.data.items.map((clip) => (
           <LibraryClip key={clip.id} clip={clip} />
         ))}
@@ -71,56 +71,65 @@ function LibraryClip({ clip }: { clip: Clip }) {
     void navigate(here, { replace: true, state: null });
   }, [returning, here, navigate]);
   return (
-    <li className="rounded-lg border border-ink/20 bg-white p-4">
-      <ClipThumbnail clip={clip} />
-      <h2 className="text-lg font-semibold">{clip.title ?? "Untitled clip"}</h2>
-      <p className="mt-1">
-        From{" "}
-        <Link
-          className="text-thread underline"
-          to={`/patterns/${String(clip.pattern_id)}?view=clips`}
-        >
-          {pattern.data?.title ?? "Open pattern"}
-        </Link>{" "}
-        · Page {clip.page_number}
-      </p>
-      {pattern.data?.designer && <p className="text-sm text-muted">by {pattern.data.designer}</p>}
-      <p className="mt-2">Clip tags: {clip.tags.length ? clip.tags.join(", ") : "None"}</p>
-      {/* The pattern's PDF, at this clip's page with the clip outlined (backlog item 8). */}
-      <Button
-        ref={showButton}
-        className="mt-3 mr-2"
-        aria-label={`Show in PDF, ${clip.title ?? "Untitled clip"}, page ${String(clip.page_number)}`}
-        onClick={() => {
-          const target = new URLSearchParams({
-            page: String(clip.page_number),
-            clip: String(clip.id),
-          });
-          // So the pattern can offer "Back to clips" to these same results.
-          const state: CameFromLibrary = { backToClips: { from: here, clipId: clip.id } };
-          void navigate(`/patterns/${String(clip.pattern_id)}?${target.toString()}`, { state });
-        }}
-      >
-        Show in PDF
-      </Button>
-      {editing ? (
-        <ClipTagsEditor
-          clip={clip}
-          onDone={() => {
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <Button
-          variant="secondary"
-          className="mt-3"
-          onClick={() => {
-            setEditing(true);
-          }}
-        >
-          Edit clip tags
-        </Button>
-      )}
+    <li className="flex min-w-0 items-start gap-3 rounded-xl border border-line bg-white p-3 shadow-sm transition-colors hover:border-sky/60">
+      <ClipThumbnail clip={clip} compact />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-sm font-semibold" title={clip.title ?? "Untitled clip"}>
+          {clip.title ?? "Untitled clip"}
+        </h2>
+        <p className="mt-0.5 truncate text-xs text-muted">
+          From{" "}
+          <Link
+            className="text-thread underline"
+            to={`/patterns/${String(clip.pattern_id)}?view=clips`}
+          >
+            {pattern.data?.title ?? "Open pattern"}
+          </Link>{" "}
+          · Page {clip.page_number}
+        </p>
+        {pattern.data?.designer && (
+          <p className="truncate text-xs text-muted">by {pattern.data.designer}</p>
+        )}
+        <p className="mt-1 line-clamp-2 text-xs text-muted">
+          Clip tags: {clip.tags.length ? clip.tags.join(", ") : "None"}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <Button
+            ref={showButton}
+            className="!min-h-10 !px-2.5 text-xs"
+            aria-label={`Show in PDF, ${clip.title ?? "Untitled clip"}, page ${String(clip.page_number)}`}
+            onClick={() => {
+              const target = new URLSearchParams({
+                page: String(clip.page_number),
+                clip: String(clip.id),
+              });
+              const state: CameFromLibrary = { backToClips: { from: here, clipId: clip.id } };
+              void navigate(`/patterns/${String(clip.pattern_id)}?${target.toString()}`, { state });
+            }}
+          >
+            Show in PDF
+          </Button>
+          {!editing && (
+            <Button
+              variant="secondary"
+              className="!min-h-10 !px-2.5 text-xs"
+              onClick={() => {
+                setEditing(true);
+              }}
+            >
+              Edit clip tags
+            </Button>
+          )}
+        </div>
+        {editing && (
+          <ClipTagsEditor
+            clip={clip}
+            onDone={() => {
+              setEditing(false);
+            }}
+          />
+        )}
+      </div>
     </li>
   );
 }

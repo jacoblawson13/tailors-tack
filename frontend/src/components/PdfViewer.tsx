@@ -12,9 +12,16 @@ import {
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { errorMessage, type Clip, type Stroke } from "../api/client";
-import { useClip, useCreateClip, useEraseStroke, useRestoreStroke } from "../api/queries";
+import { useBatchEditStrokes, useClip, useCreateClip } from "../api/queries";
 
 import { openPdf, type PdfDocument, type PdfPage, type PdfRegion } from "../lib/pdf";
+import {
+  FIT_WIDTH,
+  levelForZoom,
+  nextZoomLevel,
+  ZOOM_LEVELS,
+  zoomAtLevel,
+} from "../lib/readerZoom";
 import { readCameFromLibrary, type ReturningToClip } from "../lib/clipReturn";
 import { useInView } from "../lib/useInView";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -35,12 +42,6 @@ const MIDDLE_LINE = "-49% 0px -49% 0px";
 // Until a page has loaded we only know page 1's shape; US Letter is the guess before that.
 const LETTER_ASPECT = { width: 612, height: 792 };
 
-// Zoom levels, as a share of the reading column's width. 1 means the page fits the
-// column. 3 is the top: past that, Safari's canvas limit (see lib/pdf.ts) makes an
-// iPad draw the page at lower density, so zooming further would only blur it.
-const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
-const FIT_WIDTH = 2; // Index of 1 in ZOOM_LEVELS.
-
 // The pen's colour until she picks another, and its thickness as a share of the page's
 // width: about 3 pixels on a page that fills an iPad held upright.
 // Draw mode's Next and Previous: how much of a tall page stays on screen between steps,
@@ -51,8 +52,25 @@ const PAGE_STEP_GAP_PX = 8;
 const DEFAULT_PEN_COLOR = "#d81b60";
 const PEN_WIDTH = 0.004;
 
-/** One thing Undo can take back: a line she drew, or one sweep of the eraser. */
-type MarkupAction = { kind: "drew"; stroke: Stroke } | { kind: "erased"; strokes: Stroke[] };
+// Quick, accessible choices for common annotation colours. A custom picker remains
+// available so users are not restricted to these swatches.
+const PEN_COLOURS = [
+  { label: "Black", value: "#202020" },
+  { label: "Rose", value: DEFAULT_PEN_COLOR },
+  { label: "Red", value: "#e53935" },
+  { label: "Yellow", value: "#f9a825" },
+  { label: "Green", value: "#43a047" },
+  { label: "Blue", value: "#1e88e5" },
+  { label: "Purple", value: "#8e24aa" },
+] as const;
+
+// Pen thickness is normalized to page width, exactly as the backend stores it.
+const MIN_PEN_WIDTH = 0.0005;
+const MAX_PEN_WIDTH = 0.05;
+const DEFAULT_ERASER_SIZE = 24;
+
+/** One reversible edit, including its saved replacement fragments. */
+type MarkupAction = { removed: Stroke[]; added: Stroke[] };
 
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
 
@@ -349,7 +367,7 @@ function ViewButton({
       variant={pressed ? "primary" : "secondary"}
       aria-pressed={pressed}
       className={`${pressed ? "underline decoration-2 underline-offset-4" : ""} ${
-        compact ? "!px-2 text-sm sm:!min-h-9" : ""
+        compact ? "!min-h-9 !px-2 text-sm" : ""
       }`}
       onClick={onClick}
     >
@@ -443,6 +461,7 @@ function PdfPages({
   const sourceMessageRef = useRef<HTMLParagraphElement>(null);
   const notesPreferenceKey = viewerPreferenceKey(patternId, "editNotes");
   const notesHiddenPreferenceKey = viewerPreferenceKey(patternId, "notesHidden");
+  const sideNotesHiddenPreferenceKey = viewerPreferenceKey(patternId, "sideNotesHidden");
   const clippingPreferenceKey = viewerPreferenceKey(patternId, "clipping");
   const [aspect, setAspect] = useState(LETTER_ASPECT);
   const [current, setCurrent] = useState(startingPage);
@@ -452,9 +471,31 @@ function PdfPages({
     const saved = readViewerValue(viewerPreferenceKey(patternId, "zoom"));
     if (saved === null) return FIT_WIDTH;
     const value = Number(saved);
-    return Number.isInteger(value) && value >= 0 && value < ZOOM_LEVELS.length ? value : FIT_WIDTH;
+    return Number.isFinite(value) && value >= 0 && value <= ZOOM_LEVELS.length - 1
+      ? value
+      : FIT_WIDTH;
   });
-  const zoom = ZOOM_LEVELS[zoomLevel] ?? 1;
+  const zoom = zoomAtLevel(zoomLevel);
+  // During a pinch the existing canvas is scaled visually. It is rendered at the
+  // final resolution only when the fingers lift, avoiding dozens of PDF.js renders.
+  const [rasterZoom, setRasterZoom] = useState(zoom);
+  const zoomRef = useRef(zoomLevel);
+  useLayoutEffect(() => {
+    zoomRef.current = zoomLevel;
+  }, [zoomLevel]);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const navigation = useRef({ active: false, version: 0 });
+  const [gestureVersion, setGestureVersion] = useState(0);
+  const pinch = useRef<{
+    distance: number;
+    startZoom: number;
+    lastLevel: number;
+    figure: HTMLElement;
+    x: number;
+    y: number;
+    targetX: number;
+    targetY: number;
+  } | null>(null);
   // Pages crossing the middle of the screen right now. Usually one; none while the gap
   // between two pages is there, and then the current page stays what it was.
   const centered = useRef(new Set<number>());
@@ -482,11 +523,44 @@ function PdfPages({
     const saved = readViewerValue(viewerPreferenceKey(patternId, "penColor"));
     return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved : DEFAULT_PEN_COLOR;
   });
+  const [penWidth, setPenWidth] = useState(() => {
+    const saved = Number(readViewerValue(viewerPreferenceKey(patternId, "penWidth")));
+    return Number.isFinite(saved) && saved >= MIN_PEN_WIDTH && saved <= MAX_PEN_WIDTH
+      ? saved
+      : PEN_WIDTH;
+  });
+  const [eraserSize, setEraserSize] = useState(() => {
+    const saved = Number(readViewerValue(viewerPreferenceKey(patternId, "eraserSize")));
+    return Number.isFinite(saved) && saved >= 8 && saved <= 80 ? saved : DEFAULT_ERASER_SIZE;
+  });
+  const [showPalette, setShowPalette] = useState(false);
+  const [pickFromPdf, setPickFromPdf] = useState(false);
+  const [hexDraft, setHexDraft] = useState(penColor);
+  function selectPenColor(value: string) {
+    setPenColor(value);
+    setHexDraft(value);
+  }
+  const paletteToggleRef = useRef<HTMLButtonElement>(null);
+  const paletteId = useId();
   // What Undo takes back, newest last. It lasts while the pattern is open.
   const [history, setHistory] = useState<MarkupAction[]>([]);
+  const [redoStack, setRedoStack] = useState<MarkupAction[]>([]);
   const [markupError, setMarkupError] = useState<string | null>(null);
-  const eraseStroke = useEraseStroke(patternId);
-  const restoreStroke = useRestoreStroke(patternId);
+  // All pages share one lock: an unfinished pen/eraser gesture and its server
+  // save must complete before another edit, Undo, or Redo can begin.
+  const editLock = useRef(false);
+  const [editPending, setEditPending] = useState(false);
+  const beginEdit = useCallback(() => {
+    if (editLock.current) return false;
+    editLock.current = true;
+    setEditPending(true);
+    return true;
+  }, []);
+  const endEdit = useCallback(() => {
+    editLock.current = false;
+    setEditPending(false);
+  }, []);
+  const batchEdit = useBatchEditStrokes(patternId);
   const drawHintId = useId();
   const moreId = useId();
   // Whether the secondary page-jump and zoom controls are unfolded.
@@ -494,42 +568,62 @@ function PdfPages({
     readViewerPreference(viewerPreferenceKey(patternId, "more")),
   );
   const colorId = useId();
-  const undoing = eraseStroke.isPending || restoreStroke.isPending;
+  const changingHistory = editPending;
 
   const onDrawn = useCallback((stroke: Stroke) => {
     setMarkupError(null);
-    setHistory((h) => [...h, { kind: "drew", stroke }]);
+    setHistory((h) => [...h, { removed: [], added: [stroke] }]);
+    setRedoStack([]);
   }, []);
 
-  const onErased = useCallback((strokes: Stroke[]) => {
-    setHistory((h) => [...h, { kind: "erased", strokes }]);
+  const onErased = useCallback((removed: Stroke[], added: Stroke[]) => {
+    setMarkupError(null);
+    setHistory((h) => [...h, { removed, added }]);
+    setRedoStack([]);
   }, []);
 
   function undo() {
     const last = history.at(-1);
-    if (!last) return;
+    if (!last || !beginEdit()) return;
     setMarkupError(null);
-    const done = {
-      onSuccess: () => {
+    void batchEdit
+      .mutateAsync({
+        erase_ids: last.added.map((stroke) => stroke.id),
+        restore_ids: last.removed.map((stroke) => stroke.id),
+      })
+      .then(() => {
         setHistory((h) => (h.at(-1) === last ? h.slice(0, -1) : h));
-      },
-      onError: (error: unknown) => {
+        setRedoStack((stack) => [...stack, last]);
+      })
+      .catch((error: unknown) => {
         setMarkupError(`Undo didn’t work. ${errorMessage(error)}`);
-      },
-    };
-    if (last.kind === "drew") {
-      eraseStroke.mutate(last.stroke, done);
-      return;
-    }
-    void Promise.all(last.strokes.map((stroke) => restoreStroke.mutateAsync(stroke))).then(
-      done.onSuccess,
-      done.onError,
-    );
+      })
+      .finally(endEdit);
+  }
+
+  function redo() {
+    const last = redoStack.at(-1);
+    if (!last || !beginEdit()) return;
+    setMarkupError(null);
+    void batchEdit
+      .mutateAsync({
+        erase_ids: last.removed.map((stroke) => stroke.id),
+        restore_ids: last.added.map((stroke) => stroke.id),
+      })
+      .then(() => {
+        setRedoStack((stack) => (stack.at(-1) === last ? stack.slice(0, -1) : stack));
+        setHistory((h) => [...h, last]);
+      })
+      .catch((error: unknown) => {
+        setMarkupError(`Redo didn’t work. ${errorMessage(error)}`);
+      })
+      .finally(endEdit);
   }
 
   function toggleDrawing() {
     setDrawing(!drawing);
     setMarkupError(null);
+    if (drawing) setShowPalette(false);
     if (!drawing) {
       setSourceDismissed(true);
       // One tool at a time: drawing and clipping both take over a drag on the page.
@@ -546,6 +640,11 @@ function PdfPages({
   const [notesHidden, setNotesHidden] = useState(() =>
     readViewerPreference(notesHiddenPreferenceKey),
   );
+  // Wide screens: temporarily dedicate the entire workspace to the PDF.
+  // This is separate from the mobile bottom-sheet preference.
+  const [sideNotesHidden, setSideNotesHidden] = useState(
+    () => !editingNotes && readViewerPreference(sideNotesHiddenPreferenceKey),
+  );
 
   useEffect(() => {
     saveViewerPreference(clippingPreferenceKey, clipping);
@@ -560,6 +659,10 @@ function PdfPages({
   }, [notesHiddenPreferenceKey, notesHidden]);
 
   useEffect(() => {
+    saveViewerPreference(sideNotesHiddenPreferenceKey, sideNotesHidden);
+  }, [sideNotesHiddenPreferenceKey, sideNotesHidden]);
+
+  useEffect(() => {
     saveViewerPreference(viewerPreferenceKey(patternId, "drawing"), drawing);
   }, [patternId, drawing]);
 
@@ -570,6 +673,14 @@ function PdfPages({
   useEffect(() => {
     saveViewerValue(viewerPreferenceKey(patternId, "penColor"), penColor);
   }, [patternId, penColor]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "penWidth"), String(penWidth));
+  }, [patternId, penWidth]);
+
+  useEffect(() => {
+    saveViewerValue(viewerPreferenceKey(patternId, "eraserSize"), String(eraserSize));
+  }, [patternId, eraserSize]);
 
   useEffect(() => {
     saveViewerValue(viewerPreferenceKey(patternId, "zoom"), String(zoomLevel));
@@ -703,11 +814,107 @@ function PdfPages({
   function changeZoom(level: number) {
     keepInView.current = current;
     setZoomLevel(level);
+    setRasterZoom(zoomAtLevel(level));
   }
+
+  // Native non-passive touch listeners are necessary on Safari: React's delegated
+  // touch events may be passive, and a two-finger gesture must prevent browser zoom.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const midpoint = (a: Touch, b: Touch) => ({
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+    });
+    const distance = (a: Touch, b: Touch) =>
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const panToAnchor = (session: NonNullable<typeof pinch.current>) => {
+      const rect = session.figure.getBoundingClientRect();
+      viewport.scrollLeft += rect.left + rect.width * session.x - session.targetX;
+      window.scrollBy({ top: rect.top + rect.height * session.y - session.targetY });
+    };
+    const start = (event: TouchEvent) => {
+      if (event.touches.length < 2 || pinch.current) return;
+      const a = event.touches[0];
+      const b = event.touches[1];
+      if (!a || !b) return;
+      const middle = midpoint(a, b);
+      const target = event.target instanceof Element ? event.target : null;
+      const figure = (target?.closest("figure") ??
+        (typeof document.elementFromPoint === "function"
+          ? document.elementFromPoint(middle.x, middle.y)?.closest("figure")
+          : null) ??
+        figures.current.get(current)) as HTMLElement | null;
+      if (!figure) return;
+      const rect = figure.getBoundingClientRect();
+      pinch.current = {
+        distance: Math.max(distance(a, b), 1),
+        startZoom: zoomAtLevel(zoomRef.current),
+        lastLevel: zoomRef.current,
+        figure,
+        x: rect.width ? (middle.x - rect.left) / rect.width : 0.5,
+        y: rect.height ? (middle.y - rect.top) / rect.height : 0.5,
+        targetX: middle.x,
+        targetY: middle.y,
+      };
+      navigation.current.active = true;
+      navigation.current.version += 1;
+      setGestureVersion(navigation.current.version);
+      if (event.cancelable) event.preventDefault();
+    };
+    const move = (event: TouchEvent) => {
+      // Safari can coalesce a second-finger touchstart into the next move.
+      // Recover it in reading, Clip and Draw modes rather than losing the pinch.
+      if (!pinch.current && event.touches.length >= 2) start(event);
+      const session = pinch.current;
+      if (!session || event.touches.length < 2) {
+        if (navigation.current.active && event.cancelable) event.preventDefault();
+        return;
+      }
+      const a = event.touches[0];
+      const b = event.touches[1];
+      if (!a || !b) return;
+      if (event.cancelable) event.preventDefault();
+      const middle = midpoint(a, b);
+      session.targetX = middle.x;
+      session.targetY = middle.y;
+      const level = levelForZoom(session.startZoom * (distance(a, b) / session.distance));
+      session.lastLevel = level;
+      // Pure panning at constant scale also needs to reposition the PDF.
+      if (Math.abs(level - zoomRef.current) < 0.0001) panToAnchor(session);
+      else setZoomLevel(level);
+    };
+    const end = (event: TouchEvent) => {
+      if (event.touches.length < 2 && pinch.current) {
+        setRasterZoom(zoomAtLevel(pinch.current.lastLevel));
+        pinch.current = null;
+      }
+      // The last remaining finger must lift before drawing can start again.
+      if (event.touches.length === 0) navigation.current.active = false;
+    };
+    viewport.addEventListener("touchstart", start, { passive: false, capture: true });
+    viewport.addEventListener("touchmove", move, { passive: false, capture: true });
+    viewport.addEventListener("touchend", end, { capture: true });
+    viewport.addEventListener("touchcancel", end, { capture: true });
+    return () => {
+      viewport.removeEventListener("touchstart", start, true);
+      viewport.removeEventListener("touchmove", move, true);
+      viewport.removeEventListener("touchend", end, true);
+      viewport.removeEventListener("touchcancel", end, true);
+    };
+  }, [current]);
 
   // Zooming changes every page's height, which would leave her somewhere else in the
   // pattern. Before the browser paints, scroll the page she was reading back into view.
   useLayoutEffect(() => {
+    const session = pinch.current;
+    if (session) {
+      const rect = session.figure.getBoundingClientRect();
+      const viewport = viewportRef.current;
+      if (viewport) viewport.scrollLeft += rect.left + rect.width * session.x - session.targetX;
+      window.scrollBy({ top: rect.top + rect.height * session.y - session.targetY });
+      return;
+    }
     if (keepInView.current === null) return;
     scrollToPage(keepInView.current);
     keepInView.current = null;
@@ -755,10 +962,10 @@ function PdfPages({
   const progress = Math.round((current / doc.pageCount) * 100);
 
   return (
-    // Wide screens: reach past the page's usual width (up to 80rem) so the pages keep
-    // room between the two notes columns.
+    // The shared workspace is wide enough for the PDF and both notes columns.
+    // Avoid negative margins: they can overflow the viewport on intermediate widths.
     <div
-      className="lg:mx-[calc(50%-min(50vw-1.5rem,40rem))]"
+      className="min-w-0 w-full"
       style={
         {
           "--pdf-toolbar-height": `${String(toolbarHeight)}px`,
@@ -767,15 +974,19 @@ function PdfPages({
     >
       <div
         ref={toolbarRef}
-        className="sticky top-[var(--app-header-height)] z-40 rounded-b-md border-x border-b border-ink/10 bg-paper/95 px-2 py-1 shadow-sm backdrop-blur sm:px-3"
+        className={`${showPalette || showMore ? "z-[50]" : "z-40"} sticky top-[var(--app-header-height)] flex min-w-0 flex-col gap-0.5 rounded-b-md border-x border-b border-ink/10 bg-paper/95 px-1.5 py-0.5 shadow-sm backdrop-blur sm:px-2 2xl:flex-row 2xl:items-center 2xl:gap-2`}
       >
         {/* Keep the reading bar to one row on a desktop and two on a phone. More
           opens the less frequent page-jump and zoom controls only when needed. */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+        <div
+          role="toolbar"
+          aria-label="Reader controls"
+          className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap py-0.5 2xl:shrink-0"
+        >
           <div
             role="group"
             aria-label="View"
-            className="order-1 flex shrink-0 gap-0.5 rounded-md bg-ink/5 p-0.5"
+            className="flex shrink-0 gap-0.5 rounded-md bg-ink/5 p-0.5"
           >
             <ViewButton pressed compact onClick={onShowPdf}>
               PDF
@@ -786,8 +997,92 @@ function PdfPages({
               </ViewButton>
             )}
           </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <div className="hidden lg:block">
+              <Button
+                variant={sideNotesHidden ? "primary" : "secondary"}
+                className="!min-h-9 !px-2 text-sm"
+                aria-pressed={sideNotesHidden}
+                disabled={editingNotes}
+                title={editingNotes ? "Finish editing notes before hiding them" : undefined}
+                onClick={() => {
+                  setSideNotesHidden((hidden) => !hidden);
+                }}
+              >
+                {sideNotesHidden ? "Show side notes" : "Focus PDF"}
+              </Button>
+            </div>
+            {online && (
+              <Button
+                variant={editingNotes ? "primary" : "secondary"}
+                aria-pressed={editingNotes}
+                className={`!min-h-9 !px-2 text-sm ${editingNotes ? "underline decoration-2 underline-offset-4" : ""}`}
+                onClick={() => {
+                  const next = !editingNotes;
+                  setEditingNotes(next);
+                  if (next) setSideNotesHidden(false);
+                }}
+              >
+                Edit notes
+              </Button>
+            )}
+            {online && (
+              <Button
+                variant={drawing ? "primary" : "secondary"}
+                aria-pressed={drawing}
+                className={`!min-h-9 !px-2 text-sm ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
+                onClick={toggleDrawing}
+              >
+                Draw
+              </Button>
+            )}
+            {/* Clip remains keyboard-accessible in the compact reader rail. */}
+            {online && (
+              <Button
+                variant={clipping ? "primary" : "secondary"}
+                aria-pressed={clipping}
+                className={`!min-h-9 !px-2 text-sm ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
+                onClick={() => {
+                  if (!clipping) {
+                    setDrawing(false);
+                    setSourceDismissed(true);
+                  }
+                  setClipping(!clipping);
+                  setSelection(null);
+                  setSaved(false);
+                  createClip.reset();
+                }}
+                onKeyDown={(event) => {
+                  // The compact toolbar places More after Clip. Keep the page
+                  // directly reachable with one Tab when clipping is enabled.
+                  if (event.key !== "Tab" || event.shiftKey || !clipping) return;
+                  const firstPage = viewportRef.current?.querySelector<HTMLElement>(
+                    '[role="application"][aria-label^="Select an area on page"]',
+                  );
+                  if (firstPage) {
+                    event.preventDefault();
+                    firstPage.focus();
+                  }
+                }}
+              >
+                Clip an area
+              </Button>
+            )}
+          </div>
+          <Button
+            variant="secondary"
+            className="shrink-0 !min-h-9 !px-2 text-xs"
+            aria-expanded={showMore}
+            aria-controls={moreId}
+            onClick={() => {
+              setShowMore(!showMore);
+              setShowPalette(false);
+            }}
+          >
+            More
+          </Button>
           <div
-            className="order-2 flex shrink-0 items-center gap-1 text-xs text-muted sm:gap-1.5 sm:text-sm"
+            className="flex shrink-0 items-center gap-1 text-xs text-muted sm:gap-1.5 sm:text-sm"
             aria-label={`PDF progress: ${String(progress)}%`}
           >
             {drawing ? (
@@ -799,7 +1094,7 @@ function PdfPages({
               >
                 <Button
                   variant="secondary"
-                  className="!px-2 sm:!min-h-9"
+                  className="!min-h-9 !px-2"
                   aria-label="Previous page"
                   onClick={() => {
                     stepPage(-1);
@@ -812,7 +1107,7 @@ function PdfPages({
                 </span>
                 <Button
                   variant="secondary"
-                  className="!px-2 sm:!min-h-9"
+                  className="!min-h-9 !px-2"
                   aria-label="Next page"
                   onClick={() => {
                     stepPage(1);
@@ -828,61 +1123,6 @@ function PdfPages({
             )}
             <span className="sr-only">{progress}%</span>
           </div>
-          <Button
-            variant="secondary"
-            className="order-3 ml-auto !px-2 text-sm sm:ml-0 sm:!min-h-9"
-            aria-expanded={showMore}
-            aria-controls={moreId}
-            onClick={() => {
-              setShowMore(!showMore);
-            }}
-          >
-            More
-          </Button>
-          <div className="order-4 flex basis-full items-center gap-1 sm:ml-auto sm:basis-auto">
-            {online && (
-              <Button
-                variant={editingNotes ? "primary" : "secondary"}
-                aria-pressed={editingNotes}
-                className={`!px-2 text-sm sm:!min-h-9 ${editingNotes ? "underline decoration-2 underline-offset-4" : ""}`}
-                onClick={() => {
-                  setEditingNotes(!editingNotes);
-                }}
-              >
-                Edit notes
-              </Button>
-            )}
-            {online && (
-              <Button
-                variant={drawing ? "primary" : "secondary"}
-                aria-pressed={drawing}
-                className={`!px-2 text-sm sm:!min-h-9 ${drawing ? "underline decoration-2 underline-offset-4" : ""}`}
-                onClick={toggleDrawing}
-              >
-                Draw
-              </Button>
-            )}
-            {/* With the clip tool on, the next Tab after it still reaches page 1. */}
-            {online && (
-              <Button
-                variant={clipping ? "primary" : "secondary"}
-                aria-pressed={clipping}
-                className={`!px-2 text-sm sm:!min-h-9 ${clipping ? "underline decoration-2 underline-offset-4" : ""}`}
-                onClick={() => {
-                  if (!clipping) {
-                    setDrawing(false);
-                    setSourceDismissed(true);
-                  }
-                  setClipping(!clipping);
-                  setSelection(null);
-                  setSaved(false);
-                  createClip.reset();
-                }}
-              >
-                Clip an area
-              </Button>
-            )}
-          </div>
         </div>
         <div
           role="progressbar"
@@ -890,7 +1130,7 @@ function PdfPages({
           aria-valuemax={100}
           aria-valuenow={progress}
           aria-label="PDF reading progress"
-          className="mt-1 h-0.5 w-full overflow-hidden rounded-full bg-ink/10"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 w-full overflow-hidden rounded-full bg-ink/10"
         >
           <div
             className="h-full rounded-full bg-thread transition-[width] duration-200"
@@ -900,7 +1140,7 @@ function PdfPages({
         <div
           id={moreId}
           hidden={!showMore}
-          className={`${showMore ? "flex" : "hidden"} mt-2 flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink/10 pt-2`}
+          className={`${showMore ? "flex" : "hidden"} absolute inset-x-2 top-full z-50 max-h-[55dvh] flex-wrap items-center gap-x-3 gap-y-2 overflow-y-auto rounded-md border border-line bg-surface p-3 shadow-card sm:left-auto sm:w-[32rem] sm:max-w-[calc(100vw-1rem)]`}
         >
           <PageJump
             pageCount={doc.pageCount}
@@ -912,11 +1152,11 @@ function PdfPages({
           <div role="group" aria-label="Zoom" className="flex items-center gap-1.5">
             <Button
               variant="secondary"
-              className="!px-2 text-sm sm:!min-h-9"
+              className="!min-h-9 !px-2 text-sm"
               aria-label="Zoom out"
-              disabled={zoomLevel === 0}
+              disabled={zoomLevel <= 0}
               onClick={() => {
-                changeZoom(zoomLevel - 1);
+                changeZoom(nextZoomLevel(zoomLevel, -1));
               }}
             >
               <span aria-hidden="true">−</span>
@@ -927,19 +1167,19 @@ function PdfPages({
             </p>
             <Button
               variant="secondary"
-              className="!px-2 text-sm sm:!min-h-9"
+              className="!min-h-9 !px-2 text-sm"
               aria-label="Zoom in"
-              disabled={zoomLevel === ZOOM_LEVELS.length - 1}
+              disabled={zoomLevel >= ZOOM_LEVELS.length - 1}
               onClick={() => {
-                changeZoom(zoomLevel + 1);
+                changeZoom(nextZoomLevel(zoomLevel, 1));
               }}
             >
               <span aria-hidden="true">+</span>
             </Button>
             <Button
               variant="secondary"
-              className="!px-2 text-sm sm:!min-h-9"
-              disabled={zoomLevel === FIT_WIDTH}
+              className="!min-h-9 !px-2 text-sm"
+              disabled={Math.abs(zoom - 1) < 0.0001}
               onClick={() => {
                 changeZoom(FIT_WIDTH);
               }}
@@ -949,62 +1189,221 @@ function PdfPages({
           </div>
         </div>
         {online && clipping && (
-          <p id={clipHintId} className="basis-full text-sm text-muted max-lg:sr-only">
+          <p id={clipHintId} className="sr-only">
             Drag over the part of a page you want to clip. With a keyboard, Tab to a page and press
             Enter, move the box with the arrow keys, and resize it with Shift and the arrow keys.
           </p>
         )}
         {online && drawing && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink/10 pt-1 sm:gap-x-3">
-            <div role="group" aria-label="Drawing tool" className="flex gap-2">
-              <ViewButton
-                compact
-                pressed={tool === "pen"}
-                onClick={() => {
-                  setTool("pen");
-                }}
-              >
-                Pen
-              </ViewButton>
-              <ViewButton
-                compact
-                pressed={tool === "eraser"}
-                onClick={() => {
-                  setTool("eraser");
-                }}
-              >
-                Eraser
-              </ViewButton>
-            </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor={colorId} className="text-sm font-medium max-sm:sr-only">
-                Colour
-              </label>
-              {/* The browser's own picker: a colour wheel on the iPad and the Mac. */}
-              <input
-                id={colorId}
-                type="color"
-                value={penColor}
-                onChange={(event) => {
-                  setPenColor(event.target.value);
-                  setTool("pen");
-                }}
-                className="h-11 w-12 cursor-pointer rounded-md border border-ink/30 bg-white p-1 sm:h-9"
-              />
-            </div>
-            <Button
-              variant="secondary"
-              className="!px-2 text-sm sm:!min-h-9"
-              disabled={history.length === 0 || undoing}
-              onClick={undo}
+          <div className="relative min-w-0 flex-1 border-t border-ink/10 pt-0.5 2xl:border-l 2xl:border-t-0 2xl:pl-2 2xl:pt-0">
+            <div
+              role="toolbar"
+              aria-label="Drawing tools"
+              className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap py-0.5"
             >
-              Undo
-            </Button>
-            <p id={drawHintId} className="basis-full text-sm text-muted max-lg:sr-only">
+              <div role="group" aria-label="Drawing tool" className="flex gap-2">
+                <ViewButton
+                  compact
+                  pressed={tool === "pen"}
+                  onClick={() => {
+                    setTool("pen");
+                  }}
+                >
+                  Pen
+                </ViewButton>
+                <ViewButton
+                  compact
+                  pressed={tool === "eraser"}
+                  onClick={() => {
+                    setTool("eraser");
+                    setPickFromPdf(false);
+                  }}
+                >
+                  Eraser
+                </ViewButton>
+              </div>
+              <Button
+                ref={paletteToggleRef}
+                variant="secondary"
+                className="!min-h-9 !px-2 text-sm"
+                aria-expanded={showPalette}
+                aria-controls={paletteId}
+                onClick={() => {
+                  setShowPalette((open) => !open);
+                  setShowMore(false);
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-5 w-5 rounded-full border border-ink/25"
+                  style={{ backgroundColor: penColor }}
+                />
+                Colours
+              </Button>
+              <Button
+                variant="secondary"
+                className="!min-h-9 !px-2 text-sm"
+                disabled={history.length === 0 || changingHistory}
+                onClick={undo}
+                aria-label="Undo"
+                title="Undo"
+              >
+                <span aria-hidden="true" className="text-lg">
+                  ↶
+                </span>
+              </Button>
+              <Button
+                variant="secondary"
+                className="!min-h-9 !px-2 text-sm"
+                disabled={redoStack.length === 0 || changingHistory}
+                onClick={redo}
+                aria-label="Redo"
+                title="Redo"
+              >
+                <span aria-hidden="true" className="text-lg">
+                  ↷
+                </span>
+              </Button>
+              <div
+                role="group"
+                aria-label="Drawing size"
+                className="flex min-w-36 flex-1 items-center gap-1.5 text-xs font-medium sm:min-w-44 sm:max-w-60"
+              >
+                {tool === "pen" ? (
+                  <>
+                    <label htmlFor="reader-pen-width" className="shrink-0">
+                      Pen size
+                    </label>
+                    <input
+                      id="reader-pen-width"
+                      type="range"
+                      aria-label="Pen thickness"
+                      min={MIN_PEN_WIDTH}
+                      max={MAX_PEN_WIDTH}
+                      step={0.0005}
+                      value={penWidth}
+                      onChange={(event) => {
+                        setPenWidth(Number(event.target.value));
+                      }}
+                      className="min-w-16 flex-1 accent-thread"
+                    />
+                    <output className="w-12 text-right tabular-nums">
+                      {(penWidth * 100).toFixed(2)}%
+                    </output>
+                  </>
+                ) : (
+                  <>
+                    <label htmlFor="reader-eraser-width" className="shrink-0">
+                      Eraser size
+                    </label>
+                    <input
+                      id="reader-eraser-width"
+                      type="range"
+                      aria-label="Eraser size"
+                      min={8}
+                      max={80}
+                      step={2}
+                      value={eraserSize}
+                      onChange={(event) => {
+                        setEraserSize(Number(event.target.value));
+                      }}
+                      className="min-w-16 flex-1 accent-thread"
+                    />
+                    <output className="w-10 text-right tabular-nums">{eraserSize}px</output>
+                  </>
+                )}
+              </div>
+            </div>
+            <div
+              id={paletteId}
+              hidden={!showPalette}
+              className={`${showPalette ? "flex" : "hidden"} absolute inset-x-2 top-full z-50 max-h-[60dvh] flex-wrap items-center gap-x-4 gap-y-2 overflow-y-auto rounded-card border border-line bg-surface p-3 shadow-card sm:left-auto sm:right-3 sm:w-[34rem] sm:max-w-[calc(100vw-2rem)]`}
+            >
+              <div role="group" aria-label="Quick pen colours" className="flex flex-wrap gap-2">
+                {PEN_COLOURS.map((swatch) => (
+                  <button
+                    key={swatch.value}
+                    type="button"
+                    aria-label={`Use ${swatch.label} pen`}
+                    aria-pressed={penColor.toLowerCase() === swatch.value}
+                    title={swatch.label}
+                    className={`h-11 w-11 shrink-0 rounded-full border-2 border-white shadow-sm transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-thread sm:h-9 sm:w-9 ${
+                      penColor.toLowerCase() === swatch.value
+                        ? "ring-2 ring-thread ring-offset-1"
+                        : "hover:ring-2 hover:ring-ink/25"
+                    }`}
+                    style={{ backgroundColor: swatch.value }}
+                    onClick={() => {
+                      selectPenColor(swatch.value);
+                      setTool("pen");
+                      setPickFromPdf(false);
+                      setShowPalette(false);
+                      paletteToggleRef.current?.focus();
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor={colorId} className="text-sm font-medium">
+                  Custom
+                </label>
+                <input
+                  id={colorId}
+                  aria-label="Colour"
+                  type="color"
+                  value={penColor}
+                  onChange={(event) => {
+                    selectPenColor(event.target.value);
+                    setTool("pen");
+                    setPickFromPdf(false);
+                  }}
+                  className="h-11 w-12 cursor-pointer rounded-md border border-ink/30 bg-white p-1 sm:h-9"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                Hex
+                <input
+                  aria-label="Hex pen colour"
+                  type="text"
+                  maxLength={7}
+                  inputMode="text"
+                  spellCheck={false}
+                  value={hexDraft}
+                  onChange={(event) => {
+                    const candidate = event.target.value;
+                    setHexDraft(candidate);
+                    if (/^#[0-9a-f]{6}$/i.test(candidate)) {
+                      selectPenColor(candidate.toLowerCase());
+                      setTool("pen");
+                      setPickFromPdf(false);
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!/^#[0-9a-f]{6}$/i.test(hexDraft)) setHexDraft(penColor);
+                  }}
+                  className="min-h-9 w-24 rounded-md border border-ink/30 bg-white px-2 font-mono text-sm"
+                />
+              </label>
+              <Button
+                variant={pickFromPdf ? "primary" : "secondary"}
+                className="!min-h-9 !px-2 text-sm"
+                aria-pressed={pickFromPdf}
+                onClick={() => {
+                  setTool("pen");
+                  setPickFromPdf((active) => !active);
+                  setShowPalette(false);
+                }}
+              >
+                Pick from PDF
+              </Button>
+              <span className="text-xs text-muted">Or hold on the PDF for 1 second.</span>
+            </div>
+            <p id={drawHintId} className="sr-only">
               {tool === "pen"
                 ? "Draw on a page with a finger, an Apple Pencil, or the mouse."
                 : "Rub over a line to erase it."}{" "}
-              Move through the pattern with the arrows beside the page number.
+              Move through the pattern with the arrows beside the page number. On a touch screen,
+              pinch or move with two fingers without turning Draw off.
             </p>
           </div>
         )}
@@ -1041,10 +1440,20 @@ function PdfPages({
       </div>
       {/* Wide screens: project notes left of the pages, pattern notes right. Narrow
           ones: a sheet along the bottom. */}
-      <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)_14rem] lg:items-start lg:gap-4">
+      <div
+        data-desktop-notes-hidden={sideNotesHidden ? "true" : "false"}
+        className={
+          sideNotesHidden
+            ? "min-w-0"
+            : "min-w-0 lg:grid lg:grid-cols-[9.75rem_minmax(0,1fr)_9.75rem] lg:items-start lg:gap-2 2xl:grid-cols-[10.5rem_minmax(0,1fr)_10.5rem] 2xl:gap-3"
+        }
+      >
         {/* Pages zoomed wider than the column scroll sideways inside this box. While the
           bottom sheet is open, extra space lets the last page scroll up past it. */}
         <div
+          ref={viewportRef}
+          role="region"
+          aria-label="PDF pages"
           className={`mt-4 space-y-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] pb-[45dvh] lg:col-start-2 lg:row-start-1 lg:pb-2`}
         >
           {pageNumbers.map((pageNumber) => (
@@ -1055,6 +1464,7 @@ function PdfPages({
               pageCount={doc.pageCount}
               placeholderAspect={aspect}
               zoom={zoom}
+              rasterZoom={rasterZoom}
               onCenterChange={onCenterChange}
               registerFigure={registerFigure}
               renderOverlay={(shape, near) => (
@@ -1065,11 +1475,24 @@ function PdfPages({
                   near={near}
                   tool={online && drawing ? tool : null}
                   color={penColor}
-                  width={PEN_WIDTH}
+                  width={penWidth}
+                  eraserRadius={eraserSize / 2}
+                  sampleColorOnTap={pickFromPdf}
+                  onColorSampled={(sampled) => {
+                    selectPenColor(sampled);
+                    setTool("pen");
+                    setPickFromPdf(false);
+                    setShowPalette(false);
+                    setMarkupError(null);
+                  }}
+                  navigation={navigation}
+                  gestureVersion={gestureVersion}
                   hintId={drawHintId}
                   onDrawn={onDrawn}
                   onErased={onErased}
                   onError={setMarkupError}
+                  beginEdit={beginEdit}
+                  endEdit={endEdit}
                 />
               )}
             >
@@ -1094,6 +1517,8 @@ function PdfPages({
                   pageNumber={pageNumber}
                   region={selection?.pageNumber === pageNumber ? selection.region : null}
                   hintId={clipHintId}
+                  navigation={navigation}
+                  gestureVersion={gestureVersion}
                   onSelect={(region) => {
                     // The arrow keys move the box; only a drag sends her on to the title.
                     select(pageNumber, region, false);
@@ -1132,6 +1557,7 @@ function PdfPages({
           currentPage={current}
           editing={editingNotes}
           sheetHidden={notesHidden}
+          wideHidden={sideNotesHidden}
           onSheetHiddenChange={setNotesHidden}
           onShowPage={showPage}
         />
@@ -1206,6 +1632,7 @@ interface PdfPageViewProps {
   placeholderAspect: { width: number; height: number };
   /** Share of the reading column's width the page takes up. */
   zoom: number;
+  rasterZoom: number;
   onCenterChange: (pageNumber: number, isCentered: boolean) => void;
   registerFigure: (pageNumber: number, figure: HTMLElement | null) => void;
   /** Her drawings, laid over the page at its own shape. */
@@ -1220,6 +1647,7 @@ function PdfPageView({
   pageCount,
   placeholderAspect,
   zoom,
+  rasterZoom,
   onCenterChange,
   registerFigure,
   renderOverlay,
@@ -1275,7 +1703,7 @@ function PdfPageView({
       canvas.width = 0;
       canvas.height = 0;
     };
-  }, [near, page, zoom]);
+  }, [near, page, rasterZoom]);
 
   const shape = page ?? placeholderAspect;
   return (
@@ -1293,6 +1721,7 @@ function PdfPageView({
         width={0}
         height={0}
         aria-hidden="true"
+        data-pdf-page-canvas
         className="block w-full rounded-sm bg-white shadow-sm ring-1 ring-ink/10"
         style={{ aspectRatio: `${String(shape.width)} / ${String(shape.height)}` }}
       />

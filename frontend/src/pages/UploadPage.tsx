@@ -142,156 +142,195 @@ export function UploadPage() {
   }
 
   return (
-    <section aria-labelledby="upload-heading" className="mx-auto max-w-xl">
-      <h1 id="upload-heading" className="text-2xl font-semibold">
-        Add a PDF
-      </h1>
-      <p className="mt-2 text-muted">
-        A pattern, its instructions, a projector file: each PDF is added on its own. Put the ones
-        for one make in the same project to keep them together.
-      </p>
-      <form ref={formRef} noValidate onSubmit={handleSubmit} className="mt-6 space-y-5">
-        {formError && <Alert>{formError}</Alert>}
-        <TextField
-          label="Title"
-          name="title"
-          value={title}
-          error={errors.title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-          }}
-        />
-        <KindField
-          value={kind}
-          error={errors.kindName}
-          disabled={upload.isPending}
-          onChange={setKind}
-        />
-        <TextField
-          label="Designer (optional)"
-          name="designer"
-          value={designer}
-          error={errors.designer}
-          onChange={(e) => {
-            setDesigner(e.target.value);
-          }}
-        />
-        {savedTags.isError && (
-          <Alert>
-            <span>We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}</span>{" "}
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={savedTags.isRefetching}
-              onClick={() => void savedTags.refetch()}
+    <section aria-labelledby="upload-heading" className="mx-auto max-w-5xl">
+      <header className="border-b border-line pb-3">
+        <h1 id="upload-heading" className="text-2xl font-semibold tracking-tight">
+          Add a PDF
+        </h1>
+        <p className="mt-1 text-sm text-muted">
+          Upload a document and optionally file it into projects.
+        </p>
+      </header>
+      <div className="mt-3">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          className="space-y-3 rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex items-center gap-2 border-b border-line pb-2">
+            <span
+              aria-hidden="true"
+              className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-wash text-xs font-bold text-thread"
             >
-              {savedTags.isRefetching ? "Trying again…" : "Try again"}
-            </Button>
-          </Alert>
-        )}
-        <DesignerTagsField
-          value={designerTags}
-          onChange={setDesignerTags}
-          customTagValue={customTag}
-          onCustomTagChange={setCustomTag}
-          savedTags={savedTags.data?.items.map(({ tag }) => tag)}
-          disabled={upload.isPending}
-        />
-        <fieldset className="space-y-3 rounded-md border border-ink/20 p-4">
-          <legend className="px-1 font-semibold">File under projects (optional)</legend>
-          {projects.isPending ? (
-            <p role="status" className="text-sm text-muted">
-              Loading your projects…
-            </p>
-          ) : projects.isError ? (
+              01
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold">Document details</h2>
+            </div>
+          </div>
+          {formError && <Alert>{formError}</Alert>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField
+              label="Title"
+              name="title"
+              value={title}
+              error={errors.title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+              }}
+            />
+            <TextField
+              label="Designer (optional)"
+              name="designer"
+              value={designer}
+              error={errors.designer}
+              onChange={(e) => {
+                setDesigner(e.target.value);
+              }}
+            />
+          </div>
+          <KindField
+            value={kind}
+            error={errors.kindName}
+            disabled={upload.isPending}
+            onChange={setKind}
+          />
+          {savedTags.isError && (
             <Alert>
-              <span>We couldn’t load your projects. {errorMessage(projects.error)}</span>{" "}
+              <span>
+                We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}
+              </span>{" "}
               <Button
                 type="button"
                 variant="secondary"
-                disabled={projects.isRefetching}
-                onClick={() => void projects.refetch()}
+                disabled={savedTags.isRefetching}
+                onClick={() => void savedTags.refetch()}
               >
-                {projects.isRefetching ? "Trying again…" : "Try again"}
+                {savedTags.isRefetching ? "Trying again…" : "Try again"}
               </Button>
             </Alert>
-          ) : projects.data.items.length === 0 ? (
-            <p className="text-sm text-muted">You have no projects yet. Start one below.</p>
-          ) : (
-            <ul className="space-y-1">
-              {projects.data.items.map((project) => (
-                <li key={project.id}>
-                  <label className="inline-flex min-h-11 items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-5"
-                      checked={projectIds.includes(project.id)}
-                      disabled={upload.isPending}
-                      onChange={(event) => {
-                        const { checked } = event.target;
-                        setProjectIds((ids) =>
-                          checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
-                        );
-                      }}
-                    />
-                    {project.name}
-                  </label>
-                </li>
-              ))}
-            </ul>
           )}
-          <TextField
-            label="Start a new project (optional)"
-            name="newProject"
-            hint="Give it a name to start a project and file this PDF under it."
-            value={newProject}
-            error={errors.newProject}
+          <DesignerTagsField
+            compact
+            value={designerTags}
+            onChange={setDesignerTags}
+            customTagValue={customTag}
+            onCustomTagChange={setCustomTag}
+            savedTags={savedTags.data?.items.map(({ tag }) => tag)}
             disabled={upload.isPending}
-            onChange={(e) => {
-              setNewProject(e.target.value);
-            }}
           />
-          <TextField
-            label="Size you are cutting (optional)"
-            name="size"
-            hint="As the pattern names it, such as 12 or M. Used for every project chosen here."
-            value={size}
-            error={errors.size}
-            disabled={upload.isPending}
-            onChange={(e) => {
-              setSize(e.target.value);
-            }}
-          />
-        </fieldset>
-        <FileField
-          label="PDF file"
-          hint="PDF files up to 100 MB."
-          error={errors.file}
-          selectedFile={file}
-          onChange={setFile}
-        />
-        {upload.isPending && (
-          <p role="status" className="text-muted">
-            Uploading… Large PDFs can take a minute. Keep this page open.
-          </p>
-        )}
-        {fileNewPattern.isPending && (
-          <p role="status" className="text-muted">
-            Filing it under your projects…
-          </p>
-        )}
-        <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={upload.isPending || fileNewPattern.isPending}>
-            {upload.isPending ? "Uploading…" : "Upload PDF"}
-          </Button>
-          <Link
-            to={fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns"}
-            className="inline-flex min-h-11 items-center rounded-md px-4 underline"
-          >
-            Cancel
-          </Link>
-        </div>
-      </form>
+          <fieldset className="space-y-2 rounded-xl border border-line bg-paper/40 p-3">
+            <legend className="px-2 font-semibold text-navy">File under projects (optional)</legend>
+            {projects.isPending ? (
+              <p role="status" className="text-sm text-muted">
+                Loading your projects…
+              </p>
+            ) : projects.isError ? (
+              <Alert>
+                <span>We couldn’t load your projects. {errorMessage(projects.error)}</span>{" "}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={projects.isRefetching}
+                  onClick={() => void projects.refetch()}
+                >
+                  {projects.isRefetching ? "Trying again…" : "Try again"}
+                </Button>
+              </Alert>
+            ) : projects.data.items.length === 0 ? (
+              <p className="text-sm text-muted">You have no projects yet. Start one below.</p>
+            ) : (
+              <ul className="grid gap-1.5 sm:grid-cols-3">
+                {projects.data.items.map((project) => (
+                  <li key={project.id}>
+                    <label className="inline-flex min-h-11 w-full items-center gap-3 rounded-xl border border-line bg-white px-3 py-1.5 transition-colors hover:border-sky/60 hover:bg-wash/50">
+                      <input
+                        type="checkbox"
+                        className="size-5"
+                        checked={projectIds.includes(project.id)}
+                        disabled={upload.isPending}
+                        onChange={(event) => {
+                          const { checked } = event.target;
+                          setProjectIds((ids) =>
+                            checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
+                          );
+                        }}
+                      />
+                      {project.name}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField
+                label="Start a new project (optional)"
+                name="newProject"
+                hint="Give it a name to start a project and file this PDF under it."
+                value={newProject}
+                error={errors.newProject}
+                disabled={upload.isPending}
+                onChange={(e) => {
+                  setNewProject(e.target.value);
+                }}
+              />
+              <TextField
+                label="Size you are cutting (optional)"
+                name="size"
+                hint="As the pattern names it, such as 12 or M. Used for every project chosen here."
+                value={size}
+                error={errors.size}
+                disabled={upload.isPending}
+                onChange={(e) => {
+                  setSize(e.target.value);
+                }}
+              />
+            </div>
+          </fieldset>
+          <div className="border-t border-line pt-3">
+            <div className="mb-2 flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-wash text-xs font-bold text-thread"
+              >
+                02
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold">Choose your PDF</h2>
+              </div>
+            </div>
+            <FileField
+              label="PDF file"
+              hint="PDF files up to 100 MB."
+              error={errors.file}
+              selectedFile={file}
+              onChange={setFile}
+            />
+          </div>
+          {upload.isPending && (
+            <p role="status" className="text-muted">
+              Uploading… Large PDFs can take a minute. Keep this page open.
+            </p>
+          )}
+          {fileNewPattern.isPending && (
+            <p role="status" className="text-muted">
+              Filing it under your projects…
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+            <Button type="submit" disabled={upload.isPending || fileNewPattern.isPending}>
+              {upload.isPending ? "Uploading…" : "Upload PDF"}
+            </Button>
+            <Link
+              to={fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns"}
+              className="inline-flex min-h-11 items-center rounded-md px-4 underline"
+            >
+              Cancel
+            </Link>
+          </div>
+        </form>
+      </div>
     </section>
   );
 }

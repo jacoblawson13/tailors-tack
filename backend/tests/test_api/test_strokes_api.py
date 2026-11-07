@@ -323,3 +323,74 @@ async def test_restore_when_signed_out_returns_401(
     response = await client.post(f"{_strokes(pattern_id)}/{stroke['id']}/restore")
 
     assert response.status_code == 401
+
+
+async def test_batch_edit_is_atomic_and_supports_undo_and_redo(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    original = (await _draw(client, pattern_id)).json()
+    route = _strokes(pattern_id) + "/batch"
+    changed = await client.post(
+        route,
+        json={
+            "erase_ids": [original["id"]],
+            "create": [_payload(points=[[0.1, 0.2], [0.12, 0.22]])],
+        },
+    )
+    assert changed.status_code == 200
+    assert changed.json()["erased_ids"] == [original["id"]]
+    [fragment] = changed.json()["created"]
+    assert await _ids(client, pattern_id) == [fragment["id"]]
+
+    undo = await client.post(
+        route, json={"erase_ids": [fragment["id"]], "restore_ids": [original["id"]]}
+    )
+    assert undo.status_code == 200
+    assert await _ids(client, pattern_id) == [original["id"]]
+
+    redo = await client.post(
+        route, json={"erase_ids": [original["id"]], "restore_ids": [fragment["id"]]}
+    )
+    assert redo.status_code == 200
+    assert await _ids(client, pattern_id) == [fragment["id"]]
+
+
+async def test_batch_edit_rejects_invalid_fragment_and_keeps_original(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    original = (await _draw(client, pattern_id)).json()
+    response = await client.post(
+        _strokes(pattern_id) + "/batch",
+        json={
+            "erase_ids": [original["id"]],
+            "create": [_payload(points=[[1.2, 0.3]])],
+        },
+    )
+    assert response.status_code == 422
+    assert await _ids(client, pattern_id) == [original["id"]]
+
+
+async def test_batch_edit_does_not_erase_when_a_requested_id_is_missing(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    original = (await _draw(client, pattern_id)).json()
+    response = await client.post(
+        _strokes(pattern_id) + "/batch",
+        json={
+            "erase_ids": [original["id"], 999999],
+            "create": [_payload(points=[[0.3, 0.3]])],
+        },
+    )
+    assert response.status_code == 404
+    assert await _ids(client, pattern_id) == [original["id"]]
+
+
+async def test_batch_edit_cannot_change_another_users_stroke(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    original = (await _draw(client, pattern_id)).json()
+    await _switch_to_new_user(client)
+    response = await client.post(
+        _strokes(pattern_id) + "/batch", json={"erase_ids": [original["id"]]}
+    )
+    assert response.status_code == 404

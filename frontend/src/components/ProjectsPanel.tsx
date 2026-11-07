@@ -33,7 +33,7 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
     <Disclosure
       title="Projects"
       storageKey="tailors-tack:pattern-projects-open"
-      className="mt-4 max-w-4xl"
+      className="mt-3 min-w-0"
       summary={
         projects.isPending
           ? "Loading…"
@@ -160,17 +160,22 @@ function ProjectCard({
       </h3>
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-sm">
         <dt className="font-medium">Size</dt>
-        <dd className="break-words">{project.size ?? "Not recorded"}</dd>
+        <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="break-words">{project.size ?? "Not recorded"}</span>
+          {onChangeSize && (
+            <Button
+              variant="secondary"
+              aria-describedby={nameId}
+              className="!min-h-10 !px-2.5 text-xs"
+              onClick={onChangeSize}
+            >
+              Change size
+            </Button>
+          )}
+        </dd>
         <dt className="font-medium">Fabric</dt>
         <dd className="break-words whitespace-pre-wrap">{project.fabric ?? "Not recorded"}</dd>
       </dl>
-      {onChangeSize && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="secondary" aria-describedby={nameId} onClick={onChangeSize}>
-            Change size
-          </Button>
-        </div>
-      )}
     </li>
   );
 }

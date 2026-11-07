@@ -9,7 +9,11 @@ import { queryKeys, useCurrentUser, useSignOut } from "../api/queries";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex min-h-11 items-center rounded-md px-3 ${isActive ? "font-semibold underline underline-offset-4" : ""}`;
+  `inline-flex min-h-10 shrink-0 items-center rounded-control px-3 text-sm font-medium transition-colors ${
+    isActive
+      ? "bg-thread text-white shadow-sm underline decoration-2 underline-offset-4"
+      : "text-ink hover:bg-wash"
+  }`;
 
 export function Layout() {
   const { data: user } = useCurrentUser();
@@ -70,79 +74,94 @@ export function Layout() {
         >
           <nav
             aria-label="Main"
-            className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2"
+            className="mx-auto grid w-full max-w-[100rem] grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 px-4 py-1 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-3 sm:px-6 xl:px-8"
           >
             <Link
               to="/"
-              className="mr-auto inline-flex min-h-11 items-center gap-2 font-display text-lg font-semibold tracking-wide uppercase"
+              className="col-start-1 row-start-1 inline-flex min-h-11 min-w-0 items-center gap-2 font-display text-sm font-semibold uppercase tracking-wide sm:text-base"
             >
-              <img src="/tailors-tac-mark.png" alt="" width={36} height={36} className="size-9" />
-              <span>
+              <img
+                src="/tailors-tac-mark.png"
+                alt=""
+                width={36}
+                height={36}
+                className="size-7 shrink-0 sm:size-8"
+              />
+              <span className="whitespace-nowrap">
                 <span className="text-navy">Tailor’s</span> <span className="text-sky">Tack</span>
               </span>
             </Link>
-            {!online && (
-              <span
-                role="status"
-                className="rounded-md border border-amber-700/30 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950"
-              >
-                Offline — changes requiring internet are unavailable
-              </span>
-            )}
             {user && (
               <>
-                {/* Projects and uploads need the internet; offline, her saved copies are all there is. */}
-                {online ? (
-                  <>
-                    <NavLink to="/projects" className={navLink}>
-                      Projects
-                    </NavLink>
-                    <NavLink to="/patterns/new" className={navLink}>
-                      Add PDF
-                    </NavLink>
-                  </>
-                ) : (
+                {/* Library stays available offline; the other destinations require the server. */}
+                <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-t border-line py-0.5 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:justify-center sm:border-0 sm:py-0">
                   <NavLink to="/patterns" end className={navLink}>
-                    My library
+                    Library
                   </NavLink>
-                )}
-                <span className="px-2 text-sm text-muted">
-                  {online ? "Signed in as" : "Offline reader:"} {user.username}
-                </span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="px-3 transition-transform active:scale-[0.97]"
-                  aria-busy={signOut.isPending}
-                  disabled={signOut.isPending || !online}
-                  onClick={() => {
-                    const continueSignOut = () => {
-                      signOut.mutate();
-                    };
-
-                    const guardedSignOut = signOutHandlerRef.current;
-
-                    if (guardedSignOut) {
-                      guardedSignOut(continueSignOut);
-                      return;
-                    }
-
-                    continueSignOut();
-                  }}
-                >
-                  <span aria-live="polite">
-                    {signOut.isPending
-                      ? "Signing out…"
-                      : online
-                        ? "Sign out"
-                        : "Reconnect to sign out"}
+                  {online && (
+                    <>
+                      <NavLink to="/projects" className={navLink}>
+                        Projects
+                      </NavLink>
+                      <NavLink to="/patterns/new" className={navLink}>
+                        Add PDF
+                      </NavLink>
+                    </>
+                  )}
+                </div>
+                <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-2 sm:col-start-3">
+                  <span className="hidden whitespace-nowrap text-sm text-muted xl:inline">
+                    {online ? "Signed in as" : "Offline reader:"} {user.username}
                   </span>
-                </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="!min-h-10 !px-3 text-sm transition-transform active:scale-[0.97]"
+                    aria-busy={signOut.isPending}
+                    disabled={signOut.isPending || !online}
+                    onClick={() => {
+                      const continueSignOut = () => {
+                        signOut.mutate();
+                      };
+                      const guardedSignOut = signOutHandlerRef.current;
+                      if (guardedSignOut) {
+                        guardedSignOut(continueSignOut);
+                        return;
+                      }
+                      continueSignOut();
+                    }}
+                  >
+                    <span aria-live="polite">
+                      {signOut.isPending
+                        ? "Signing out…"
+                        : online
+                          ? "Sign out"
+                          : "Reconnect to sign out"}
+                    </span>
+                  </Button>
+                </div>
               </>
+            )}
+            {!online && (
+              <div
+                role="status"
+                className="col-span-2 row-start-3 flex min-w-0 items-center gap-2 rounded-xl border border-amber-600/25 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-950 sm:col-span-3 sm:row-start-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-600/15 text-amber-800"
+                >
+                  !
+                </span>
+                <span className="font-semibold">Offline mode</span>
+                <span className="min-w-0 text-amber-900/80">
+                  Saved PDFs are readable; editing resumes when connected.
+                </span>
+              </div>
             )}
           </nav>
         </header>
-        <main className="mx-auto max-w-4xl px-4 py-8">
+        <main className="mx-auto w-full max-w-[100rem] px-4 py-4 sm:px-6 sm:py-6 xl:px-8">
           {signOut.isError && (
             <p role="alert" className="mb-4">
               {errorMessage(signOut.error)}

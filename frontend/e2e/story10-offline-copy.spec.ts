@@ -44,7 +44,7 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   const unique = Date.now().toString(36);
   await page.goto("/");
   await page.getByRole("link", { name: "Create an account" }).click();
-  await page.getByLabel("Username").fill(`offline_${unique}`);
+  await page.getByLabel("Username").pressSequentially(`offline_${unique}`);
   await page.getByLabel("Email").fill(`offline_${unique}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
