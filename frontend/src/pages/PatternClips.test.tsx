@@ -30,6 +30,7 @@ function seedOwnPatterns(count = 1): void {
 async function openClipsView(user: UserEvent, patternId = PATTERN_A) {
   renderRoute(`/patterns/${String(patternId)}`);
   await user.click(await screen.findByRole("button", { name: "Clips" }));
+  await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 }
 
 /** Click a clip on the board to open its options. Returns them. */
@@ -96,6 +97,7 @@ describe("Switching between the PDF and Clips", () => {
     expect(screen.getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 
     expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
     expect(screen.queryByRole("figure")).not.toBeInTheDocument();
@@ -115,6 +117,7 @@ describe("Switching between the PDF and Clips", () => {
     renderRoute(`/patterns/${String(PATTERN_A)}`);
 
     await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -144,6 +147,40 @@ describe("Switching between the PDF and Clips", () => {
 });
 
 describe("Clips view", () => {
+  it("opens pattern clips in List View every time, without disturbing whiteboard positions", async () => {
+    seedOwnPatterns();
+    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN_A)}`);
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("list", { name: "Pattern clips" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Whiteboard" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    expect(screen.getByRole("group", { name: "Details for Yardage" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
+    const board = screen.getByRole("list", { name: "Whiteboard" });
+    expect(board).toBeVisible();
+    expect(within(board).getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Clips" }));
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("list", { name: "Pattern clips" })).toBeVisible();
+  });
+
+  it("opens a clip's source page from its list details", async () => {
+    seedOwnPatterns();
+    seedClip(PATTERN_A, { title: "Collar", page_number: 3 });
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN_A)}`);
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(await screen.findByRole("button", { name: "Collar, page 3" }));
+    await user.click(screen.getByRole("button", { name: /^Show in PDF$/ }));
+    expect(await screen.findByRole("figure", { name: "Page 3 of 3" })).toBeVisible();
+  });
+
   it("shows a loading message while the clips load", async () => {
     seedOwnPatterns();
     server.use(
@@ -448,6 +485,7 @@ describe("Making a clip", () => {
 
     // A new clip waits in the sidebar; it isn't put on the board for her.
     await user.click(screen.getByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(
       within(await savedList()).getByRole("button", { name: "Add Yardage to board" }),
     ).toBeVisible();

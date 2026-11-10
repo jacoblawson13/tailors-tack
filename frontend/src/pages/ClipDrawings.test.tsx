@@ -75,6 +75,7 @@ describe("Drawings in clips", () => {
     await user.click(screen.getByRole("button", { name: "Save clip" }));
     await screen.findByText("Clip saved. Switch to Clips to see it.");
     await user.click(screen.getByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     const saved = await screen.findByRole("list", { name: "Saved clips" });
 
     // The side bar's picture is hidden from screen readers, which use "Add to board".
@@ -95,6 +96,7 @@ describe("Drawings in clips", () => {
     renderRoute(`/patterns/${String(PATTERN)}`);
 
     await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     const clip = await screen.findByRole("button", { name: "Yardage, page 1" });
 
     const drawings = await within(clip).findByRole("img", {
@@ -111,6 +113,7 @@ describe("Drawings in clips", () => {
     renderRoute(`/patterns/${String(PATTERN)}`);
 
     await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     const clip = await screen.findByRole("button", { name: "Yardage, page 1" });
 
     expect(

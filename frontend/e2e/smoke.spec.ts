@@ -87,6 +87,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
     // A new clip waits in the sidebar; she drags it onto the board.
     await page.getByRole("button", { name: "Clips" }).click();
+    await page.getByRole("button", { name: "Whiteboard" }).click();
     await expect(page.getByRole("button", { name: "Add Yardage to board" })).toBeVisible();
     const picture = page.getByTitle("Drag Yardage onto the board");
     await picture.scrollIntoViewIfNeeded();
@@ -122,6 +123,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
+    await page.getByRole("button", { name: "Whiteboard" }).click();
     await expect(spot).toHaveCSS("left", `${String(left + 200)}px`);
     await page.getByRole("button", { name: "My library" }).click();
     await page

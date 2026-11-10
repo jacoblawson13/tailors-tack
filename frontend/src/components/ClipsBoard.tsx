@@ -137,6 +137,169 @@ export function ClipsBoard({
   );
 }
 
+/**
+ * Read-first alternative to the Whiteboard. Clips remain owned by their pattern;
+ * this view never edits or resets saved whiteboard positions.
+ */
+export function ClipsList({
+  doc,
+  patternId,
+  restoreClipId = null,
+  onShowInPdf,
+}: {
+  doc: PdfDocument;
+  patternId: number;
+  restoreClipId?: number | null;
+  onShowInPdf: (clip: Clip) => void;
+}) {
+  const clips = useClips(patternId);
+  if (clips.isPending)
+    return (
+      <p role="status" className="text-muted">
+        Loading clips…
+      </p>
+    );
+  if (clips.isError) {
+    return (
+      <div role="alert" className="space-y-3">
+        <p>We couldn’t load the clips. {errorMessage(clips.error)}</p>
+        <Button
+          variant="secondary"
+          disabled={clips.isRefetching}
+          onClick={() => void clips.refetch()}
+        >
+          {clips.isRefetching ? "Trying again…" : "Try again"}
+        </Button>
+      </div>
+    );
+  }
+  if (clips.data.items.length === 0) {
+    return (
+      <section aria-labelledby="no-clips-heading" className="rounded-md bg-white p-6 shadow-sm">
+        <h2 id="no-clips-heading" className="text-lg font-semibold">
+          No clips yet
+        </h2>
+        <p className="mt-2">
+          Switch to the PDF, press “Clip an area”, and drag over the part of a page you want to
+          keep.
+        </p>
+      </section>
+    );
+  }
+  return (
+    <PatternClipList
+      doc={doc}
+      clips={clips.data.items}
+      restoreClipId={restoreClipId}
+      onShowInPdf={onShowInPdf}
+    />
+  );
+}
+
+function PatternClipList({
+  doc,
+  clips,
+  restoreClipId,
+  onShowInPdf,
+}: {
+  doc: PdfDocument;
+  clips: Clip[];
+  restoreClipId: number | null;
+  onShowInPdf: (clip: Clip) => void;
+}) {
+  const { pages, failed } = usePages(
+    doc,
+    clips.map((clip) => clip.page_number),
+  );
+  const [selected, setSelected] = useState<number | null>(restoreClipId);
+  const selectedButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (restoreClipId === null) return;
+    selectedButton.current?.scrollIntoView({ block: "nearest" });
+    selectedButton.current?.focus({ preventScroll: true });
+  }, [restoreClipId]);
+  return (
+    <section aria-label="Pattern clip list" className="space-y-3">
+      <p className="text-sm text-muted">
+        {String(clips.length)} saved clips for this pattern. Select a clip to view its details.
+      </p>
+      <ul aria-label="Pattern clips" className="grid gap-3 md:grid-cols-2">
+        {clips.map((clip) => {
+          const name = clip.title ?? "Untitled clip";
+          const page = pages.get(clip.page_number) ?? null;
+          const printed = clipSize(clip, page ?? LETTER);
+          const width = Math.min(printed.width, 180);
+          const size = resizeTo(printed, width);
+          const open = selected === clip.id;
+          return (
+            <li
+              key={clip.id}
+              className="min-w-0 rounded-xl border border-line bg-white p-3 shadow-sm"
+            >
+              <button
+                ref={clip.id === restoreClipId ? selectedButton : undefined}
+                type="button"
+                aria-label={`${name}, page ${String(clip.page_number)}`}
+                aria-expanded={open}
+                aria-controls={`clip-details-${String(clip.id)}`}
+                className="flex min-h-28 w-full items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-thread"
+                onClick={() => {
+                  setSelected(open ? null : clip.id);
+                }}
+              >
+                <span className="max-w-[45%] shrink-0 overflow-hidden rounded border border-line">
+                  <ClipPicture
+                    clip={clip}
+                    page={page}
+                    pageFailed={failed.has(clip.page_number)}
+                    size={size}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold break-words">{name}</span>
+                  <span className="block text-sm text-muted">Page {String(clip.page_number)}</span>
+                  <span className="block text-sm text-muted break-words">
+                    {clip.tags.length ? clip.tags.join(", ") : "No tags"}
+                  </span>
+                </span>
+              </button>
+              {open && (
+                <div
+                  id={`clip-details-${String(clip.id)}`}
+                  role="group"
+                  aria-label={`Details for ${name}`}
+                  className="mt-3 border-t border-line pt-3"
+                >
+                  <p className="text-sm">
+                    Source: page {String(clip.page_number)} of this pattern.
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button
+                      onClick={() => {
+                        onShowInPdf(clip);
+                      }}
+                    >
+                      Show in PDF
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setSelected(null);
+                      }}
+                    >
+                      Close details
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** The pages the clips come from, keyed by page number, as each one loads. */
 function usePages(doc: PdfDocument, pageNumbers: readonly number[]) {
   const [pages, setPages] = useState<ReadonlyMap<number, PdfPage>>(new Map());

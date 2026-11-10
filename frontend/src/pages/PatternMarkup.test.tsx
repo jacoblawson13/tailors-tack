@@ -466,8 +466,14 @@ describe("Drawing with the pen", () => {
           touches: [one, { ...two, clientX: 300 }],
         });
       });
-      await user.click(screen.getByRole("button", { name: "More" }));
-      expect(screen.getByText("200%")).toBeVisible();
+      // The old canvas and page layout stay unchanged throughout the gesture.
+      // Zoom is committed and the PDF is rerendered only after fingers lift.
+      const stack = figure.parentElement as HTMLElement;
+      await waitFor(() => {
+        expect(stack.style.transform).toMatch(/^translate3d\(.+\) scale\(2\)$/);
+      });
+      expect(figure).toHaveStyle({ width: "100%" });
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("2");
       expect(screen.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
 
       act(() => {
@@ -480,6 +486,9 @@ describe("Drawing with the pen", () => {
         });
       });
       expect(liveStrokes(PATTERN)).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "More" }));
+      expect(screen.getByText("200%")).toBeVisible();
+      expect(stack.style.transform).toBe("");
       expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("5");
 
       // As soon as both fingers have lifted, an ordinary new stroke works again.
@@ -518,6 +527,15 @@ describe("Drawing with the pen", () => {
           ],
         });
       });
+      // Moving the fingers updates a compositor transform, not scroll position.
+      await waitFor(() => {
+        expect((figure.parentElement as HTMLElement).style.transform).toContain("scale(1)");
+      });
+      expect(scrolling.scrollLeft).toBe(100);
+      expect(scrollSpy).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
       expect(scrolling.scrollLeft).toBe(80);
       expect(scrollSpy).toHaveBeenCalledWith({ top: -25 });
       expect(screen.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
@@ -528,6 +546,211 @@ describe("Drawing with the pen", () => {
       });
       scrollSpy.mockRestore();
     }
+  });
+
+  it("allows panning and zooming together without resizing the PDF layout until release", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const viewport = screen.getByRole("region", { name: "PDF pages" });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const a = { identifier: 5, clientX: 100, clientY: 200 };
+    const b = { identifier: 9, clientX: 200, clientY: 200 };
+    try {
+      act(() => {
+        fireEvent.touchStart(page, { touches: [a, b] });
+        fireEvent.touchMove(page, {
+          touches: [
+            { ...b, clientX: 300, clientY: 240 },
+            { ...a, clientY: 240 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect((figure.parentElement as HTMLElement).style.transform).toMatch(
+          /^translate3d\(.+\) scale\(2\)$/,
+        );
+      });
+      expect(figure).toHaveStyle({ width: "100%" });
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("2");
+      // The browser is not asked to scroll or resize the PDF while pinching.
+      expect(scrollSpy).not.toHaveBeenCalled();
+      expect(viewport).toBeInTheDocument();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(figure).toHaveStyle({ width: "200%" });
+      expect((figure.parentElement as HTMLElement).style.transform).toBe("");
+      expect(liveStrokes(PATTERN)).toEqual([]);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("uses a stable origin across successive pinch frames instead of feeding transformed bounds back in", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const stack = figure.parentElement as HTMLElement;
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 230 },
+            { identifier: 2, clientX: 300, clientY: 230 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect(stack.style.transform).toContain("scale(2)");
+      });
+      const first = stack.style.transform;
+      act(() => {
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 110, clientY: 230 },
+            { identifier: 2, clientX: 310, clientY: 230 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect(stack.style.transform).not.toBe(first);
+      });
+      expect(stack.style.transform).toContain("scale(2)");
+      expect(scrollSpy).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(stack.style.transform).toBe("");
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("treats slight finger-spacing drift as scrolling rather than unintended zoom", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 120, clientY: 280 },
+            { identifier: 2, clientX: 222, clientY: 280 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect((figure.parentElement as HTMLElement).style.transform).toContain("scale(1)");
+      });
+      expect(scrollSpy).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(scrollSpy).toHaveBeenCalledWith({ top: -80 });
+      expect(figure).toHaveStyle({ width: "100%" });
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("2");
+      expect(liveStrokes(PATTERN)).toEqual([]);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("keeps the full horizontal scroll range available while pinching an already enlarged page", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    const stack = figure.parentElement as HTMLElement;
+    const frame = stack.parentElement as HTMLElement;
+    Object.defineProperty(stack, "scrollWidth", { configurable: true, value: 1200 });
+    placeOnScreen(stack, { left: 0, top: 0, width: 600, height: 1200 });
+    placeOnScreen(figure, { left: 0, top: 0, width: 600, height: 1200 });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 50, clientY: 200 },
+            { identifier: 2, clientX: 250, clientY: 200 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect(stack.style.transform).toMatch(/^translate3d\(.+\) scale\(2\)$/);
+      });
+      // No spacer resize while the fingers move; the final PDF gets the full
+      // enlarged scroll area after the gesture commits.
+      expect(frame.style.width).toBe("");
+      expect(figure).toHaveStyle({ width: "100%" });
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(frame.style.width).toBe("");
+      expect(figure).toHaveStyle({ width: "200%" });
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("does not resume one-finger drawing until the last finger has lifted", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    act(() => {
+      fireEvent.touchStart(page, {
+        touches: [
+          { identifier: 1, clientX: 100, clientY: 200 },
+          { identifier: 2, clientX: 200, clientY: 200 },
+        ],
+      });
+      fireEvent.touchEnd(page, {
+        touches: [{ identifier: 1, clientX: 100, clientY: 200 }],
+      });
+    });
+    fireEvent.pointerDown(page, { pointerId: 3, pointerType: "touch", clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(page, { pointerId: 3, pointerType: "touch", clientX: 100, clientY: 100 });
+    expect(drawingsOn(1)).not.toBeInTheDocument();
+    act(() => {
+      fireEvent.touchEnd(page, { touches: [] });
+    });
+    fireEvent.pointerDown(page, { pointerId: 4, pointerType: "touch", clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(page, { pointerId: 4, pointerType: "touch", clientX: 100, clientY: 100 });
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    });
   });
 
   it("does not erase a saved stroke when a second finger turns touch erasing into a pinch", async () => {
