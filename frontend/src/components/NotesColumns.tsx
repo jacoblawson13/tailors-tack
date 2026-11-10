@@ -16,6 +16,7 @@ import { Alert } from "./Alert";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { ConfirmPanel } from "./ConfirmPanel";
+import { EditSizeDialog } from "./EditSizeDialog";
 import { FieldError, fieldClasses } from "./TextField";
 
 /** What she is doing in the notes. Every step but browsing belongs to one page. */
@@ -87,6 +88,8 @@ export function NotesColumns({
     null,
   );
   const [assigning, setAssigning] = useState(false);
+  const [sizeProjectId, setSizeProjectId] = useState<number | null>(null);
+  const [sizeMessage, setSizeMessage] = useState("");
   const [chosenTab, setChosenTab] = useState<Tab | null>(null);
   // Turning Edit notes off (or going offline) drops a half-finished step.
   const [couldEdit, setCouldEdit] = useState(canEdit);
@@ -295,14 +298,39 @@ export function NotesColumns({
             {project ? `${project.name} notes` : "Project notes"}
           </h2>
         </div>
-        {projectList.length > 1 && project && (
-          <ProjectPicker
-            projects={projectList}
-            selectedId={project.id}
-            onSelect={(projectId) => {
-              selectProject(projectId);
-            }}
-          />
+        {project && (
+          <>
+            <ProjectPicker
+              projects={projectList}
+              selectedId={project.id}
+              onSelect={(projectId) => {
+                selectProject(projectId);
+                setSizeMessage("");
+              }}
+            />
+            <div className="mt-2 rounded-lg border border-line bg-wash/30 p-2 text-sm">
+              <p>
+                Selected size: <strong>{project.size ?? "Not recorded"}</strong>
+              </p>
+              {online && (
+                <Button
+                  variant="secondary"
+                  className="mt-2 !min-h-9 !px-2 text-xs"
+                  onClick={() => {
+                    setSizeMessage("");
+                    setSizeProjectId(project.id);
+                  }}
+                >
+                  Change selected size
+                </Button>
+              )}
+              {sizeMessage && (
+                <p role="status" className="mt-2">
+                  {sizeMessage}
+                </p>
+              )}
+            </div>
+          </>
         )}
         <p className="text-sm text-muted">
           {project ? `Only for this project · page ${pageLabel}` : `Page ${pageLabel}`}
@@ -397,6 +425,22 @@ export function NotesColumns({
         {!online && <p className="mt-4 text-sm text-muted">Notes are read-only while offline.</p>}
       </aside>
 
+      {sizeProjectId !== null && projectList.find((p) => p.id === sizeProjectId) && (
+        <EditSizeDialog
+          projectId={sizeProjectId}
+          projectName={projectList.find((p) => p.id === sizeProjectId)?.name ?? "Project"}
+          patternId={patternId}
+          patternTitle={pattern.data?.title ?? "this pattern"}
+          size={projectList.find((p) => p.id === sizeProjectId)?.size ?? null}
+          onClose={() => {
+            setSizeProjectId(null);
+          }}
+          onSaved={(message) => {
+            setSizeProjectId(null);
+            setSizeMessage(message);
+          }}
+        />
+      )}
       {assigning && (
         <AssignProjectsDialog
           patternId={patternId}

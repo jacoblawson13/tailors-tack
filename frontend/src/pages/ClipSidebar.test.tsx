@@ -19,6 +19,7 @@ function seedOwnPattern(): void {
 async function openBoard(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN)}`);
   await user.click(await screen.findByRole("button", { name: "Clips" }));
+  await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 }
 
 const savedList = () => screen.findByRole("list", { name: "Saved clips" });

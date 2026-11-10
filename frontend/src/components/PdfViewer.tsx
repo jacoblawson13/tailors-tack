@@ -27,7 +27,7 @@ import { useInView } from "../lib/useInView";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
-import { ClipsBoard } from "./ClipsBoard";
+import { ClipsBoard, ClipsList } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
 import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
 import { NotesColumns } from "./NotesColumns";
@@ -71,6 +71,17 @@ const DEFAULT_ERASER_SIZE = 24;
 
 /** One reversible edit, including its saved replacement fragments. */
 type MarkupAction = { removed: Stroke[]; added: Stroke[] };
+
+// The pinch preview owns only these inline styles. Clear them together when a
+// gesture ends, is cancelled, or the viewer unmounts.
+function clearGesturePreview(frame: HTMLElement, stack: HTMLElement): void {
+  stack.style.removeProperty("width");
+  stack.style.removeProperty("transform");
+  stack.style.removeProperty("transform-origin");
+  stack.style.removeProperty("will-change");
+  frame.style.removeProperty("width");
+  frame.style.removeProperty("height");
+}
 
 type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { status: "failed" };
 
@@ -229,6 +240,9 @@ function Workspace({
   });
   // The whiteboard clip to bring back into view when the board next opens.
   const [restoreClipId, setRestoreClipId] = useState<number | null>(null);
+  // Opening Clips always starts in List View. Whiteboard placement remains saved
+  // by the existing API independently of this temporary display preference.
+  const [clipLayout, setClipLayout] = useState<"list" | "whiteboard">("list");
   const [view, setView] = useState<"pdf" | "clips">(() =>
     target ? "pdf" : readViewerView(patternId),
   );
@@ -282,6 +296,7 @@ function Workspace({
     setTarget(null);
     setReturnTo(null);
     setRestoreClipId(back.clipId);
+    setClipLayout("list");
     setView("clips");
   }
 
@@ -289,6 +304,7 @@ function Workspace({
   const offerBack = returnTo && (returnTo.to === "library" || online) ? returnTo : null;
 
   function showClips() {
+    setClipLayout("list");
     setView("clips");
     // Coming back to the PDF resumes where she was, not at the last clip.
     setTarget(null);
@@ -335,16 +351,49 @@ function Workspace({
           onPageChange={onPageChange}
         />
       ) : (
-        <ClipsBoard
-          doc={doc}
-          patternId={patternId}
-          restoreClipId={restoreClipId}
-          onShowInPdf={(clip) => {
-            setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
-            setReturnTo({ to: "board", clipId: clip.id });
-            setView("pdf");
-          }}
-        />
+        <div>
+          <div role="group" aria-label="Clip layout" className="mb-4 flex gap-2">
+            <ViewButton
+              pressed={clipLayout === "list"}
+              onClick={() => {
+                setClipLayout("list");
+              }}
+            >
+              List
+            </ViewButton>
+            <ViewButton
+              pressed={clipLayout === "whiteboard"}
+              onClick={() => {
+                setClipLayout("whiteboard");
+              }}
+            >
+              Whiteboard
+            </ViewButton>
+          </div>
+          {clipLayout === "list" ? (
+            <ClipsList
+              doc={doc}
+              patternId={patternId}
+              restoreClipId={restoreClipId}
+              onShowInPdf={(clip) => {
+                setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
+                setReturnTo({ to: "board", clipId: clip.id });
+                setView("pdf");
+              }}
+            />
+          ) : (
+            <ClipsBoard
+              doc={doc}
+              patternId={patternId}
+              restoreClipId={restoreClipId}
+              onShowInPdf={(clip) => {
+                setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
+                setReturnTo({ to: "board", clipId: clip.id });
+                setView("pdf");
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   );
@@ -484,12 +533,34 @@ function PdfPages({
     zoomRef.current = zoomLevel;
   }, [zoomLevel]);
   const viewportRef = useRef<HTMLDivElement>(null);
+  // A fixed-size page stack can be scaled on the compositor without changing the
+  // page layout or asking PDF.js to draw a new bitmap for every touchmove.
+  const gestureFrameRef = useRef<HTMLDivElement>(null);
+  const pageStackRef = useRef<HTMLDivElement>(null);
   const navigation = useRef({ active: false, version: 0 });
   const [gestureVersion, setGestureVersion] = useState(0);
+  const currentPageRef = useRef(current);
+  useLayoutEffect(() => {
+    currentPageRef.current = current;
+  }, [current]);
   const pinch = useRef<{
+    fingerIds: [number, number];
+    pinching: boolean;
     distance: number;
     startZoom: number;
     lastLevel: number;
+    figure: HTMLElement;
+    x: number;
+    y: number;
+    targetX: number;
+    targetY: number;
+    stackLeft: number;
+    stackTop: number;
+    anchorX: number;
+    anchorY: number;
+  } | null>(null);
+  // The anchor is restored after React lays out the final zoom, not on each move.
+  const zoomCommitAnchor = useRef<{
     figure: HTMLElement;
     x: number;
     y: number;
@@ -817,21 +888,53 @@ function PdfPages({
     setRasterZoom(zoomAtLevel(level));
   }
 
-  // Native non-passive touch listeners are necessary on Safari: React's delegated
-  // touch events may be passive, and a two-finger gesture must prevent browser zoom.
+  // Safari's delegated React touch events can be passive. A touch-none drawing
+  // surface also cannot switch itself to native two-finger scrolling mid-gesture:
+  // touch-action is decided when the first finger lands. Handle two fingers here,
+  // on the reader, while leaving one-finger pointer drawing to MarkupLayer.
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
+    const frame = gestureFrameRef.current;
+    const stack = pageStackRef.current;
+    if (!viewport || !frame || !stack) return;
+    let frameId: number | null = null;
     const midpoint = (a: Touch, b: Touch) => ({
       x: (a.clientX + b.clientX) / 2,
       y: (a.clientY + b.clientY) / 2,
     });
     const distance = (a: Touch, b: Touch) =>
       Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    const panToAnchor = (session: NonNullable<typeof pinch.current>) => {
-      const rect = session.figure.getBoundingClientRect();
-      viewport.scrollLeft += rect.left + rect.width * session.x - session.targetX;
-      window.scrollBy({ top: rect.top + rect.height * session.y - session.targetY });
+    const touchPair = (event: TouchEvent, ids: [number, number]) => {
+      const touches = Array.from(event.touches);
+      const a = touches.find((touch) => touch.identifier === ids[0]);
+      const b = touches.find((touch) => touch.identifier === ids[1]);
+      return a && b ? ([a, b] as const) : null;
+    };
+    const paint = () => {
+      frameId = null;
+      const session = pinch.current;
+      if (!session) return;
+      const factor = zoomAtLevel(session.lastLevel) / session.startZoom;
+      // Pan and zoom in ONE compositor transform relative to the geometry
+      // captured at touchstart. Re-measuring a transformed figure, resizing its
+      // spacer, and scrolling the page on each frame creates a feedback loop in
+      // Safari (visibly shaking the canvas under the user's fingers).
+      const dx = session.targetX - session.stackLeft - session.anchorX * factor;
+      const dy = session.targetY - session.stackTop - session.anchorY * factor;
+      stack.style.transform = `translate3d(${String(dx)}px, ${String(dy)}px, 0) scale(${String(factor)})`;
+    };
+    const queuePaint = () => {
+      if (frameId !== null) return;
+      // Real browsers coalesce rapid touch events into one adjustment per frame.
+      // The synchronous path only exists for non-visual test environments.
+      if (typeof requestAnimationFrame === "function") frameId = requestAnimationFrame(paint);
+      else paint();
+    };
+    const flush = () => {
+      if (frameId === null) return;
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frameId);
+      frameId = null;
+      paint();
     };
     const start = (event: TouchEvent) => {
       if (event.touches.length < 2 || pinch.current) return;
@@ -844,75 +947,132 @@ function PdfPages({
         (typeof document.elementFromPoint === "function"
           ? document.elementFromPoint(middle.x, middle.y)?.closest("figure")
           : null) ??
-        figures.current.get(current)) as HTMLElement | null;
+        figures.current.get(currentPageRef.current)) as HTMLElement | null;
       if (!figure) return;
       const rect = figure.getBoundingClientRect();
+      const stackRect = stack.getBoundingClientRect();
+      const layoutWidth = stackRect.width || viewport.clientWidth || 1;
+      const startZoom = zoomAtLevel(zoomRef.current);
       pinch.current = {
+        fingerIds: [a.identifier, b.identifier],
+        pinching: false,
         distance: Math.max(distance(a, b), 1),
-        startZoom: zoomAtLevel(zoomRef.current),
+        startZoom,
         lastLevel: zoomRef.current,
         figure,
         x: rect.width ? (middle.x - rect.left) / rect.width : 0.5,
         y: rect.height ? (middle.y - rect.top) / rect.height : 0.5,
         targetX: middle.x,
         targetY: middle.y,
+        stackLeft: stackRect.left,
+        stackTop: stackRect.top,
+        anchorX: middle.x - stackRect.left,
+        anchorY: middle.y - stackRect.top,
       };
+      // Lock the underlying drawing and clipping pointers before the second
+      // finger can cause a pointerup/lostcapture to save an unfinished edit.
       navigation.current.active = true;
       navigation.current.version += 1;
       setGestureVersion(navigation.current.version);
+      stack.style.width = `${String(layoutWidth)}px`;
+      stack.style.transformOrigin = "top left";
+      stack.style.willChange = "transform";
       if (event.cancelable) event.preventDefault();
     };
     const move = (event: TouchEvent) => {
-      // Safari can coalesce a second-finger touchstart into the next move.
-      // Recover it in reading, Clip and Draw modes rather than losing the pinch.
       if (!pinch.current && event.touches.length >= 2) start(event);
       const session = pinch.current;
       if (!session || event.touches.length < 2) {
+        // Do not restart a stroke until *all* fingers have lifted.
         if (navigation.current.active && event.cancelable) event.preventDefault();
         return;
       }
-      const a = event.touches[0];
-      const b = event.touches[1];
-      if (!a || !b) return;
+      const pair = touchPair(event, session.fingerIds);
+      if (!pair) {
+        if (event.cancelable) event.preventDefault();
+        return;
+      }
       if (event.cancelable) event.preventDefault();
-      const middle = midpoint(a, b);
+      const middle = midpoint(pair[0], pair[1]);
       session.targetX = middle.x;
       session.targetY = middle.y;
-      const level = levelForZoom(session.startZoom * (distance(a, b) / session.distance));
-      session.lastLevel = level;
-      // Pure panning at constant scale also needs to reposition the PDF.
-      if (Math.abs(level - zoomRef.current) < 0.0001) panToAnchor(session);
-      else setZoomLevel(level);
+      const ratio = distance(pair[0], pair[1]) / session.distance;
+      // Two fingers moving together should scroll, not accidentally zoom from
+      // small changes in finger spacing. Once an intentional pinch begins, its
+      // scale remains continuous even if the fingers move back toward each other.
+      if (Math.abs(ratio - 1) > 0.03) session.pinching = true;
+      session.lastLevel = session.pinching
+        ? levelForZoom(session.startZoom * ratio)
+        : zoomRef.current;
+      queuePaint();
     };
     const end = (event: TouchEvent) => {
       if (event.touches.length < 2 && pinch.current) {
-        setRasterZoom(zoomAtLevel(pinch.current.lastLevel));
+        flush();
+        const session = pinch.current;
         pinch.current = null;
+        const anchor = {
+          figure: session.figure,
+          x: session.x,
+          y: session.y,
+          targetX: session.targetX,
+          targetY: session.targetY,
+        };
+        if (Math.abs(session.lastLevel - zoomRef.current) > 0.0001) {
+          zoomCommitAnchor.current = anchor;
+          // Exactly one React layout update and one high-resolution PDF render,
+          // after the fingers lift instead of on every touchmove.
+          setZoomLevel(session.lastLevel);
+          setRasterZoom(zoomAtLevel(session.lastLevel));
+        } else {
+          // Pure two-finger panning follows the same stable visual transform;
+          // transfer the offset to real scrolling only after fingers lift.
+          clearGesturePreview(frame, stack);
+          const rect = anchor.figure.getBoundingClientRect();
+          viewport.scrollLeft += rect.left + rect.width * anchor.x - anchor.targetX;
+          window.scrollBy({ top: rect.top + rect.height * anchor.y - anchor.targetY });
+        }
       }
-      // The last remaining finger must lift before drawing can start again.
       if (event.touches.length === 0) navigation.current.active = false;
+    };
+    // iOS Safari also fires its legacy gesture events. Prevent page-level zoom
+    // in the PDF region so the browser never competes with the reader's zoom.
+    const preventNativePinch = (event: Event) => {
+      if (event.cancelable) event.preventDefault();
     };
     viewport.addEventListener("touchstart", start, { passive: false, capture: true });
     viewport.addEventListener("touchmove", move, { passive: false, capture: true });
     viewport.addEventListener("touchend", end, { capture: true });
     viewport.addEventListener("touchcancel", end, { capture: true });
+    viewport.addEventListener("gesturestart", preventNativePinch, { passive: false });
+    viewport.addEventListener("gesturechange", preventNativePinch, { passive: false });
     return () => {
+      if (frameId !== null && typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(frameId);
+      pinch.current = null;
+      clearGesturePreview(frame, stack);
       viewport.removeEventListener("touchstart", start, true);
       viewport.removeEventListener("touchmove", move, true);
       viewport.removeEventListener("touchend", end, true);
       viewport.removeEventListener("touchcancel", end, true);
+      viewport.removeEventListener("gesturestart", preventNativePinch);
+      viewport.removeEventListener("gesturechange", preventNativePinch);
     };
-  }, [current]);
+  }, []);
 
-  // Zooming changes every page's height, which would leave her somewhere else in the
-  // pattern. Before the browser paints, scroll the page she was reading back into view.
+  // Restore the exact point under the fingers after the final page widths have
+  // been laid out. This is one correction at gesture end, not repeated reflows.
   useLayoutEffect(() => {
-    const session = pinch.current;
-    if (session) {
-      const rect = session.figure.getBoundingClientRect();
-      const viewport = viewportRef.current;
-      if (viewport) viewport.scrollLeft += rect.left + rect.width * session.x - session.targetX;
-      window.scrollBy({ top: rect.top + rect.height * session.y - session.targetY });
+    const anchor = zoomCommitAnchor.current;
+    const viewport = viewportRef.current;
+    const frame = gestureFrameRef.current;
+    const stack = pageStackRef.current;
+    if (anchor && viewport && frame && stack) {
+      zoomCommitAnchor.current = null;
+      clearGesturePreview(frame, stack);
+      const rect = anchor.figure.getBoundingClientRect();
+      viewport.scrollLeft += rect.left + rect.width * anchor.x - anchor.targetX;
+      window.scrollBy({ top: rect.top + rect.height * anchor.y - anchor.targetY });
       return;
     }
     if (keepInView.current === null) return;
@@ -1454,100 +1614,104 @@ function PdfPages({
           ref={viewportRef}
           role="region"
           aria-label="PDF pages"
-          className={`mt-4 space-y-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] pb-[45dvh] lg:col-start-2 lg:row-start-1 lg:pb-2`}
+          className="mt-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] pb-[45dvh] lg:col-start-2 lg:row-start-1 lg:pb-2"
         >
-          {pageNumbers.map((pageNumber) => (
-            <PdfPageView
-              key={pageNumber}
-              doc={doc}
-              pageNumber={pageNumber}
-              pageCount={doc.pageCount}
-              placeholderAspect={aspect}
-              zoom={zoom}
-              rasterZoom={rasterZoom}
-              onCenterChange={onCenterChange}
-              registerFigure={registerFigure}
-              renderOverlay={(shape, near) => (
-                <MarkupLayer
-                  patternId={patternId}
+          <div ref={gestureFrameRef}>
+            <div ref={pageStackRef} className="space-y-4">
+              {pageNumbers.map((pageNumber) => (
+                <PdfPageView
+                  key={pageNumber}
+                  doc={doc}
                   pageNumber={pageNumber}
-                  shape={shape}
-                  near={near}
-                  tool={online && drawing ? tool : null}
-                  color={penColor}
-                  width={penWidth}
-                  eraserRadius={eraserSize / 2}
-                  sampleColorOnTap={pickFromPdf}
-                  onColorSampled={(sampled) => {
-                    selectPenColor(sampled);
-                    setTool("pen");
-                    setPickFromPdf(false);
-                    setShowPalette(false);
-                    setMarkupError(null);
-                  }}
-                  navigation={navigation}
-                  gestureVersion={gestureVersion}
-                  hintId={drawHintId}
-                  onDrawn={onDrawn}
-                  onErased={onErased}
-                  onError={setMarkupError}
-                  beginEdit={beginEdit}
-                  endEdit={endEdit}
-                />
-              )}
-            >
-              {outlinedClip?.page_number === pageNumber && (
-                <div
-                  ref={outlineRef}
-                  role="img"
-                  aria-label={`Where “${outlinedClip.title ?? "Untitled clip"}” was clipped`}
-                  // Dashed, not just coloured. The margins keep it clear of the sticky
-                  // toolbar and, on narrow screens, the notes sheet.
-                  className={`pointer-events-none absolute scroll-mt-32 rounded-sm border-4 border-dashed border-thread shadow-[0_0_0_2px_white] scroll-mb-[45dvh] lg:scroll-mb-0`}
-                  style={{
-                    left: `${String(outlinedClip.x * 100)}%`,
-                    top: `${String(outlinedClip.y * 100)}%`,
-                    width: `${String(outlinedClip.width * 100)}%`,
-                    height: `${String(outlinedClip.height * 100)}%`,
-                  }}
-                />
-              )}
-              {online && clipping && (
-                <ClipSelector
-                  pageNumber={pageNumber}
-                  region={selection?.pageNumber === pageNumber ? selection.region : null}
-                  hintId={clipHintId}
-                  navigation={navigation}
-                  gestureVersion={gestureVersion}
-                  onSelect={(region) => {
-                    // The arrow keys move the box; only a drag sends her on to the title.
-                    select(pageNumber, region, false);
-                  }}
-                  onDrawn={(region) => {
-                    select(pageNumber, region, true);
-                  }}
-                  onConfirm={() => {
-                    setFocusForm((n) => n + 1);
-                  }}
-                  onCancel={cancelSelection}
-                />
-              )}
-              {online && clipping && selection?.pageNumber === pageNumber && (
-                <ClipForm
-                  region={selection.region}
-                  focusRequest={focusForm}
-                  saving={createClip.isPending}
-                  serverError={
-                    createClip.isError
-                      ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
-                      : undefined
-                  }
-                  onSave={saveClip}
-                  onCancel={cancelSelection}
-                />
-              )}
-            </PdfPageView>
-          ))}
+                  pageCount={doc.pageCount}
+                  placeholderAspect={aspect}
+                  zoom={zoom}
+                  rasterZoom={rasterZoom}
+                  onCenterChange={onCenterChange}
+                  registerFigure={registerFigure}
+                  renderOverlay={(shape, near) => (
+                    <MarkupLayer
+                      patternId={patternId}
+                      pageNumber={pageNumber}
+                      shape={shape}
+                      near={near}
+                      tool={online && drawing ? tool : null}
+                      color={penColor}
+                      width={penWidth}
+                      eraserRadius={eraserSize / 2}
+                      sampleColorOnTap={pickFromPdf}
+                      onColorSampled={(sampled) => {
+                        selectPenColor(sampled);
+                        setTool("pen");
+                        setPickFromPdf(false);
+                        setShowPalette(false);
+                        setMarkupError(null);
+                      }}
+                      navigation={navigation}
+                      gestureVersion={gestureVersion}
+                      hintId={drawHintId}
+                      onDrawn={onDrawn}
+                      onErased={onErased}
+                      onError={setMarkupError}
+                      beginEdit={beginEdit}
+                      endEdit={endEdit}
+                    />
+                  )}
+                >
+                  {outlinedClip?.page_number === pageNumber && (
+                    <div
+                      ref={outlineRef}
+                      role="img"
+                      aria-label={`Where “${outlinedClip.title ?? "Untitled clip"}” was clipped`}
+                      // Dashed, not just coloured. The margins keep it clear of the sticky
+                      // toolbar and, on narrow screens, the notes sheet.
+                      className={`pointer-events-none absolute scroll-mt-32 rounded-sm border-4 border-dashed border-thread shadow-[0_0_0_2px_white] scroll-mb-[45dvh] lg:scroll-mb-0`}
+                      style={{
+                        left: `${String(outlinedClip.x * 100)}%`,
+                        top: `${String(outlinedClip.y * 100)}%`,
+                        width: `${String(outlinedClip.width * 100)}%`,
+                        height: `${String(outlinedClip.height * 100)}%`,
+                      }}
+                    />
+                  )}
+                  {online && clipping && (
+                    <ClipSelector
+                      pageNumber={pageNumber}
+                      region={selection?.pageNumber === pageNumber ? selection.region : null}
+                      hintId={clipHintId}
+                      navigation={navigation}
+                      gestureVersion={gestureVersion}
+                      onSelect={(region) => {
+                        // The arrow keys move the box; only a drag sends her on to the title.
+                        select(pageNumber, region, false);
+                      }}
+                      onDrawn={(region) => {
+                        select(pageNumber, region, true);
+                      }}
+                      onConfirm={() => {
+                        setFocusForm((n) => n + 1);
+                      }}
+                      onCancel={cancelSelection}
+                    />
+                  )}
+                  {online && clipping && selection?.pageNumber === pageNumber && (
+                    <ClipForm
+                      region={selection.region}
+                      focusRequest={focusForm}
+                      saving={createClip.isPending}
+                      serverError={
+                        createClip.isError
+                          ? `The clip wasn’t saved. ${errorMessage(createClip.error)}`
+                          : undefined
+                      }
+                      onSave={saveClip}
+                      onCancel={cancelSelection}
+                    />
+                  )}
+                </PdfPageView>
+              ))}
+            </div>
+          </div>
         </div>
         {/* The sheet sits above the sticky toolbar (z-40): while the toolbar is still in
             the page flow it can lie across the sheet, which would hide the sheet's

@@ -137,6 +137,29 @@ describe("Changing the size on a pattern's project card (product owner feedback)
     seedFiled(linen.id, PATTERN, "12");
   }
 
+  it("edits the selected project's size directly below its reader project picker", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const project = seedOwnProject(owner.id, { name: "Summer dress" });
+    seedFiled(project.id, PATTERN, "12");
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    const projectNotes = await screen.findByRole("complementary", {
+      name: /Summer dress notes, page 1/,
+    });
+    expect(within(projectNotes).getByLabelText("Project")).toHaveValue(String(project.id));
+    expect(within(projectNotes).getByText("Selected size:").parentElement).toHaveTextContent("12");
+    await user.click(within(projectNotes).getByRole("button", { name: "Change selected size" }));
+    await user.clear(screen.getByLabelText("Size you are cutting (optional)"));
+    await user.type(screen.getByLabelText("Size you are cutting (optional)"), "14");
+    await user.click(screen.getByRole("button", { name: /^Save$/ }));
+    await waitFor(() => {
+      expect(within(projectNotes).getByText("Selected size:").parentElement).toHaveTextContent(
+        "14",
+      );
+    });
+  });
+
   it("changes the size she is cutting, and says so", async () => {
     seedFiledPattern();
     const user = userEvent.setup();
@@ -384,8 +407,10 @@ describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)"
     expect(within(projectNotes).queryByText("For every make")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("For every make")).toBeVisible();
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
-    // One project: nothing to choose between.
-    expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
+    // One project: the picker remains visible for direct size editing.
+    expect(within(projectNotes).getByRole("combobox", { name: "Project" })).toHaveValue(
+      String(project.id),
+    );
   });
 
   it("saves a note for the project on the page she is reading (AT-7.5)", async () => {

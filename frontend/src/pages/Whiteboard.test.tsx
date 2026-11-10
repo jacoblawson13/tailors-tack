@@ -26,6 +26,7 @@ function seedOwnPattern(): void {
 async function openBoard(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN)}`);
   await user.click(await screen.findByRole("button", { name: "Clips" }));
+  await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 }
 
 /** A clip's button on the board, found by the name she sees when hovering. */
@@ -141,6 +142,7 @@ describe("Clips whiteboard", () => {
 
     await user.click(screen.getByRole("button", { name: "PDF" }));
     await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "500px", top: "420px" });
   });
@@ -174,6 +176,7 @@ describe("Clips whiteboard", () => {
 
     await user.click(screen.getByRole("button", { name: "PDF" }));
     await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "300px", top: "150px" });
   });
 
@@ -265,6 +268,7 @@ describe("Clips whiteboard", () => {
 
     await user.click(screen.getByRole("button", { name: "PDF" }));
     await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "612px", height: "396px" });
   });
 
