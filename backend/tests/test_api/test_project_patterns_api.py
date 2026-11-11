@@ -284,23 +284,35 @@ async def test_unfiling_a_pattern_not_in_the_project_returns_404(
     assert response.json()["code"] == "pattern_not_in_project"
 
 
-async def test_a_project_note_hides_while_unfiled_and_returns_when_filed_again(
+async def test_a_project_note_remains_visible_when_unfiled_and_refiled(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     project = await _project(client)
-    await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
+    filed = await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
+    assert filed.status_code == 201
     notes = f"/api/v1/patterns/{dress_id}/notes"
-    await client.post(
+    created = await client.post(
         notes, json={"page_number": 1, "body": "Project note", "project_id": project["id"]}
     )
+    assert created.status_code == 201
+    original = created.json()
+    assert original["origin_project_name"] == "Summer outfit"
 
-    await client.delete(f"{_patterns(project['id'])}/{dress_id}")
-    while_out = (await client.get(notes)).json()["items"]
-    await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
-    back_in = (await client.get(notes)).json()["items"]
+    unfiled = await client.delete(f"{_patterns(project['id'])}/{dress_id}")
+    assert unfiled.status_code == 204
+    while_out = (await client.get(notes)).json()
+    assert while_out["total"] == 1
+    assert [
+        (n["id"], n["body"], n["project_id"], n["origin_project_name"]) for n in while_out["items"]
+    ] == [(original["id"], "Project note", project["id"], "Summer outfit")]
 
-    assert while_out == []
-    assert [n["body"] for n in back_in] == ["Project note"]
+    refiled = await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
+    assert refiled.status_code == 201
+    back_in = (await client.get(notes)).json()
+    assert back_in["total"] == 1
+    assert [
+        (n["id"], n["body"], n["project_id"], n["origin_project_name"]) for n in back_in["items"]
+    ] == [(original["id"], "Project note", project["id"], "Summer outfit")]
 
 
 # --- Privacy (AT-7.8) -----------------------------------------------------------------

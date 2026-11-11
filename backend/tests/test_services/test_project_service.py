@@ -224,23 +224,32 @@ def test_unfiling_a_pattern_not_in_the_project_says_so(
     assert caught.value.code == "pattern_not_in_project"
 
 
-def test_unfiling_hides_the_projects_notes_on_it_until_filed_again(
+def test_unfiling_preserves_visible_pdf_notes_and_their_project_origin(
     service: ProjectService, db_session: Session, owner: User, pattern: Pattern
 ) -> None:
     notes = NoteService(db_session)
     outfit = service.create(owner, name="Outfit", fabric=None)
     service.file_pattern(owner, outfit.id, pattern.id, size=None)
-    notes.create(owner, pattern.id, page_number=1, body="Mine", project_id=outfit.id)
+    original = notes.create(owner, pattern.id, page_number=1, body="Mine", project_id=outfit.id)
+    assert original.origin_project_name == "Outfit"
 
     service.unfile_pattern(owner, outfit.id, pattern.id)
 
-    assert _note_bodies(notes, owner, pattern) == []
-    # Kept, not deleted: the note row is still there.
-    assert [n.body for n in db_session.scalars(select(Note))] == ["Mine"]
+    assert _note_bodies(notes, owner, pattern) == ["Mine"]
+    # The existing note is readable, not merely retained in the database.
+    visible = notes.get(owner, pattern.id, original.id)
+    assert (visible.id, visible.body, visible.project_id, visible.origin_project_name) == (
+        original.id,
+        "Mine",
+        outfit.id,
+        "Outfit",
+    )
+    assert [n.id for n in db_session.scalars(select(Note))] == [original.id]
 
     service.file_pattern(owner, outfit.id, pattern.id, size=None)
 
     assert _note_bodies(notes, owner, pattern) == ["Mine"]
+    assert notes.get(owner, pattern.id, original.id).origin_project_name == "Outfit"
 
 
 def _note_bodies(notes: NoteService, owner: User, pattern: Pattern) -> list[str]:

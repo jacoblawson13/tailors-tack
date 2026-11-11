@@ -6,7 +6,12 @@ No HTTP here.
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import NoteNotFoundError, PatternNotFoundError, ProjectNotFoundError
+from app.core.errors import (
+    NoteNotFoundError,
+    NoteProjectRequiredError,
+    PatternNotFoundError,
+    ProjectNotFoundError,
+)
 from app.models.note import Note, NoteSort
 from app.models.user import User
 from app.repositories.note_repository import NotePage, NoteRepository
@@ -26,10 +31,12 @@ class NoteService:
         if self._patterns.get_for_owner(owner.id, pattern_id) is None:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
 
-    def _require_project(self, owner: User, pattern_id: int, project_id: int) -> None:
-        """A project this pattern is not filed under is not found here, even if it is hers."""
-        if self._projects.get_filed(owner.id, project_id, pattern_id) is None:
+    def _require_project(self, owner: User, pattern_id: int, project_id: int) -> str:
+        """Creation requires the PDF to be filed in the selected live project."""
+        filed = self._projects.get_filed(owner.id, project_id, pattern_id)
+        if filed is None:
             raise ProjectNotFoundError(f"Project {project_id} does not exist.")
+        return filed.project.name
 
     def create(
         self,
@@ -40,12 +47,19 @@ class NoteService:
         body: str,
         project_id: int | None = None,
     ) -> Note:
-        """No project makes a note about the pattern; a project makes it that project's."""
+        """New notes require project context but remain owned by their original PDF."""
         self._require_pattern(owner, pattern_id)
-        if project_id is not None:
-            self._require_project(owner, pattern_id, project_id)
+        if project_id is None:
+            raise NoteProjectRequiredError("Choose a project before creating a PDF note.")
+        origin = self._require_project(owner, pattern_id, project_id)
         note = self._notes.add(
-            Note(pattern_id=pattern_id, project_id=project_id, page_number=page_number, body=body)
+            Note(
+                pattern_id=pattern_id,
+                project_id=project_id,
+                origin_project_name=origin,
+                page_number=page_number,
+                body=body,
+            )
         )
         self._db.commit()
         return note
@@ -63,8 +77,8 @@ class NoteService:
         page_size: int,
     ) -> NotePage:
         self._require_pattern(owner, pattern_id)
-        if project_id is not None:
-            self._require_project(owner, pattern_id, project_id)
+        if project_id is not None and self._projects.get_for_owner(owner.id, project_id) is None:
+            raise ProjectNotFoundError(f"Project {project_id} does not exist.")
         return self._notes.list_for_owner(
             owner.id,
             pattern_id,

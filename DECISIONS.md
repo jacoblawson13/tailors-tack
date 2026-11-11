@@ -1014,3 +1014,32 @@ Jacob, testing PR #37 on 2026-10-29: "the UI has gotten way too confusing". Thes
 **Default Clips to List on every opening, with a Whiteboard toggle.** The Product Owner clarification is that clips belong to the source pattern/PDF, not to an individual project. List View reads the existing clips API and opens basic clip details on selection. Whiteboard remains fully available and keeps all saved positions and sizes when hidden. Alternative: remember the last List/Whiteboard choice. Not taken: the user explicitly requested List View to open every time. Richer descriptions and editing controls in the shared clip details panel are a subsequent feature, not part of this UI patch.
 
 **Surface the active project's size directly under the reader's Project selector.** Reuse the existing `EditSizeDialog` and the existing per-pattern/per-project size API. Show the project selector even for a single associated project, because a reader needs to see which project the displayed size belongs to. Alternative: create a second size-editing API or make the displayed value editable without validation. Not taken: both would duplicate established behavior.
+
+
+## 2026-11-10 — Patch 2: Clip descriptions and PDF-owned notes
+
+**Supersedes the older Backlog 7 note-scope decisions above:** New PDF notes
+must be created with a selected project, but all notes are owned by their
+original PDF. Switching projects or unfiling a PDF never hides a note, and
+permanently deleting the origin project must not erase the note text.
+The two-column layout is retained: left shows notes originating from the
+currently selected project; right shows other projects' notes and legacy notes
+without recorded project information. On narrow screens these remain two tabs.
+Each note displays its project-of-creation name, rather than being reclassified
+as the new selected project's note when switched.
+
+**Migration 0019** snapshots the existing project name into
+`notes.origin_project_name`, leaves legacy null-origin notes intact, and changes
+the notes-to-project foreign key from cascade deletion to `ON DELETE SET NULL`.
+New notes get both a valid, filed project ID and its origin-name snapshot;
+old notes without an origin remain readable but cannot be newly created in
+that state. Offline notes remain readable and include their saved origin labels.
+
+Clips remain PDF-owned. A `TEXT NOT NULL` description on each clip defaults
+to empty text and has no application-specific character cap. The existing List
+and Whiteboard details share one editor; it autosaves after ~500 ms of idle typing
+or on blur, shows save progress/errors, and supports retry. The existing clip
+rectangle, annotations snapshot, title and board position are unaffected.
+
+The Fabric/materials replacement, project lifecycle checklist and PDF Splitter
+are separate follow-on workstreams and are not part of this patch.

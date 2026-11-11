@@ -155,6 +155,7 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
     width: 0.5,
     height: 0.25,
     title: null,
+    description: "",
     strokes_snapshot: [],
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
     ...changes,
@@ -171,6 +172,11 @@ export function seedNote(patternId: number, changes: Partial<Note> = {}): Note {
     pattern_id: patternId,
     tags: [],
     project_id: null,
+    origin_project_name:
+      changes.origin_project_name ??
+      (changes.project_id == null
+        ? null
+        : (fake.projects.find((project) => project.id === changes.project_id)?.name ?? null)),
     page_number: 1,
     body: "Ease the sleeve cap",
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
@@ -186,6 +192,7 @@ function publicNote(note: Note & { isDeleted: boolean }): Note {
     id: note.id,
     pattern_id: note.pattern_id,
     project_id: note.project_id,
+    origin_project_name: note.origin_project_name,
     page_number: note.page_number,
     body: note.body,
     created_at: note.created_at,
@@ -324,6 +331,7 @@ function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
     width: clip.width,
     height: clip.height,
     title: clip.title,
+    description: clip.description,
     tags: clip.tags,
     strokes_snapshot: clip.strokes_snapshot,
     created_at: clip.created_at,
@@ -875,6 +883,7 @@ export const handlers: RequestHandler[] = [
       id: fake.nextId++,
       pattern_id: pattern.id,
       title: cleanTitle(body.title),
+      description: "",
       strokes_snapshot: snapshotLines(pattern.id, body),
       created_at: new Date().toISOString(),
       isDeleted: false,
@@ -905,6 +914,21 @@ export const handlers: RequestHandler[] = [
     if (!clip) return clipNotFound(params.clipId);
     const body = (await request.json()) as { title?: string | null };
     clip.title = cleanTitle(body.title);
+    return HttpResponse.json(publicClip(clip));
+  }),
+
+  http.patch(`${API}/patterns/:id/clips/:clipId/description`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    const body = (await request.json()) as { description: unknown };
+    if (typeof body.description !== "string") {
+      return error(422, "validation_error", "description must be a string");
+    }
+    clip.description = body.description;
     return HttpResponse.json(publicClip(clip));
   }),
 
@@ -960,11 +984,14 @@ export const handlers: RequestHandler[] = [
     const invalid = badNoteBody(body.body);
     if (invalid) return invalid;
     const projectId = body.project_id ?? null;
-    if (projectId !== null && !ownProject(pattern.id, projectId)) return projectNotFound(projectId);
+    if (projectId === null) return error(422, "validation_error", "project_id is required");
+    const project = ownProject(pattern.id, projectId);
+    if (!project) return projectNotFound(projectId);
     const note = {
       id: fake.nextId++,
       pattern_id: pattern.id,
       project_id: projectId,
+      origin_project_name: project.name,
       page_number: body.page_number,
       body: body.body.trim(),
       created_at: new Date().toISOString(),

@@ -23,11 +23,12 @@ class Note(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # Ownership comes through the pattern: a note belongs to whoever owns its pattern.
     pattern_id: Mapped[int] = mapped_column(ForeignKey("patterns.id", ondelete="CASCADE"))
-    # Null for a note about the pattern itself; set for a note about one project,
-    # one time she made it (backlog item 7). Either way it is still tied to a page.
+    # The originating project may be deleted, but PDF notes and their origin
+    # names must survive. Existing legacy notes can have no project origin.
     project_id: Mapped[int | None] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), default=None, index=True
+        ForeignKey("projects.id", ondelete="SET NULL"), default=None, index=True
     )
+    origin_project_name: Mapped[str | None] = mapped_column(String(200), default=None)
     page_number: Mapped[int] = mapped_column(Integer)
     body: Mapped[str] = mapped_column(String(NOTE_BODY_MAX_LENGTH))
     # Soft delete (constitution): a deleted note disappears everywhere but the row stays.

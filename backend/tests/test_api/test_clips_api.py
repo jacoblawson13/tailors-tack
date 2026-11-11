@@ -18,6 +18,7 @@ CLIP_FIELDS = {
     "width",
     "height",
     "title",
+    "description",
     "tags",
     "created_at",
 }
@@ -379,3 +380,49 @@ async def test_the_copy_stays_as_it_was_when_lines_are_erased_or_drawn_later(
 
     assert response.json()["strokes_snapshot"] == clip["strokes_snapshot"]
     assert [line["color"] for line in clip["strokes_snapshot"]] == ["#1e88e5"]
+
+
+# --- PATCH /patterns/{id}/clips/{clip_id}/description ---------------------------
+
+
+async def test_clip_description_autosaves_arbitrarily_long_text_without_moving_clip(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    created = (await _create(client, pattern_id, title="Collar")).json()
+    long_text = "Fold the collar carefully. " * 200
+    response = await client.patch(
+        f"{_clips(pattern_id)}/{created['id']}/description", json={"description": long_text}
+    )
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["description"] == long_text
+    for key in ("pattern_id", "page_number", "title", "x", "y", "width", "height"):
+        assert updated[key] == created[key]
+    saved = await client.get(f"{_clips(pattern_id)}/{created['id']}")
+    assert saved.json()["description"] == long_text
+    cleared = await client.patch(
+        f"{_clips(pattern_id)}/{created['id']}/description", json={"description": ""}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["description"] == ""
+
+
+async def test_clip_description_requires_a_real_owned_clip(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    created = (await _create(client, pattern_id)).json()
+    missing = await client.patch(
+        f"{_clips(pattern_id)}/999/description", json={"description": "Missing"}
+    )
+    assert missing.status_code == 404
+    await _switch_to_new_user(client)
+    denied = await client.patch(
+        f"{_clips(pattern_id)}/{created['id']}/description", json={"description": "Private"}
+    )
+    assert denied.status_code == 404
+    client.cookies.clear()
+    assert (
+        await client.patch(
+            f"{_clips(pattern_id)}/{created['id']}/description", json={"description": "Private"}
+        )
+    ).status_code == 401

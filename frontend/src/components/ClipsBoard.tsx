@@ -31,6 +31,7 @@ import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { ClipPicture } from "./ClipPicture";
 import { ClipSidebar, type SidebarDrop } from "./ClipSidebar";
+import { ClipDescriptionEditor } from "./ClipDescriptionEditor";
 import { TextField } from "./TextField";
 import { ClipTagsEditor } from "./ClipTagsEditor";
 
@@ -189,6 +190,7 @@ export function ClipsList({
   return (
     <PatternClipList
       doc={doc}
+      patternId={patternId}
       clips={clips.data.items}
       restoreClipId={restoreClipId}
       onShowInPdf={onShowInPdf}
@@ -198,11 +200,13 @@ export function ClipsList({
 
 function PatternClipList({
   doc,
+  patternId,
   clips,
   restoreClipId,
   onShowInPdf,
 }: {
   doc: PdfDocument;
+  patternId: number;
   clips: Clip[];
   restoreClipId: number | null;
   onShowInPdf: (clip: Clip) => void;
@@ -273,6 +277,7 @@ function PatternClipList({
                   <p className="text-sm">
                     Source: page {String(clip.page_number)} of this pattern.
                   </p>
+                  <ClipDescriptionEditor key={clip.id} clip={clip} patternId={patternId} />
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button
                       onClick={() => {
@@ -949,6 +954,8 @@ function ClipToolbar({
           </div>
         </div>
       )}
+      {/* Keep Show in PDF as the first Tab stop from a selected clip. */}
+      <ClipDescriptionEditor key={clip.id} clip={clip} patternId={patternId} />
     </div>
   );
 }

@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TypedDict
 
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, text
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -45,6 +45,7 @@ class Clip(Base):
     height: Mapped[float] = mapped_column(Float)
     # Untitled clips are allowed (AT-3.3).
     title: Mapped[str | None] = mapped_column(String(200), default=None)
+    description: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     # A stored snapshot, not a derived value: the lines on the page that crossed the
     # box at the moment the clip was made, in drawing order. Clips made before

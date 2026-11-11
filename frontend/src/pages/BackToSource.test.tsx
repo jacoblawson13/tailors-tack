@@ -2,7 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
-import { fake, seedClipOnBoard, seedNote, seedPatterns, seedUser } from "../test/handlers";
+import {
+  fake,
+  seedClipOnBoard,
+  seedNote,
+  seedPatterns,
+  seedProject,
+  seedUser,
+} from "../test/handlers";
 import { scrollMiddleTo } from "../test/intersectionObserver";
 import { renderRoute } from "../test/render";
 import { scrollIntoView } from "../test/scroll";
@@ -296,19 +303,20 @@ describe("Show in PDF from a note beside the PDF", () => {
     await user.click(screen.getByRole("button", { name: "Show in PDF, page 3" }));
 
     expect(scrollIntoView.mock.contexts).toContain(third);
-    expect(screen.getByRole("complementary", { name: "Pattern notes, page 3" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Other PDF notes, page 3" })).toBeVisible();
   });
 
   it("takes her back to the page of a note she's writing beside, by keyboard", async () => {
     seedOwnPatterns();
-    seedNote(PATTERN, { page_number: 3, body: "Ease the sleeve" });
+    const selected = seedProject(PATTERN, { name: "Dress project" });
+    seedNote(PATTERN, { page_number: 3, body: "Ease the sleeve", project_id: selected.id });
     const user = userEvent.setup();
     await openNotes(user);
     const third = await page(3);
     scrollMiddleTo(third);
     await screen.findByText("Ease the sleeve");
     // Writing a note keeps the sidebar on page 3 while she scrolls back to page 1.
-    await user.click(screen.getByRole("button", { name: "Add a pattern note" }));
+    await user.click(screen.getByRole("button", { name: "Add a note for Dress project" }));
     scrollMiddleTo(await page(1));
     expect(await screen.findByText(/^You’re reading page 1\./)).toBeVisible();
     scrollIntoView.mockClear();

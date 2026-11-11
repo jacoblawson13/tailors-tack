@@ -258,19 +258,14 @@ async def test_read_when_signed_out_returns_401(client: httpx.AsyncClient, patte
 # --- Pattern notes and project notes (AT-7.4 to AT-7.7) ----------------------------
 
 
-async def test_a_note_saved_without_a_project_stays_a_pattern_note(
+async def test_a_note_without_a_project_is_refused_not_silently_written(
     client: httpx.AsyncClient, pattern_id: int
 ) -> None:
-    project = (await _create(client, pattern_id, name="Project One")).json()
-    await _note(client, pattern_id, "For every make")
-
-    every_note = (await client.get(_notes(pattern_id))).json()["items"]
-    project_notes = (
-        await client.get(_notes(pattern_id), params={"project_id": project["id"]})
-    ).json()["items"]
-
-    assert [(n["body"], n["project_id"]) for n in every_note] == [("For every make", None)]
-    assert project_notes == []
+    await _create(client, pattern_id, name="Project One")
+    response = await _note(client, pattern_id, "For every make")
+    assert response.status_code == 422
+    assert "project_id" in response.json()["detail"]
+    assert (await client.get(_notes(pattern_id))).json()["items"] == []
 
 
 async def test_a_note_saved_for_a_project_belongs_to_that_project_and_page(
@@ -302,7 +297,8 @@ async def test_note_scope_is_kept_after_signing_out_and_back_in(
     client: httpx.AsyncClient, pattern_id: int
 ) -> None:
     project = (await _create(client, pattern_id, name="Project One")).json()
-    await _note(client, pattern_id, "Pattern note", page=2)
+    second = (await _create(client, pattern_id, name="Project Two")).json()
+    await _note(client, pattern_id, "Second project note", page=2, project_id=second["id"])
     await _note(client, pattern_id, "Project note", page=2, project_id=project["id"])
     await client.delete("/api/v1/sessions/current")
     await client.post(
@@ -312,7 +308,7 @@ async def test_note_scope_is_kept_after_signing_out_and_back_in(
     page_two = await client.get(_notes(pattern_id), params={"page_number": 2})
 
     assert [(n["body"], n["project_id"]) for n in page_two.json()["items"]] == [
-        ("Pattern note", None),
+        ("Second project note", second["id"]),
         ("Project note", project["id"]),
     ]
 

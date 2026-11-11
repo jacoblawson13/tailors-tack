@@ -1598,7 +1598,7 @@ function PdfPages({
           )}
         </div>
       </div>
-      {/* Wide screens: project notes left of the pages, pattern notes right. Narrow
+      {/* Wide screens: selected-project notes left of the pages, other PDF notes right. Narrow
           ones: a sheet along the bottom. */}
       <div
         data-desktop-notes-hidden={sideNotesHidden ? "true" : "false"}

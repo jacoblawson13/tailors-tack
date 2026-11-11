@@ -416,7 +416,7 @@ async def test_delete_a_missing_project_returns_404(
     assert response.json()["code"] == "project_not_found"
 
 
-async def test_a_deleted_project_leaves_the_patterns_list_and_hides_its_notes(
+async def test_a_deleted_project_leaves_its_pdf_notes_visible_with_their_origin(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     sewing = await _project(client, "Sewing")
@@ -424,20 +424,31 @@ async def test_a_deleted_project_leaves_the_patterns_list_and_hides_its_notes(
     await _file(client, sewing["id"], dress_id)
     await _file(client, elsewhere["id"], dress_id)
     notes = f"/api/v1/patterns/{dress_id}/notes"
-    note = await client.post(
+    created = await client.post(
         notes, json={"page_number": 1, "body": "Sewing only", "project_id": sewing["id"]}
     )
-    assert note.status_code == 201
+    assert created.status_code == 201
+    original = created.json()
+    assert original["origin_project_name"] == "Sewing"
 
-    await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+    deleted = await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+    assert deleted.status_code == 200
 
     filed = (await client.get(f"/api/v1/patterns/{dress_id}/projects")).json()
     assert [p["name"] for p in filed["items"]] == ["Elsewhere"]
-    assert (await client.get(notes)).json()["total"] == 0
+    while_deleted = (await client.get(notes)).json()
+    assert while_deleted["total"] == 1
+    assert [(n["id"], n["body"], n["origin_project_name"]) for n in while_deleted["items"]] == [
+        (original["id"], "Sewing only", "Sewing")
+    ]
 
-    await client.post(f"{PROJECTS}/{sewing['id']}/restore")
-
-    assert [n["body"] for n in (await client.get(notes)).json()["items"]] == ["Sewing only"]
+    restored = await client.post(f"{PROJECTS}/{sewing['id']}/restore")
+    assert restored.status_code == 200
+    after_restore = (await client.get(notes)).json()
+    assert after_restore["total"] == 1
+    assert [(n["id"], n["body"], n["origin_project_name"]) for n in after_restore["items"]] == [
+        (original["id"], "Sewing only", "Sewing")
+    ]
 
 
 async def test_recently_deleted_lists_each_deleted_folder_but_not_those_inside(
