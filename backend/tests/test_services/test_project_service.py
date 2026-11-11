@@ -315,10 +315,10 @@ def test_get_for_pattern_needs_the_pattern_filed_under_the_project(
     assert service.get_for_pattern(owner, sweater.id, knit.project_id).project.name == "Knit"
 
 
-# --- Deleting a folder (Jacob's rule, 2026-10-28) -----------------------------------
+# --- Deleting a folder (backlog item 11) ------------------------------------------
 
 
-def test_delete_trashes_patterns_in_no_other_project_and_keeps_the_rest(
+def test_delete_keeps_every_pattern_in_her_library(
     db_session: Session, service: ProjectService, owner: User, pattern: Pattern
 ) -> None:
     sewing = service.create(owner, name="Sewing")
@@ -331,11 +331,27 @@ def test_delete_trashes_patterns_in_no_other_project_and_keeps_the_rest(
 
     result = service.delete(owner, sewing.id)
 
-    assert (result.folders, result.trashed, result.kept) == (1, ["Chloe Dress"], ["Skirt"])
-    assert pattern.deleted_at is not None
+    assert (result.folders, result.kept) == (1, ["Chloe Dress", "Skirt"])
+    assert pattern.deleted_at is None
     assert skirt.deleted_at is None
-    assert sewing.deleted_at == dresses.deleted_at == pattern.deleted_at
+    assert sewing.deleted_at is not None
+    assert sewing.deleted_at == dresses.deleted_at
     assert elsewhere.deleted_at is None
+
+
+def test_delete_leaves_out_a_pattern_already_in_recently_deleted(
+    db_session: Session, service: ProjectService, owner: User, pattern: Pattern
+) -> None:
+    sewing = service.create(owner, name="Sewing")
+    service.file_pattern(owner, sewing.id, pattern.id, size=None)
+    earlier = utc_now()
+    pattern.deleted_at = earlier
+    db_session.commit()
+
+    result = service.delete(owner, sewing.id)
+
+    assert result.kept == []
+    assert pattern.deleted_at == earlier
 
 
 def test_remove_expired_clears_folders_after_30_days_but_not_their_patterns(

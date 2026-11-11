@@ -1474,19 +1474,11 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
-          },
-          "trashed_patterns": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Trashed Patterns",
-            "type": "array"
           }
         },
         "required": [
           "project_id",
           "folder_count",
-          "trashed_patterns",
           "kept_patterns"
         ],
         "title": "ProjectDeleteRead",
@@ -5887,7 +5879,7 @@
     },
     "/api/v1/projects/{project_id}/delete": {
       "post": {
-        "description": "Move a folder, and the folders inside it, to Recently Deleted for 30 days.\n\nIts patterns go to Recently Deleted too, unless they are also in another\nproject; those stay in her library. The answer lists which went and which stayed.",
+        "description": "Move a folder, and the folders inside it, to Recently Deleted for 30 days.\n\nIts patterns are not deleted: they stay in her library, and in any other\nproject they are in. The answer lists them.",
         "operationId": "delete_project_api_v1_projects__project_id__delete_post",
         "parameters": [
           {

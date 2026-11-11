@@ -127,9 +127,8 @@ class ProjectDeleteRead(BaseModel):
     project_id: int
     # Folders inside it that went to Recently Deleted with it.
     folder_count: int
-    # Titles of patterns in no other project, now in Recently Deleted.
-    trashed_patterns: list[str]
-    # Titles of patterns also in another project, which stay in her library.
+    # Titles of the patterns that were in it. Deleting a folder never deletes a
+    # pattern: they all stay in her library.
     kept_patterns: list[str]
 
 

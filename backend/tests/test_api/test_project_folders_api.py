@@ -378,9 +378,10 @@ async def test_move_pattern_with_no_target_returns_422(
 # --- POST /projects/{id}/delete and /restore ---------------------------------------
 
 
-async def test_delete_moves_the_folder_and_its_only_copies_of_patterns_to_recently_deleted(
+async def test_delete_moves_the_folders_to_recently_deleted_and_keeps_every_pattern(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
+    """Backlog item 11 (AT-11.1, AT-11.2, AT-11.3)."""
     skirt_id = int((await upload(client, title="A-line Skirt")).json()["id"])
     sewing = await _project(client, "Sewing")
     dresses = await _project(client, "Dresses", sewing["id"])
@@ -395,16 +396,64 @@ async def test_delete_moves_the_folder_and_its_only_copies_of_patterns_to_recent
     assert response.json() == {
         "project_id": sewing["id"],
         "folder_count": 1,
-        "trashed_patterns": ["Chloe Dress"],
-        "kept_patterns": ["A-line Skirt"],
+        "kept_patterns": ["Chloe Dress", "A-line Skirt"],
     }
     assert (await client.get(f"{PROJECTS}/{sewing['id']}")).status_code == 404
     assert (await client.get(f"{PROJECTS}/{dresses['id']}")).status_code == 404
     assert [p["name"] for p in (await client.get(PROJECTS)).json()["items"]] == ["Elsewhere"]
-    assert (await client.get(f"/api/v1/patterns/{dress_id}")).status_code == 404
+    # Both PDFs are still in her library, readable, and not in Recently Deleted.
+    assert (await client.get(f"/api/v1/patterns/{dress_id}")).status_code == 200
+    assert (await client.get(f"/api/v1/patterns/{dress_id}/file")).status_code == 200
+    library = (await client.get("/api/v1/patterns")).json()
+    assert sorted(p["title"] for p in library["items"]) == ["A-line Skirt", "Chloe Dress"]
     deleted = (await client.get("/api/v1/patterns", params={"deleted": "true"})).json()
-    assert [p["title"] for p in deleted["items"]] == ["Chloe Dress"]
+    assert deleted["total"] == 0
+    # The dress is now in no project, as after upload; the skirt is still in Elsewhere.
+    assert (await client.get(f"/api/v1/patterns/{dress_id}/projects")).json()["total"] == 0
     assert (await client.get(f"{PROJECTS}/{elsewhere['id']}/patterns")).json()["total"] == 1
+
+
+async def test_delete_an_empty_folder_lists_no_patterns(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    sewing = await _project(client, "Sewing")
+
+    response = await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+
+    assert response.status_code == 200
+    assert response.json() == {"project_id": sewing["id"], "folder_count": 0, "kept_patterns": []}
+
+
+async def test_delete_keeps_a_patterns_notes_and_clips(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    """AT-11.4: what she made on the PDF is not touched."""
+    sewing = await _project(client, "Sewing")
+    await _file(client, sewing["id"], dress_id)
+    clip = await client.post(
+        f"/api/v1/patterns/{dress_id}/clips",
+        json={"page_number": 1, "x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2, "title": "Collar"},
+    )
+    assert clip.status_code == 201
+
+    await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+
+    clips = (await client.get(f"/api/v1/patterns/{dress_id}/clips")).json()
+    assert [c["title"] for c in clips["items"]] == ["Collar"]
+
+
+async def test_restoring_a_deleted_folder_puts_its_patterns_back_in_it(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    """AT-11.5."""
+    sewing = await _project(client, "Sewing")
+    await _file(client, sewing["id"], dress_id)
+    await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+
+    await client.post(f"{PROJECTS}/{sewing['id']}/restore")
+
+    filed = (await client.get(f"{PROJECTS}/{sewing['id']}/patterns")).json()
+    assert [p["pattern_id"] for p in filed["items"]] == [dress_id]
 
 
 async def test_delete_a_missing_project_returns_404(

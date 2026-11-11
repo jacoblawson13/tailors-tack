@@ -1125,8 +1125,8 @@ export function useUnfilePattern() {
 }
 
 /**
- * Delete a folder and the folders inside it. Patterns in no other project go to
- * Recently Deleted with it, so the library changes too.
+ * Delete a folder and the folders inside it. Its PDFs stay in her library, but
+ * their lists of projects change, so the library is refreshed too.
  */
 export function useDeleteProject() {
   const refresh = useRefreshProjects();

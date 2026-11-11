@@ -1462,33 +1462,20 @@ export const handlers: RequestHandler[] = [
     const going = withInside(project);
     const ids = new Set(going.map((p) => p.id));
     const now = new Date().toISOString();
-    const trashed: string[] = [];
-    const kept: string[] = [];
+    // Deleting a folder never deletes a pattern (backlog item 11).
     const patternIds = new Set(
       fake.filed.filter((f) => f.active && ids.has(f.project_id)).map((f) => f.pattern_id),
     );
-    for (const patternId of patternIds) {
-      const pattern = ownPattern(user, patternId);
-      if (!pattern) continue;
-      const elsewhere = fake.filed.some(
-        (f) =>
-          f.active &&
-          f.pattern_id === patternId &&
-          !ids.has(f.project_id) &&
-          myProject(user, f.project_id),
-      );
-      if (elsewhere) kept.push(pattern.title);
-      else {
-        pattern.deleted_at = now;
-        pattern.purge_at = new Date(Date.parse(now) + RECENTLY_DELETED_MS).toISOString();
-        trashed.push(pattern.title);
-      }
-    }
+    const kept = [...patternIds]
+      .sort((a, b) => a - b)
+      .flatMap((id) => {
+        const pattern = ownPattern(user, id);
+        return pattern ? [pattern.title] : [];
+      });
     for (const folder of going) folder.deleted_at = now;
     return HttpResponse.json({
       project_id: project.id,
       folder_count: going.length - 1,
-      trashed_patterns: trashed,
       kept_patterns: kept,
     });
   }),

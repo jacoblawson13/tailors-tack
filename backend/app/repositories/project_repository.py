@@ -162,21 +162,6 @@ class ProjectRepository:
         )
         return list(self._db.scalars(statement))
 
-    def filed_elsewhere(self, pattern_id: int, project_ids: list[int]) -> bool:
-        """Whether a pattern is also in a live project outside these."""
-        statement = (
-            select(ProjectPattern.project_id)
-            .join(Project, ProjectPattern.project_id == Project.id)
-            .where(
-                ProjectPattern.pattern_id == pattern_id,
-                ProjectPattern.project_id.not_in(project_ids),
-                ProjectPattern.active.is_(True),
-                Project.deleted_at.is_(None),
-            )
-            .limit(1)
-        )
-        return self._db.scalar(statement) is not None
-
     def delete_expired(self, *, cutoff: datetime) -> int:
         """Remove every user's projects deleted at or before `cutoff`, with their links
         to patterns and their notes (`ON DELETE CASCADE`). For the clean-up only."""
