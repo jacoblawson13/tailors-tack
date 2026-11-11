@@ -29,7 +29,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     await screen.findByRole("heading", { name: "My library" });
     const status = within(screen.getByRole("banner")).getByRole("status");
     expect(status).toHaveTextContent("Offline mode");
-    expect(status).toHaveTextContent("Saved PDFs are readable; editing resumes when connected.");
+    expect(status).toHaveTextContent("Saved files are readable; editing resumes when connected.");
   });
 
   it("keeps the Library destination available while offline", async () => {

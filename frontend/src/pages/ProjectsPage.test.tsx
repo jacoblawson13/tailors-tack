@@ -338,9 +338,9 @@ describe("Inside a project", () => {
     expect(await within(dialog).findByRole("checkbox", { name: /Pattern 1/ })).toBeDisabled();
     await user.click(within(dialog).getByRole("checkbox", { name: "Pattern 2" }));
     await user.type(within(dialog).getByLabelText("Size you are cutting"), "14");
-    await user.click(within(dialog).getByRole("button", { name: "Add 1 PDF" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 file" }));
 
-    expect(await screen.findByText("Added 1 PDF to “Sewing”.")).toBeVisible();
+    expect(await screen.findByText("Added 1 file to “Sewing”.")).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(fake.filed.find((f) => f.pattern_id === two.id)).toMatchObject({
       project_id: sewing.id,
@@ -359,7 +359,7 @@ describe("Inside a project", () => {
     await user.click(await within(dialog).findByRole("checkbox", { name: "Pattern 1" }));
     await user.click(within(dialog).getByLabelText("Size you are cutting"));
     await user.paste("x".repeat(101));
-    await user.click(within(dialog).getByRole("button", { name: "Add 1 PDF" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add 1 file" }));
 
     expect(within(dialog).getByLabelText("Size you are cutting")).toHaveAccessibleDescription(
       /Sizes must be 100 characters or fewer\./,
@@ -386,7 +386,14 @@ describe("Menus on folders and patterns", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["Open", "Add to projects…", "Change size…", "Move to…", "Remove from this project"]);
+    ).toEqual([
+      "Open",
+      "Print",
+      "Add to projects…",
+      "Change size…",
+      "Move to…",
+      "Remove from this project",
+    ]);
     await user.click(within(menu).getByRole("menuitem", { name: "Remove from this project" }));
 
     expect(
@@ -717,7 +724,7 @@ describe("Deleting a folder (backlog item 11)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
     const dialog = screen.getByRole("dialog", { name: "Delete “Sewing”?" });
     expect(dialog).toHaveTextContent(
-      "The PDFs in it are not deleted: they stay in your library, with their clips, notes and drawings.",
+      "The files in it are not deleted: they stay in your library, with their clips, notes and drawings.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Delete project" }));
     expect(

@@ -65,7 +65,7 @@ const clipLabel = (clip: Clip) => `${clipName(clip)}, page ${String(clip.page_nu
  * The pattern's whiteboard (AT-3.5, AT-3.6), with its saved clips in a sidebar beside
  * it. She drags a clip from the sidebar onto the board, where it shows at printed
  * size and she can drag it anywhere and resize it. Where she leaves a clip, and how
- * big, is saved. Clicking a clip opens its name and its Show in PDF, Rename, Delete
+ * big, is saved. Clicking a clip opens its name and its Show in file, Rename, Delete
  * and "Remove from board" buttons.
  */
 export function ClipsBoard({
@@ -118,7 +118,7 @@ export function ClipsBoard({
           No clips yet
         </h2>
         <p className="mt-2">
-          Switch to the PDF, press “Clip an area”, and drag over the part of a page you want to
+          Switch to the file, press “Clip an area”, and drag over the part of a page you want to
           keep.
         </p>
       </section>
@@ -181,7 +181,7 @@ export function ClipsList({
           No clips yet
         </h2>
         <p className="mt-2">
-          Switch to the PDF, press “Clip an area”, and drag over the part of a page you want to
+          Switch to the file, press “Clip an area”, and drag over the part of a page you want to
           keep.
         </p>
       </section>
@@ -284,7 +284,7 @@ function PatternClipList({
                         onShowInPdf(clip);
                       }}
                     >
-                      Show in PDF
+                      Show in file
                     </Button>
                     <Button
                       variant="secondary"
@@ -869,10 +869,10 @@ function ClipToolbar({
           {/* First, so it is one Tab from the clip (backlog item 8). */}
           <Button
             className="text-sm"
-            aria-label={`Show in PDF, ${clipLabel(clip)}`}
+            aria-label={`Show in file, ${clipLabel(clip)}`}
             onClick={onShowInPdf}
           >
-            Show in PDF
+            Show in file
           </Button>
           <Button
             ref={tagsButton}
@@ -928,7 +928,7 @@ function ClipToolbar({
       )}
       {mode === "delete" && (
         <div role="group" aria-label={`Delete ${name}?`} className="mt-3 space-y-2">
-          <p>Delete this clip? The PDF and your other clips stay as they are.</p>
+          <p>Delete this clip? The file and your other clips stay as they are.</p>
           {deleteClip.isError && (
             <Alert>The clip wasn’t deleted. {errorMessage(deleteClip.error)}</Alert>
           )}
@@ -954,7 +954,7 @@ function ClipToolbar({
           </div>
         </div>
       )}
-      {/* Keep Show in PDF as the first Tab stop from a selected clip. */}
+      {/* Keep Show in file as the first Tab stop from a selected clip. */}
       <ClipDescriptionEditor key={clip.id} clip={clip} patternId={patternId} />
     </div>
   );

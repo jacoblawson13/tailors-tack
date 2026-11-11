@@ -319,7 +319,7 @@ export function UploadPage() {
           </div>
           {upload.isPending && (
             <p role="status" className="text-muted">
-              Uploading… Large PDFs and photos can take a minute. Keep this page open.
+              Uploading… Large files and photos can take a minute. Keep this page open.
             </p>
           )}
           {fileNewPattern.isPending && (

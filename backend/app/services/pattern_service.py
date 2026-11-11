@@ -189,7 +189,7 @@ class PatternService:
 
     def _too_large_message(self) -> str:
         limit_mb = self._max_upload_bytes // (1024 * 1024)
-        return f"PDFs can be at most {limit_mb} MB."
+        return f"Files can be at most {limit_mb} MB."
 
     def list(
         self,

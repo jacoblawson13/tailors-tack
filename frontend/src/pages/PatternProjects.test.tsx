@@ -47,7 +47,7 @@ async function editNotes(user: UserEvent) {
 /** The column left of the PDF, headed with the project's name. */
 const projectColumn = (name: string) =>
   screen.findByRole("complementary", { name: `${name} notes, page 1` });
-const patternColumn = () => screen.getByRole("complementary", { name: "Other PDF notes, page 1" });
+const patternColumn = () => screen.getByRole("complementary", { name: "Other notes, page 1" });
 
 async function fillProject(user: UserEvent, fields: { name?: string }) {
   const form = screen.getByRole("form", { name: "New project" });
@@ -183,16 +183,15 @@ describe("Changing the size on a pattern's project card (product owner feedback)
     const projectNotes = await screen.findByRole("complementary", {
       name: /Summer dress notes, page 1/,
     });
-    expect(within(projectNotes).getByLabelText("Project")).toHaveValue(String(project.id));
-    expect(within(projectNotes).getByText("Selected size:").parentElement).toHaveTextContent("12");
-    await user.click(within(projectNotes).getByRole("button", { name: "Change selected size" }));
+    // One project only: no picker to choose from.
+    expect(within(projectNotes).queryByLabelText("Project")).not.toBeInTheDocument();
+    expect(within(projectNotes).getByText("Size:").parentElement).toHaveTextContent("12");
+    await user.click(within(projectNotes).getByRole("button", { name: "Change size" }));
     await user.clear(screen.getByLabelText("Size you are cutting (optional)"));
     await user.type(screen.getByLabelText("Size you are cutting (optional)"), "14");
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     await waitFor(() => {
-      expect(within(projectNotes).getByText("Selected size:").parentElement).toHaveTextContent(
-        "14",
-      );
+      expect(within(projectNotes).getByText("Size:").parentElement).toHaveTextContent("14");
     });
   });
 
@@ -434,9 +433,8 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     await editNotes(user);
     const other = patternColumn();
     expect(await within(other).findByText("Old pattern note")).toBeVisible();
-    expect(within(other).getByText("Created in: Project not recorded")).toBeVisible();
     expect(within(other).queryByRole("button", { name: /Add.*note/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Select a project before adding new PDF notes/)).toBeVisible();
+    expect(screen.getByText("Add it to a project to write notes.", { exact: false })).toBeVisible();
   });
 
   it("shows the first project's notes on the left when the link names none", async () => {
@@ -451,10 +449,11 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(projectNotes).queryByText("For every make")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("For every make")).toBeVisible();
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
-    // One project: the picker remains visible for direct size editing.
-    expect(within(projectNotes).getByRole("combobox", { name: "Project" })).toHaveValue(
-      String(project.id),
-    );
+    // One project: nothing to pick, so no picker; the size stays editable.
+    expect(
+      within(projectNotes).queryByRole("combobox", { name: "Project" }),
+    ).not.toBeInTheDocument();
+    expect(within(projectNotes).getByRole("button", { name: "Change size" })).toBeVisible();
   });
 
   it("saves a note for the project on the page she is reading (AT-7.5)", async () => {
@@ -490,7 +489,7 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     await openProjects(`/patterns/${String(PATTERN)}?project=${String(project.id)}`);
     await editNotes(user);
     const other = patternColumn();
-    await within(other).findByText("No other PDF notes on this page.");
+    await within(other).findByText("No other notes on this page.");
     expect(within(other).queryByRole("button", { name: /Add.*note/ })).not.toBeInTheDocument();
     const selected = await projectColumn("Project One");
     await user.click(within(selected).getByRole("button", { name: "Add a note for Project One" }));
@@ -500,7 +499,10 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     );
     await user.click(within(selected).getByRole("button", { name: "Save note" }));
     expect(await within(selected).findByText("Easier to do step 8 first")).toBeVisible();
-    expect(within(selected).getByText("Created in: Project One")).toBeVisible();
+    // Its own column doesn't repeat the project's name on the note.
+    expect(
+      within(selected).queryByText("Project One", { selector: "li p" }),
+    ).not.toBeInTheDocument();
     expect(fake.notes.map(({ project_id, body }) => [project_id, body])).toEqual([
       [project.id, "Easier to do step 8 first"],
     ]);
@@ -518,7 +520,7 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(await within(twoNotes).findByText("No Project Two notes on this page.")).toBeVisible();
     // The PDF's notes stay visible when a different project is selected.
     expect(within(patternColumn()).getByText("One's note")).toBeVisible();
-    expect(within(patternColumn()).getByText("Created in: Project One")).toBeVisible();
+    expect(within(patternColumn()).getByText("Project One", { selector: "li p" })).toBeVisible();
 
     const picker = within(twoNotes).getByRole("combobox", { name: "Project" });
     expect(picker).toHaveDisplayValue("Project Two");
@@ -580,7 +582,7 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     const projectNotes = await projectColumn("Project");
     expect(
       await within(projectNotes).findByText(
-        "This pattern isn’t in a project yet. Select a project before adding new PDF notes.",
+        "This pattern isn’t in a project yet. Add it to a project to write notes.",
       ),
     ).toBeVisible();
     await user.click(within(projectNotes).getByRole("button", { name: "Assign to project" }));

@@ -58,7 +58,7 @@ describe("The notes beside the PDF", () => {
 
     const notes = await screen.findByRole("complementary", { name: "Linen dress notes, page 1" });
     expect(await within(notes).findByText("Always on show")).toBeVisible();
-    expect(within(notes).getByRole("button", { name: "Show in PDF, page 1" })).toBeVisible();
+    expect(within(notes).getByRole("button", { name: "Show in file, page 1" })).toBeVisible();
     expect(within(notes).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(
       within(notes).queryByRole("button", { name: "Add a note for Linen dress" }),
@@ -151,7 +151,7 @@ describe("The notes beside the PDF", () => {
     const notes = await openNotes(user);
 
     const items = await within(notes).findAllByRole("listitem");
-    expect(items.map((item) => item.querySelectorAll("p")[1]?.textContent)).toEqual([
+    expect(items.map((item) => item.querySelectorAll("p")[0]?.textContent)).toEqual([
       "First note",
       "Step 4:\nclip the curve",
     ]);
@@ -521,7 +521,7 @@ describe("Desktop PDF focus mode", () => {
     const notes = await screen.findByRole("complementary", { name: "Linen dress notes, page 1" });
     expect(await within(notes).findByText("Keep this note")).toBeVisible();
 
-    const focus = screen.getByRole("button", { name: "Focus PDF" });
+    const focus = screen.getByRole("button", { name: "Focus file" });
     expect(focus).toHaveAttribute("aria-pressed", "false");
     await user.click(focus);
     expect(screen.getByRole("button", { name: "Show side notes" })).toHaveAttribute(
@@ -529,14 +529,14 @@ describe("Desktop PDF focus mode", () => {
       "true",
     );
     expect(notes).toHaveClass("lg:hidden");
-    expect(screen.getByRole("region", { name: "PDF pages" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "File pages" })).toBeInTheDocument();
     expect(window.localStorage.getItem("pattern-clipper:pattern:2:sideNotesHidden")).toBe("true");
 
     first.unmount();
     renderRoute(`/patterns/${String(PATTERN)}`);
     const restore = await screen.findByRole("button", { name: "Show side notes" });
     await user.click(restore);
-    expect(screen.getByRole("button", { name: "Focus PDF" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Focus file" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -547,9 +547,9 @@ describe("Desktop PDF focus mode", () => {
     seedOwnPattern();
     const user = userEvent.setup();
     renderRoute(`/patterns/${String(PATTERN)}`);
-    await user.click(await screen.findByRole("button", { name: "Focus PDF" }));
+    await user.click(await screen.findByRole("button", { name: "Focus file" }));
     await user.click(screen.getByRole("button", { name: "Edit notes" }));
-    const focus = screen.getByRole("button", { name: "Focus PDF" });
+    const focus = screen.getByRole("button", { name: "Focus file" });
     expect(focus).toBeDisabled();
     expect(focus).toHaveAttribute("aria-pressed", "false");
     expect(
@@ -574,14 +574,14 @@ describe("Narrow screens: one list at a time in a sheet", () => {
       name: "Linen dress, 2 on this page",
     });
     const patternTab = within(choice).getByRole("button", {
-      name: "Other PDF notes, 1 on this page",
+      name: "Other notes, 1 on this page",
     });
     expect(projectTab).toHaveAttribute("aria-pressed", "true");
     expect(patternTab).toHaveAttribute("aria-pressed", "false");
     await user.click(patternTab);
     expect(patternTab).toHaveAttribute("aria-pressed", "true");
     expect(projectTab).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("complementary", { name: "Other PDF notes, page 1" })).toContainElement(
+    expect(screen.getByRole("complementary", { name: "Other notes, page 1" })).toContainElement(
       screen.getByText("Legacy note"),
     );
 
@@ -648,6 +648,6 @@ describe("Notes while offline", () => {
     expect(within(notes).getByText("Notes are read-only while offline.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Edit notes" })).not.toBeInTheDocument();
     expect(within(notes).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(within(notes).getByRole("button", { name: "Show in PDF, page 1" })).toBeVisible();
+    expect(within(notes).getByRole("button", { name: "Show in file, page 1" })).toBeVisible();
   });
 });

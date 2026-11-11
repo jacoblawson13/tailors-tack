@@ -51,7 +51,6 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await notes.getByLabel("New note for Linen dress, page 1").fill("Lengthened hem 3 cm");
     await notes.getByRole("button", { name: "Save note" }).click();
     await expect(notes.getByText("Lengthened hem 3 cm")).toBeVisible();
-    await expect(notes.getByText("Created in: Linen dress")).toBeVisible();
   });
 
   await test.step("switch projects without hiding the other project's PDF notes", async () => {
@@ -71,14 +70,14 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
       .getByRole("combobox", { name: "Project" })
       .selectOption(String(secondProject.id));
     const show = page.getByRole("group", { name: "Notes to show" });
-    await show.getByRole("button", { name: /^Other PDF notes/ }).click();
-    const otherNotes = page.getByRole("complementary", { name: "Other PDF notes, page 1" });
+    await show.getByRole("button", { name: /^Other notes/ }).click();
+    const otherNotes = page.getByRole("complementary", { name: "Other notes, page 1" });
     await expect(otherNotes.getByText("Lengthened hem 3 cm")).toBeVisible();
-    await expect(otherNotes.getByText("Created in: Linen dress")).toBeVisible();
+    await expect(otherNotes.getByText("Linen dress", { exact: true })).toBeVisible();
     await page.reload();
     await page
       .getByRole("group", { name: "Notes to show" })
-      .getByRole("button", { name: /^Other PDF notes/ })
+      .getByRole("button", { name: /^Other notes/ })
       .click();
     await expect(otherNotes.getByText("Lengthened hem 3 cm")).toBeVisible();
   });

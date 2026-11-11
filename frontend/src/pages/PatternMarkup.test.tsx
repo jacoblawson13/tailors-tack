@@ -264,7 +264,7 @@ describe("Drawing with the pen", () => {
       value: () => ({ getImageData: () => ({ data: new Uint8ClampedArray([18, 52, 86, 255]) }) }),
     });
     await user.click(screen.getByRole("button", { name: "Colours" }));
-    await user.click(screen.getByRole("button", { name: "Pick from PDF" }));
+    await user.click(screen.getByRole("button", { name: "Pick from page" }));
     const page = surface(1);
     fireEvent.pointerDown(page, {
       pointerId: 51,
@@ -283,7 +283,7 @@ describe("Drawing with the pen", () => {
     expect(screen.getByLabelText("Colour")).toHaveValue("#123456");
     expect(liveStrokes(PATTERN)).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Colours" }));
-    expect(screen.getByRole("button", { name: "Pick from PDF" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Pick from page" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -509,7 +509,7 @@ describe("Drawing with the pen", () => {
     const page = surface(1);
     const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
     placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
-    const scrolling = screen.getByRole("region", { name: "PDF pages" });
+    const scrolling = screen.getByRole("region", { name: "File pages" });
     scrolling.scrollLeft = 100;
     const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
     try {
@@ -555,7 +555,7 @@ describe("Drawing with the pen", () => {
     const page = surface(1);
     const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
     placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
-    const viewport = screen.getByRole("region", { name: "PDF pages" });
+    const viewport = screen.getByRole("region", { name: "File pages" });
     const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
     const a = { identifier: 5, clientX: 100, clientY: 200 };
     const b = { identifier: 9, clientX: 200, clientY: 200 };

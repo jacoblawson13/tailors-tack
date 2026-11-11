@@ -296,7 +296,7 @@ async def test_upload_over_the_size_limit_returns_413(
     response = await upload(client, content=MINIMAL_PDF + b"x" * (2 * 1024 * 1024))
 
     assert response.status_code == 413
-    assert response.json() == {"code": "file_too_large", "detail": "PDFs can be at most 2 MB."}
+    assert response.json() == {"code": "file_too_large", "detail": "Files can be at most 2 MB."}
     assert stored_files(storage_dir) == []
 
 
@@ -318,7 +318,7 @@ async def test_upload_the_storage_host_refuses_returns_503_and_keeps_nothing(
     assert response.status_code == 503
     assert response.json() == {
         "code": "file_storage_unavailable",
-        "detail": "The PDF could not be saved or opened right now. Try again in a minute.",
+        "detail": "The file could not be saved or opened right now. Try again in a minute.",
     }
     assert stored_files(storage_dir) == []
     assert (await client.get("/api/v1/patterns")).json()["total"] == 0

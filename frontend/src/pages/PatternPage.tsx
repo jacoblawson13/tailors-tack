@@ -19,6 +19,7 @@ import {
 } from "../api/queries";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
+import { printFile } from "../lib/printFile";
 import { clearOpenAtStart, markOpenAtStart, shouldOpenAtStart } from "../lib/readerExit";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
@@ -229,10 +230,10 @@ function Pattern({ id }: { id: number }) {
               variant="secondary"
               disabled={!file.isSuccess}
               onClick={() => {
-                window.open(`/api/v1/patterns/${String(id)}/file`, "_blank", "noopener");
+                printFile(id);
               }}
             >
-              Print PDF
+              Print
             </Button>
             <Button
               variant="secondary"
@@ -319,11 +320,11 @@ function Pattern({ id }: { id: number }) {
       <div className="mt-4">
         {file.isPending ? (
           <p role="status" className="text-muted">
-            Downloading the PDF…
+            Downloading the file…
           </p>
         ) : file.isError ? (
           <LoadError
-            message={`We couldn’t download the PDF. ${errorMessage(file.error)}`}
+            message={`We couldn’t download the file. ${errorMessage(file.error)}`}
             retrying={file.isRefetching}
             onRetry={() => void file.refetch()}
           />
@@ -351,7 +352,7 @@ function Pattern({ id }: { id: number }) {
               <p className="mt-1 text-sm leading-relaxed text-muted">
                 {online
                   ? "Save & leave to reopen on this page. Choose Leave to start from page 1 next time."
-                  : "You’re offline. Leaving will reopen this PDF at page 1 on this device."}
+                  : "You’re offline. Leaving will reopen this file at page 1 on this device."}
               </p>
             </div>
           </div>

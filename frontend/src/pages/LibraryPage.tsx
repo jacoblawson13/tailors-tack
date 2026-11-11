@@ -12,6 +12,7 @@ import { KindBadge } from "../components/KindBadge";
 import { PatternPreview } from "../components/PatternPreview";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
+import { printFile } from "../lib/printFile";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export interface AddedState {
@@ -195,7 +196,8 @@ export function LibraryPage() {
 
       {!online && (
         <p role="status" className="mt-4 text-sm text-muted">
-          Showing only PDFs saved for offline reading on this device. Editing requires a connection.
+          Showing only files saved for offline reading on this device. Editing requires a
+          connection.
         </p>
       )}
       <div className="mt-3">
@@ -215,14 +217,14 @@ export function LibraryPage() {
         ) : data.total === 0 ? (
           <div className="rounded-3xl border border-dashed border-line bg-white p-10 text-center shadow-sm">
             <h2 className="text-lg font-semibold">
-              {q ? "No matching PDFs" : "Your library is empty"}
+              {q ? "No matching files" : "Your library is empty"}
             </h2>
             <p className="mt-2 text-muted">
               {q
                 ? "Try another title, designer or tag, or clear your search."
                 : online
-                  ? "Add a pattern, its instructions or any other PDF and it will appear here."
-                  : "Open a PDF while online to save a copy for offline reading."}
+                  ? "Add a pattern, its instructions or any other file and it will appear here."
+                  : "Open a file while online to save a copy for offline reading."}
             </p>
             {online && (
               <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
@@ -232,7 +234,7 @@ export function LibraryPage() {
           </div>
         ) : data.items.length === 0 ? (
           <p>
-            There are no PDFs on page {page}.{" "}
+            There are no files on page {page}.{" "}
             <Link to="/patterns" className="text-thread underline">
               Go to the first page
             </Link>
@@ -240,7 +242,7 @@ export function LibraryPage() {
         ) : (
           <>
             <p className="text-sm font-semibold text-muted">
-              {data.total} {data.total === 1 ? "PDF" : "PDFs"} in your collection
+              {data.total} {data.total === 1 ? "file" : "files"} in your collection
             </p>
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-2">
               {data.items.map((pattern) => (
@@ -363,6 +365,12 @@ function PatternRow({
             label={pattern.title}
             items={[
               { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
+              {
+                label: "Print",
+                onSelect: () => {
+                  printFile(pattern.id);
+                },
+              },
               {
                 label: "Add to projects…",
                 onSelect: () => {

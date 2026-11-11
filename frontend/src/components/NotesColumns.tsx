@@ -154,7 +154,7 @@ export function NotesColumns({
   const patternSection: NoteSection = {
     projectId: null,
     notes: items.filter((note) => !project || note.project_id !== project.id),
-    empty: "No other PDF notes on this page.",
+    empty: "No other notes on this page.",
     addLabel: "",
     formLabel: "",
     allowAdd: false,
@@ -238,7 +238,7 @@ export function NotesColumns({
         <div role="group" aria-label="Notes to show" className="flex min-w-0 gap-1">
           {(["project", "pattern"] as const).map((scope) => {
             const pressed = !folded && tab === scope;
-            const name = scope === "pattern" ? "Other PDF notes" : (project?.name ?? "Project");
+            const name = scope === "pattern" ? "Other notes" : (project?.name ?? "Project");
             const count =
               scope === "pattern" ? patternSection.notes.length : projectSection?.notes.length;
             return (
@@ -289,44 +289,46 @@ export function NotesColumns({
           <h2 className="min-w-0 text-sm font-semibold break-words">
             {project ? `${project.name} notes` : "Project notes"}
           </h2>
+          <span className="ml-auto shrink-0 text-xs text-muted">Page {pageLabel}</span>
         </div>
         {project && (
           <>
-            <ProjectPicker
-              projects={projectList}
-              selectedId={project.id}
-              onSelect={(projectId) => {
-                selectProject(projectId);
-                setSizeMessage("");
-              }}
-            />
-            <div className="mt-2 rounded-lg border border-line bg-wash/30 p-2 text-sm">
+            {/* Only worth a picker when the pattern is in more than one project. */}
+            {projectList.length > 1 && (
+              <ProjectPicker
+                projects={projectList}
+                selectedId={project.id}
+                onSelect={(projectId) => {
+                  selectProject(projectId);
+                  setSizeMessage("");
+                }}
+              />
+            )}
+            <div className="mt-2 mb-2 flex flex-wrap items-center gap-2 text-sm">
               <p>
-                Selected size: <strong>{project.size ?? "Not recorded"}</strong>
+                Size: <strong>{project.size ?? "Not recorded"}</strong>
               </p>
               {online && (
                 <Button
                   variant="secondary"
-                  className="mt-2 !min-h-9 !px-2 text-xs"
+                  className="!min-h-9 !px-2 text-xs"
+                  aria-label="Change size"
                   onClick={() => {
                     setSizeMessage("");
                     setSizeProjectId(project.id);
                   }}
                 >
-                  Change selected size
+                  Change
                 </Button>
               )}
               {sizeMessage && (
-                <p role="status" className="mt-2">
+                <p role="status" className="w-full">
                   {sizeMessage}
                 </p>
               )}
             </div>
           </>
         )}
-        <p className="text-sm text-muted">
-          {project ? `Created in this project · page ${pageLabel}` : `Page ${pageLabel}`}
-        </p>
         {stillOnPage("project")}
         {statusLine("project")}
         <div className="mt-2">
@@ -365,7 +367,7 @@ export function NotesColumns({
           ) : (
             <div className="space-y-3">
               <p className="text-muted">
-                This pattern isn’t in a project yet. Select a project before adding new PDF notes.
+                This pattern isn’t in a project yet. Add it to a project to write notes.
               </p>
               {online && (
                 <Button
@@ -390,14 +392,14 @@ export function NotesColumns({
 
       <aside
         id={patternColumnId}
-        aria-label={`Other PDF notes, page ${pageLabel}`}
+        aria-label={`Other notes, page ${pageLabel}`}
         className={`${narrowHidden("pattern")} ${columnClasses} lg:col-start-3`}
       >
         <div className="mb-2 flex items-center gap-2 border-b border-line/70 pb-2">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-coral" />
-          <h2 className="text-sm font-semibold">Other PDF notes</h2>
+          <h2 className="text-sm font-semibold">Other notes</h2>
+          <span className="ml-auto shrink-0 text-xs text-muted">Page {pageLabel}</span>
         </div>
-        <p className="text-sm text-muted">Other projects and legacy notes · page {pageLabel}</p>
         {stillOnPage("pattern")}
         {statusLine("pattern")}
         <div className="mt-2 space-y-2">
@@ -556,9 +558,10 @@ function NoteSectionView({
               key={note.id}
               className={`rounded-xl border border-line/80 bg-paper/70 transition-colors hover:bg-white ${canEdit ? "p-2.5" : "px-2.5 py-2"}`}
             >
-              <p className="mb-1 text-xs font-semibold text-muted">
-                Created in: {note.origin_project_name ?? "Project not recorded"}
-              </p>
+              {/* A project's own column needn't repeat its name on every note. */}
+              {section.projectId === null && note.origin_project_name && (
+                <p className="mb-1 text-xs font-semibold text-muted">{note.origin_project_name}</p>
+              )}
               {canEdit && mode.kind === "editing" && mode.noteId === note.id ? (
                 <NoteForm
                   label={`Edit note on page ${String(note.page_number)}`}
@@ -698,7 +701,7 @@ function NoteItem({
   onShowPage: () => void;
 }) {
   const textId = useId();
-  const showInPdfLabel = `Show in PDF, page ${String(note.page_number)}`;
+  const showInPdfLabel = `Show in file, page ${String(note.page_number)}`;
   if (readOnly) {
     // Reading: the text and one small link back to the page, nothing to edit.
     return (
@@ -714,7 +717,7 @@ function NoteItem({
           className="mt-1 min-h-8 rounded-control text-sm font-semibold text-thread underline underline-offset-4"
           onClick={onShowPage}
         >
-          Show in PDF
+          Show in file
         </button>
       </>
     );
@@ -734,7 +737,7 @@ function NoteItem({
           aria-describedby={textId}
           onClick={onShowPage}
         >
-          Show in PDF
+          Show in file
         </Button>
         <Button
           ref={editRef}

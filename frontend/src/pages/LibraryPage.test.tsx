@@ -131,7 +131,7 @@ describe("Library page", () => {
     expect(within(newest).getByText("Designer not listed")).toBeVisible();
     expect(within(oldest).getByText("by Elliott Makes")).toBeVisible();
     expect(within(oldest).getByText(/2\.0 MB · Added/)).toBeVisible();
-    expect(screen.getByText("2 PDFs in your collection")).toBeVisible();
+    expect(screen.getByText("2 files in your collection")).toBeVisible();
   });
 
   it("shows saved Designer Tags on each pattern", async () => {
@@ -216,7 +216,7 @@ describe("Library page", () => {
     seedPatterns(1, owner.id);
     renderRoute("/patterns?page=9");
 
-    expect(await screen.findByText(/There are no PDFs on page 9/)).toBeVisible();
+    expect(await screen.findByText(/There are no files on page 9/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Go to the first page" })).toBeVisible();
   });
 
@@ -293,7 +293,7 @@ describe("Deleting a pattern from the library", () => {
     );
     expect(message).toHaveFocus();
     expect(within(message).getByRole("link", { name: "Recently Deleted" })).toBeVisible();
-    expect(await screen.findByText("1 PDF in your collection")).toBeVisible();
+    expect(await screen.findByText("1 file in your collection")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Pattern 2" })).not.toBeInTheDocument();
   });
 
@@ -353,6 +353,27 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
       within(screen.getByRole("menu", { name: "Pattern 1" }))
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Open", "Add to projects…"]);
+    ).toEqual(["Open", "Print", "Add to projects…"]);
+  });
+
+  it("prints a file from its ⋯ menu by opening the file itself in a new tab", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (!pattern) throw new Error("No pattern");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Print" }));
+
+    expect(open).toHaveBeenCalledWith(
+      `/api/v1/patterns/${String(pattern.id)}/file`,
+      "_blank",
+      "noopener",
+    );
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    open.mockRestore();
   });
 });

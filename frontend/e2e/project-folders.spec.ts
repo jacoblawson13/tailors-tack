@@ -52,7 +52,7 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
     await page.getByRole("button", { name: "Add from library" }).click();
     const dialog = page.getByRole("dialog", { name: "Add from library to “Dresses”" });
     await dialog.getByRole("checkbox", { name: title }).check();
-    await dialog.getByRole("button", { name: "Add 1 PDF" }).click();
+    await dialog.getByRole("button", { name: "Add 1 file" }).click();
     await expect(page.getByRole("list", { name: "Files" }).getByText(title)).toBeVisible();
   });
 

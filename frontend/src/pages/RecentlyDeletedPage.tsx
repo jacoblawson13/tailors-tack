@@ -206,7 +206,7 @@ function DeletedRow({ pattern, onDone }: { pattern: Pattern; onDone: (outcome: O
 
       {step === "confirm-forever" && (
         <ConfirmPanel
-          message={`Delete “${pattern.title}” forever? Its PDF and clips will be gone, and this can’t be undone.`}
+          message={`Delete “${pattern.title}” forever? Its file and clips will be gone, and this can’t be undone.`}
           confirmLabel="Delete forever"
           pendingLabel="Deleting…"
           isPending={forever.isPending}

@@ -46,7 +46,7 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
       }
     >
       <p className="mt-2 text-sm text-muted">
-        Each project keeps its own size and materials for this PDF.
+        Each project keeps its own size and materials for this file.
       </p>
       <p
         ref={messageRef}

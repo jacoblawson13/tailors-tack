@@ -175,7 +175,7 @@ export function Layout() {
                 </span>
                 <span className="font-semibold">Offline mode</span>
                 <span className="min-w-0 text-amber-900/80">
-                  Saved PDFs are readable; editing resumes when connected.
+                  Saved files are readable; editing resumes when connected.
                 </span>
               </div>
             )}

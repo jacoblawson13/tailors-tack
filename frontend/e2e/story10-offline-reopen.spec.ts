@@ -100,7 +100,7 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   await expect(reopened.getByRole("heading", { name: "My library" })).toBeVisible();
   await expect(reopened.getByRole("link", { name: title })).toBeVisible();
   await expect(
-    reopened.getByText("Showing only PDFs saved for offline reading", { exact: false }),
+    reopened.getByText("Showing only files saved for offline reading", { exact: false }),
   ).toBeVisible();
 
   await reopened.getByRole("link", { name: title }).click();

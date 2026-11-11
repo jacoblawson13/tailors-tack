@@ -198,7 +198,7 @@ describe("Recently Deleted page", () => {
 
     await user.click(await screen.findByRole("button", { name: "Delete Chloe forever" }));
     const question = screen.getByRole("group", {
-      name: "Delete “Chloe” forever? Its PDF and clips will be gone, and this can’t be undone.",
+      name: "Delete “Chloe” forever? Its file and clips will be gone, and this can’t be undone.",
     });
     expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.click(within(question).getByRole("button", { name: "Delete forever" }));

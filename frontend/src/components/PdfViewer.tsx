@@ -187,7 +187,7 @@ function OpenedPdf({
   if (opened.status === "opening") {
     return (
       <p role="status" className="text-muted">
-        Opening the PDF…
+        Opening the file…
       </p>
     );
   }
@@ -195,7 +195,7 @@ function OpenedPdf({
     return (
       <div role="alert" className="space-y-3">
         <p>
-          We couldn’t open this PDF. It may be damaged or password-protected. Try opening it in
+          We couldn’t open this file. It may be damaged or password-protected. Try opening it in
           another PDF reader to check.
         </p>
         <Button variant="secondary" onClick={onRetry}>
@@ -324,7 +324,7 @@ function Workspace({
               setView("pdf");
             }}
           >
-            PDF
+            File
           </ViewButton>
           <ViewButton pressed onClick={showClips}>
             Clips
@@ -1149,7 +1149,7 @@ function PdfPages({
             className="flex shrink-0 gap-0.5 rounded-md bg-ink/5 p-0.5"
           >
             <ViewButton pressed compact onClick={onShowPdf}>
-              PDF
+              File
             </ViewButton>
             {onShowClips && (
               <ViewButton pressed={false} compact onClick={onShowClips}>
@@ -1169,7 +1169,7 @@ function PdfPages({
                   setSideNotesHidden((hidden) => !hidden);
                 }}
               >
-                {sideNotesHidden ? "Show side notes" : "Focus PDF"}
+                {sideNotesHidden ? "Show side notes" : "Focus file"}
               </Button>
             </div>
             {online && (
@@ -1243,7 +1243,7 @@ function PdfPages({
           </Button>
           <div
             className="flex shrink-0 items-center gap-1 text-xs text-muted sm:gap-1.5 sm:text-sm"
-            aria-label={`PDF progress: ${String(progress)}%`}
+            aria-label={`Reading progress: ${String(progress)}%`}
           >
             {drawing ? (
               // In draw mode a finger on a page draws, so these move through the pattern.
@@ -1289,7 +1289,7 @@ function PdfPages({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progress}
-          aria-label="PDF reading progress"
+          aria-label="Reading progress"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 w-full overflow-hidden rounded-full bg-ink/10"
         >
           <div
@@ -1554,9 +1554,9 @@ function PdfPages({
                   setShowPalette(false);
                 }}
               >
-                Pick from PDF
+                Pick from page
               </Button>
-              <span className="text-xs text-muted">Or hold on the PDF for 1 second.</span>
+              <span className="text-xs text-muted">Or hold on the page for 1 second.</span>
             </div>
             <p id={drawHintId} className="sr-only">
               {tool === "pen"
@@ -1613,7 +1613,7 @@ function PdfPages({
         <div
           ref={viewportRef}
           role="region"
-          aria-label="PDF pages"
+          aria-label="File pages"
           className="mt-4 overflow-x-auto overscroll-contain [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch] [-webkit-touch-callout:none] pb-[45dvh] lg:col-start-2 lg:row-start-1 lg:pb-2"
         >
           <div ref={gestureFrameRef}>

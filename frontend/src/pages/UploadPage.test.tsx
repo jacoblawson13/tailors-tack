@@ -189,7 +189,7 @@ describe("Upload page", () => {
     [
       "a file over 100 MB",
       withSize(pdf("huge.pdf"), 100 * 1024 * 1024 + 1),
-      "PDFs can be at most 100 MB.",
+      "Files can be at most 100 MB.",
     ],
     [
       "photos over 100 MB together",
@@ -282,7 +282,7 @@ describe("Upload page", () => {
 
   it.each([
     [422, "not_a_pdf", "That file is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file."],
-    [413, "file_too_large", "PDFs can be at most 100 MB."],
+    [413, "file_too_large", "Files can be at most 100 MB."],
     [422, "pdf_not_alone", "Add a PDF on its own. Only photos can be combined into one PDF."],
     [
       422,

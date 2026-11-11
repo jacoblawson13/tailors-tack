@@ -94,7 +94,7 @@ describe("Switching between the PDF and Clips", () => {
     renderRoute(`/patterns/${String(PATTERN_A)}`);
 
     expect(await screen.findAllByRole("figure")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "File" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
     await user.click(screen.getByRole("button", { name: "Whiteboard" }));
@@ -103,7 +103,7 @@ describe("Switching between the PDF and Clips", () => {
     expect(screen.queryByRole("figure")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Clips" })).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
 
     expect(await screen.findAllByRole("figure")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
@@ -222,7 +222,7 @@ describe("Clips view", () => {
     const board = screen.getByRole("list", { name: "Whiteboard" });
     expect(board).toBeVisible();
     expect(within(board).getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
     await user.click(screen.getByRole("button", { name: "Clips" }));
     expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("list", { name: "Pattern clips" })).toBeVisible();
@@ -235,7 +235,7 @@ describe("Clips view", () => {
     renderRoute(`/patterns/${String(PATTERN_A)}`);
     await user.click(await screen.findByRole("button", { name: "Clips" }));
     await user.click(await screen.findByRole("button", { name: "Collar, page 3" }));
-    await user.click(screen.getByRole("button", { name: /^Show in PDF$/ }));
+    await user.click(screen.getByRole("button", { name: /^Show in file$/ }));
     expect(await screen.findByRole("figure", { name: "Page 3 of 3" })).toBeVisible();
   });
 
@@ -481,7 +481,7 @@ describe("Deleting a clip", () => {
     expect(within(await savedList()).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.queryByText("Yardage")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
     expect(await screen.findAllByRole("figure")).toHaveLength(3);
   });
 

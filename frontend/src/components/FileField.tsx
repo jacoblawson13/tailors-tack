@@ -77,7 +77,7 @@ export function FileField({
       {selectedFiles.length > 1 && (
         <div className="mt-2 text-sm">
           <p id={`${id}-order`}>
-            {String(selectedFiles.length)} files chosen. They become one PDF, a page each, in this
+            {String(selectedFiles.length)} files chosen. They become one file, a page each, in this
             order:
           </p>
           <ol aria-labelledby={`${id}-order`} className="mt-1 list-decimal space-y-0.5 pl-6">
