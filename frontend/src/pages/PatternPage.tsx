@@ -229,6 +229,15 @@ function Pattern({ id }: { id: number }) {
               variant="secondary"
               disabled={!file.isSuccess}
               onClick={() => {
+                window.open(`/api/v1/patterns/${String(id)}/file`, "_blank", "noopener");
+              }}
+            >
+              Print PDF
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!file.isSuccess}
+              onClick={() => {
                 setSplitting(true);
               }}
             >
