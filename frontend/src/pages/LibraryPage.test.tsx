@@ -376,4 +376,16 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     open.mockRestore();
   });
+
+  it("names the library's main view Files, beside All clips", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    renderRoute("/patterns");
+    const views = await screen.findByRole("navigation", { name: "Library view" });
+    expect(within(views).getByRole("link", { name: "Files" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(views).queryByRole("link", { name: "Patterns" })).not.toBeInTheDocument();
+  });
 });

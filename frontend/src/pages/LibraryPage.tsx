@@ -89,7 +89,7 @@ export function LibraryPage() {
             aria-current={!clipsView ? "page" : undefined}
             to={`/patterns?${new URLSearchParams(q ? { q } : {}).toString()}`}
           >
-            Patterns
+            Files
           </Link>
           {online && (
             <Link
