@@ -403,6 +403,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/split": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Split Pattern
+     * @description Create independent PDFs; replace originals only after a complete successful copy.
+     */
+    post: operations["split_pattern_api_v1_patterns__pattern_id__split_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/strokes": {
     parameters: {
       query?: never;
@@ -1165,6 +1185,13 @@ export interface components {
      * @enum {string}
      */
     NoteSort: "created_at" | "-created_at" | "page_number" | "-page_number";
+    /** PageRange */
+    PageRange: {
+      /** End */
+      end: number;
+      /** Start */
+      start: number;
+    };
     /** Page[ClipRead] */
     Page_ClipRead_: {
       /** Items */
@@ -1591,6 +1618,36 @@ export interface components {
       points: number[][];
       /** Width */
       width: number;
+    };
+    /** SplitOutput */
+    SplitOutput: {
+      /** End */
+      end: number;
+      /** Id */
+      id: number;
+      /** Start */
+      start: number;
+      /** Title */
+      title: string;
+    };
+    /** SplitRequest */
+    SplitRequest: {
+      /**
+       * Mode
+       * @enum {string}
+       */
+      mode: "keep" | "replace";
+      /** Ranges */
+      ranges?: components["schemas"]["PageRange"][] | null;
+      /** Split After */
+      split_after?: number[] | null;
+    };
+    /** SplitResult */
+    SplitResult: {
+      /** Original Replaced */
+      original_replaced: boolean;
+      /** Outputs */
+      outputs: components["schemas"]["SplitOutput"][];
     };
     /**
      * StrokeBatchEdit
@@ -3242,6 +3299,41 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  split_pattern_api_v1_patterns__pattern_id__split_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SplitRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SplitResult"];
         };
       };
       /** @description Validation error */

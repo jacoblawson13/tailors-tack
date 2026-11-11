@@ -136,14 +136,39 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
   await test.step("add a note to the page and find it in the sidebar after a reload", async () => {
     await page.getByRole("link", { name: title }).click();
 
-    await page.getByRole("button", { name: "PDF" }).click();
+    await page.getByRole("button", { name: "PDF", exact: true }).click();
+
+    // Switching to PDF must visibly select the PDF view.
+    await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
     const libraryResponse = await page.request.get("/api/v1/patterns");
     expect(libraryResponse.ok()).toBe(true);
     const library = (await libraryResponse.json()) as { items: { id: number; title: string }[] };
     const pattern = library.items.find((item) => item.title === title);
     if (!pattern) throw new Error("Smoke-test pattern is missing from the library.");
     await createNoteProject(page, pattern.id);
+
+    // Creating a project must not switch the reader back to Clips.
+    await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // The selected view must also be persisted before reloading.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (id) => localStorage.getItem(`pattern-clipper:pattern:${String(id)}:view`),
+          pattern.id,
+        ),
+      )
+      .toBe("pdf");
+
     await page.reload();
+
     await page.getByRole("button", { name: "Edit notes" }).click();
     const notes = page.getByRole("complementary", { name: "Test sewing project notes, page 1" });
     await expect(notes.getByText("No Test sewing project notes on this page.")).toBeVisible();

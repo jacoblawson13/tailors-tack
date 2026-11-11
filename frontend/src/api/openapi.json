@@ -709,6 +709,26 @@
         "title": "NoteSort",
         "type": "string"
       },
+      "PageRange": {
+        "properties": {
+          "end": {
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "minimum": 1.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PageRange",
+        "type": "object"
+      },
       "Page_ClipRead_": {
         "properties": {
           "items": {
@@ -1816,6 +1836,100 @@
           "width"
         ],
         "title": "SnapshotLineRead",
+        "type": "object"
+      },
+      "SplitOutput": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "start",
+          "end"
+        ],
+        "title": "SplitOutput",
+        "type": "object"
+      },
+      "SplitRequest": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "keep",
+              "replace"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "ranges": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PageRange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranges"
+          },
+          "split_after": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split After"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "SplitRequest",
+        "type": "object"
+      },
+      "SplitResult": {
+        "properties": {
+          "original_replaced": {
+            "title": "Original Replaced",
+            "type": "boolean"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/SplitOutput"
+            },
+            "title": "Outputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outputs",
+          "original_replaced"
+        ],
+        "title": "SplitResult",
         "type": "object"
       },
       "StrokeBatchEdit": {
@@ -4538,6 +4652,59 @@
           }
         },
         "summary": "Restore Pattern",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/split": {
+      "post": {
+        "description": "Create independent PDFs; replace originals only after a complete successful copy.",
+        "operationId": "split_pattern_api_v1_patterns__pattern_id__split_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Split Pattern",
         "tags": [
           "patterns"
         ]

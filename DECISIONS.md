@@ -1085,3 +1085,11 @@ possible; ready is reported only after all currently listed PDFs are saved.
 
 **Team review** must explicitly describe the automatic account-wide offline
 behavior along with materials changes, since it changes storage and privacy.
+
+## Patch 4 — PDF Splitter (approved 2026-11-11)
+
+- The backend may add `pypdf` solely for extracting/writing PDF pages; source bytes are not rasterized.
+- Split either at ascending page boundaries or through explicit inclusive page ranges. Generated titles are `Original Title — Pages n-m`.
+- **Keep original:** source PDF, its project associations/materials and all its annotations remain unchanged; new PDFs begin unfiled and receive independent copies of all page-relevant notes, clips, drawing strokes and Whiteboard placements. Overlap and omissions are permitted.
+- **Replace original:** every original page must be included exactly once, with no gaps or overlap. Every output inherits active and previously unfiled project associations, size, material notes and independently editable structured materials. All page-relevant annotations and Whiteboard data are transferred with page-number remapping. Only after the outputs are saved and their metadata is successfully committed is the source moved to Recently Deleted; the source's bytes are preserved through the existing recovery window.
+- Failure while preparing outputs or committing metadata must leave the source available and clean up output files wherever possible. Account ownership and unique output titles are enforced server-side.
