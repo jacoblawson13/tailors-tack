@@ -192,7 +192,10 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Update Clip Description */
+    /**
+     * Update Clip Description
+     * @description Autosave PDF-owned clip text, preserving its title and rectangle.
+     */
     patch: operations["update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch"];
     trace?: never;
   };
@@ -908,20 +911,23 @@ export interface components {
        */
       y: number;
     };
-    /** ClipDescription */
+    /**
+     * ClipDescription
+     * @description Arbitrary free text, no application-imposed character limit.
+     */
     ClipDescription: {
       /** Description */
       description: string;
     };
     /** ClipRead */
     ClipRead: {
-      /** Description */
-      description: string;
       /**
        * Created At
        * Format: date-time
        */
       created_at: string;
+      /** Description */
+      description: string;
       /** Height */
       height: number;
       /** Id */
@@ -1073,8 +1079,6 @@ export interface components {
     };
     /** NoteRead */
     NoteRead: {
-      /** Origin Project Name */
-      origin_project_name: string | null;
       /** Body */
       body: string;
       /**
@@ -1084,6 +1088,8 @@ export interface components {
       created_at: string;
       /** Id */
       id: number;
+      /** Origin Project Name */
+      origin_project_name: string | null;
       /** Page Number */
       page_number: number;
       /** Pattern Id */
