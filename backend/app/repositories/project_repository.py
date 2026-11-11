@@ -73,6 +73,7 @@ def _filed_order(sort: ProjectPatternSort) -> list[ColumnElement[Any]]:
 
 def _filed_visible_to(owner_id: int) -> list[ColumnElement[bool]]:
     return [
+        ProjectPattern.active.is_(True),
         Project.owner_id == owner_id,
         Project.deleted_at.is_(None),
         Pattern.owner_id == owner_id,
@@ -146,7 +147,10 @@ class ProjectRepository:
     def patterns_in(self, owner_id: int, project_ids: list[int]) -> list[Pattern]:
         """Her patterns in her library filed under any of these projects, each once."""
         # A subquery rather than DISTINCT: PostgreSQL cannot compare the JSON tag column.
-        filed = select(ProjectPattern.pattern_id).where(ProjectPattern.project_id.in_(project_ids))
+        filed = select(ProjectPattern.pattern_id).where(
+            ProjectPattern.project_id.in_(project_ids),
+            ProjectPattern.active.is_(True),
+        )
         statement = (
             select(Pattern)
             .where(
@@ -166,6 +170,7 @@ class ProjectRepository:
             .where(
                 ProjectPattern.pattern_id == pattern_id,
                 ProjectPattern.project_id.not_in(project_ids),
+                ProjectPattern.active.is_(True),
                 Project.deleted_at.is_(None),
             )
             .limit(1)
@@ -215,7 +220,7 @@ class ProjectRepository:
         if parent_id is not None:
             filters.append(Project.parent_id == parent_id)
         if q:
-            filters.append(or_(_contains(Project.name, q), _contains(Project.fabric, q)))
+            filters.append(_contains(Project.name, q))
         items, total = self._page(
             select(Project).where(*filters), _project_order(sort), page, page_size
         )
@@ -233,6 +238,7 @@ class ProjectRepository:
                 .join(Pattern, ProjectPattern.pattern_id == Pattern.id)
                 .where(
                     ProjectPattern.project_id.in_(project_ids),
+                    ProjectPattern.active.is_(True),
                     Pattern.owner_id == owner_id,
                     Pattern.deleted_at.is_(None),
                 )
@@ -267,8 +273,11 @@ class ProjectRepository:
         return filed
 
     def unfile(self, filed: ProjectPattern) -> None:
-        self._db.delete(filed)
+        filed.active = False
         self._db.flush()
+
+    def get_any_filing(self, project_id: int, pattern_id: int) -> ProjectPattern | None:
+        return self._db.get(ProjectPattern, (project_id, pattern_id))
 
     def get_filed(self, owner_id: int, project_id: int, pattern_id: int) -> ProjectPattern | None:
         statement = _filed().where(
@@ -279,8 +288,9 @@ class ProjectRepository:
         return self._db.scalars(statement).unique().one_or_none()
 
     def is_filed(self, project_id: int, pattern_id: int) -> bool:
-        """Whether the link exists at all, even while the pattern is in Recently Deleted."""
-        return self._db.get(ProjectPattern, (project_id, pattern_id)) is not None
+        """Only active filings block adding a pattern again."""
+        filed = self.get_any_filing(project_id, pattern_id)
+        return filed is not None and filed.active
 
     def list_patterns_in_project(
         self,
@@ -309,14 +319,13 @@ class ProjectRepository:
         page: int,
         page_size: int,
     ) -> FiledPage:
-        """The projects one pattern is filed under, searched by name, size and fabric."""
+        """The projects one pattern is actively filed under."""
         filters = [ProjectPattern.pattern_id == pattern_id, *_filed_visible_to(owner_id)]
         if q:
             filters.append(
                 or_(
                     _contains(Project.name, q),
                     _contains(ProjectPattern.size, q),
-                    _contains(Project.fabric, q),
                 )
             )
         items, total = self._page(_filed().where(*filters), _project_order(sort), page, page_size)

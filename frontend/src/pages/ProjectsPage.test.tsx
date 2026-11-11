@@ -180,15 +180,12 @@ describe("Starting a project", () => {
     await user.click(await screen.findByRole("button", { name: "New project" }));
     const form = screen.getByRole("form", { name: "New project" });
     await user.type(within(form).getByLabelText("Project name"), "Wool coat");
-    await user.type(within(form).getByLabelText(/^Fabric description/), "Melton wool");
     await user.click(within(form).getByRole("button", { name: "Save project" }));
 
     expect(await screen.findByText("Project “Wool coat” saved.")).toHaveFocus();
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Wool coat");
     expect(screen.queryByRole("form", { name: "New project" })).not.toBeInTheDocument();
-    expect(fake.ownProjects.map((p) => [p.name, p.fabric, p.parent_id])).toEqual([
-      ["Wool coat", "Melton wool", null],
-    ]);
+    expect(fake.ownProjects.map((p) => [p.name, p.parent_id])).toEqual([["Wool coat", null]]);
   });
 
   it("ties a missing name's error to the name box", async () => {
@@ -205,19 +202,11 @@ describe("Starting a project", () => {
     expect(fake.ownProjects).toEqual([]);
   });
 
-  it("ties a too-long fabric's error to the fabric box", async () => {
+  it("creates projects without the retired project-wide Fabric field", async () => {
     seedUser();
     renderRoute("/projects?new=1");
-    const user = userEvent.setup();
-
     const form = await screen.findByRole("form", { name: "New project" });
-    await user.type(within(form).getByLabelText("Project name"), "Coat");
-    const fabric = within(form).getByLabelText(/^Fabric description/);
-    await user.click(fabric);
-    await user.paste("x".repeat(1001));
-    await user.click(within(form).getByRole("button", { name: "Save project" }));
-
-    expect(fabric).toHaveAccessibleDescription(/1,000 characters or fewer/);
+    expect(within(form).queryByLabelText(/^Fabric description/)).not.toBeInTheDocument();
   });
 
   it("keeps the form and says why when saving fails", async () => {
@@ -250,13 +239,12 @@ describe("Starting a project", () => {
 });
 
 describe("Inside a project", () => {
-  it("says it is loading, then shows the breadcrumb, fabric, folders and patterns", async () => {
+  it("says it is loading, then shows the breadcrumb, folders and pattern materials", async () => {
     const { owner, one } = seedLibrary();
-    const sewing = seedOwnProject(owner.id, { name: "Sewing", fabric: null });
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
     const dresses = seedOwnProject(owner.id, {
       name: "Dresses",
       parent_id: sewing.id,
-      fabric: "Linen",
     });
     seedOwnProject(owner.id, { name: "Summer", parent_id: dresses.id });
     seedFiled(dresses.id, one.id, "12");
@@ -277,7 +265,7 @@ describe("Inside a project", () => {
         .map((l) => l.textContent),
     ).toEqual(["Projects", "Sewing"]);
     expect(within(crumbs).getByText("Dresses")).toHaveAttribute("aria-current", "page");
-    expect(screen.getByText("Fabric:").parentElement).toHaveTextContent("Fabric: Linen");
+    expect(screen.queryByText("Fabric:")).not.toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Summer");
     const patterns = patternGrid();
     // Opened from the folder, the pattern shows this project's notes beside the PDF.
@@ -384,7 +372,9 @@ describe("Menus on folders and patterns", () => {
   it("opens a pattern's menu with a right-click, and Remove takes it out of the project only", async () => {
     const { owner, one } = seedLibrary();
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    seedFiled(sewing.id, one.id);
+    const filing = seedFiled(sewing.id, one.id, "12");
+    filing.material_notes = "3 yards of linen";
+    filing.materials = [{ id: 10001, position: 0, name: "Linen", quantity: "3", unit: "yards" }];
     renderRoute(`/projects/${String(sewing.id)}`);
     const user = userEvent.setup();
 
@@ -402,7 +392,21 @@ describe("Menus on folders and patterns", () => {
     expect(
       await screen.findByText("Took “Pattern 1” out of “Sewing”. It’s still in your library."),
     ).toBeVisible();
-    expect(fake.filed).toEqual([]);
+    expect(fake.filed).toEqual([
+      expect.objectContaining({
+        project_id: sewing.id,
+        pattern_id: one.id,
+        active: false,
+        size: "12",
+        material_notes: "3 yards of linen",
+        materials: [
+          expect.objectContaining({ name: "Linen", quantity: "3", unit: "yards", position: 0 }),
+        ],
+      }),
+    ]);
+    await waitFor(() => {
+      expect(screen.queryByRole("list", { name: "Files" })).not.toBeInTheDocument();
+    });
     expect(fake.patterns.map((p) => p.deleted_at)).toEqual([null, null]);
   });
 
@@ -436,7 +440,7 @@ describe("Menus on folders and patterns", () => {
 
   it("renames a folder from its menu", async () => {
     const owner = seedUser();
-    seedOwnProject(owner.id, { name: "Sewing", fabric: "Linen" });
+    seedOwnProject(owner.id, { name: "Sewing" });
     renderRoute("/projects");
     const user = userEvent.setup();
 
@@ -452,7 +456,7 @@ describe("Menus on folders and patterns", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Saved “Summer sewing”.")).toBeVisible();
-    expect(fake.ownProjects.map((p) => [p.name, p.fabric])).toEqual([["Summer sewing", "Linen"]]);
+    expect(fake.ownProjects.map((p) => p.name)).toEqual(["Summer sewing"]);
   });
 
   it("moves a folder into another with Move to…, never offering itself or a folder within it", async () => {
@@ -516,9 +520,9 @@ describe("Menus on folders and patterns", () => {
     await user.click(within(dialog).getByRole("button", { name: "Move here" }));
 
     expect(await screen.findByText("Moved “Pattern 1” to “Winter”.")).toBeVisible();
-    expect(fake.filed.map((f) => [f.project_id, f.pattern_id, f.size])).toEqual([
-      [winter.id, one.id, "12"],
-    ]);
+    expect(
+      fake.filed.filter((f) => f.active).map((f) => [f.project_id, f.pattern_id, f.size]),
+    ).toEqual([[winter.id, one.id, "12"]]);
   });
 });
 
@@ -538,7 +542,7 @@ describe("Dragging onto folders", () => {
     drag(pattern, folder);
 
     expect(await screen.findByText("Moved “Pattern 1” to “Dresses”.")).toBeVisible();
-    expect(fake.filed.map((f) => f.project_id)).toEqual([dresses.id]);
+    expect(fake.filed.filter((f) => f.active).map((f) => f.project_id)).toEqual([dresses.id]);
   });
 
   it("puts a folder dragged onto another folder inside it", async () => {

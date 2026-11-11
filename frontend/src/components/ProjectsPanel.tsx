@@ -7,10 +7,11 @@ import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { Disclosure } from "./Disclosure";
 import { EditSizeDialog } from "./EditSizeDialog";
+import { PatternMaterialsEditor } from "./PatternMaterialsEditor";
 
 /**
  * The projects this pattern is in (backlog item 7, as made into folders by
- * SCRUM-26), each with the size she cut and the fabric. "Assign to project"
+ * SCRUM-26), each with the independent size and material notes. "Assign to project"
  * opens a window to add it to projects, take it out, or start a new one.
  * Each project's notes show in the column to the left of the PDF.
  */
@@ -45,7 +46,7 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
       }
     >
       <p className="mt-2 text-sm text-muted">
-        The projects this pattern is in, with the size and fabric for each.
+        Each project keeps its own size and materials for this PDF.
       </p>
       <p
         ref={messageRef}
@@ -80,6 +81,7 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
               <ProjectCard
                 key={project.id}
                 project={project}
+                patternId={patternId}
                 onChangeSize={
                   online
                     ? () => {
@@ -146,9 +148,11 @@ export function ProjectsPanel({ patternId, title }: { patternId: number; title: 
 
 function ProjectCard({
   project,
+  patternId,
   onChangeSize,
 }: {
   project: Project;
+  patternId: number;
   /** Left out while offline, when sizes cannot be saved. */
   onChangeSize?: (() => void) | undefined;
 }) {
@@ -173,9 +177,15 @@ function ProjectCard({
             </Button>
           )}
         </dd>
-        <dt className="font-medium">Fabric</dt>
-        <dd className="break-words whitespace-pre-wrap">{project.fabric ?? "Not recorded"}</dd>
       </dl>
+      <PatternMaterialsEditor
+        key={`${String(project.id)}:${JSON.stringify(project.materials)}:${project.material_notes}`}
+        projectId={project.id}
+        patternId={patternId}
+        projectName={project.name}
+        materials={project.materials}
+        materialNotes={project.material_notes}
+      />
     </li>
   );
 }

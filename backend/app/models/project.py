@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -11,11 +11,11 @@ from app.models.types import UTCDateTime, utc_now
 # Guesses pending product owner review (see DECISIONS.md, backlog item 7).
 PROJECT_NAME_MAX_LENGTH = 200
 PROJECT_SIZE_MAX_LENGTH = 100
-PROJECT_FABRIC_MAX_LENGTH = 1000
+PROJECT_FABRIC_MAX_LENGTH = 1000  # Legacy-only migration source
 
 
 class Project(Base):
-    """Something she is making, with the fabric she is using.
+    """A named sewing project containing independently planned patterns.
 
     A project can use several of her patterns (a bodice and a skirt), and a
     pattern can be filed under several projects; `ProjectPattern` links them.
@@ -28,7 +28,7 @@ class Project(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(PROJECT_NAME_MAX_LENGTH))
-    fabric: Mapped[str | None] = mapped_column(String(PROJECT_FABRIC_MAX_LENGTH), default=None)
+    legacy_fabric_pending: Mapped[str | None] = mapped_column(Text, default=None)
     parent_id: Mapped[int | None] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True, default=None
     )
@@ -60,10 +60,39 @@ class ProjectPattern(Base):
         ForeignKey("patterns.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     size: Mapped[str | None] = mapped_column(String(PROJECT_SIZE_MAX_LENGTH), default=None)
+    # Unfiling does not destroy the size, notes, or materials for this pair.
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
+    material_notes: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+    materials: Mapped[list["ProjectMaterial"]] = relationship(
+        back_populates="filed", cascade="all, delete-orphan", order_by="ProjectMaterial.position"
+    )
 
     project: Mapped[Project] = relationship(lazy="joined")
     pattern: Mapped[Pattern] = relationship(lazy="joined")
+
+
+class ProjectMaterial(Base):
+    """Ordered material for a specific PDF within a specific project."""
+
+    __tablename__ = "project_materials"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int]
+    pattern_id: Mapped[int]
+    name: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[str | None] = mapped_column(Text)
+    unit: Mapped[str | None] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "pattern_id"],
+            ["project_patterns.project_id", "project_patterns.pattern_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    filed: Mapped[ProjectPattern] = relationship(back_populates="materials")
 
 
 class ProjectSort(StrEnum):

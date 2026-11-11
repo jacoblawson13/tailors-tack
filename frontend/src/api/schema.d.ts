@@ -337,7 +337,7 @@ export interface paths {
     put?: never;
     /**
      * Create Project For Pattern
-     * @description Start a project holding this pattern: a name, this pattern's size and the fabric.
+     * @description Start a project holding this pattern, with an independent size.
      */
     post: operations["create_project_for_pattern_api_v1_patterns__pattern_id__projects_post"];
     delete?: never;
@@ -597,7 +597,7 @@ export interface paths {
     head?: never;
     /**
      * Update Project
-     * @description Rename a project or change its fabric. Fields left out stay as they were.
+     * @description Rename a project.
      */
     patch: operations["update_project_api_v1_projects__project_id__patch"];
     trace?: never;
@@ -696,6 +696,26 @@ export interface paths {
      * @description Change the size she is cutting of this pattern in this project, or clear it.
      */
     patch: operations["update_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/patterns/{pattern_id}/materials": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Replace Filed Materials
+     * @description Replace the ordered materials and notes for this PDF in this project.
+     */
+    put: operations["replace_filed_materials_api_v1_projects__project_id__patterns__pattern_id__materials_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
@@ -987,6 +1007,19 @@ export interface components {
       detail: string;
     };
     /**
+     * FiledMaterialsUpdate
+     * @description Atomic replacement of notes and ordered materials for one filing.
+     */
+    FiledMaterialsUpdate: {
+      /**
+       * Material Notes
+       * @default
+       */
+      material_notes: string;
+      /** Materials */
+      materials?: components["schemas"]["MaterialInput"][];
+    };
+    /**
      * FiledPatternMove
      * @description Move a pattern from this project to another of hers, keeping its size.
      */
@@ -1004,6 +1037,10 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Material Notes */
+      material_notes: string;
+      /** Materials */
+      materials: components["schemas"]["MaterialRead"][];
       /** Pattern Id */
       pattern_id: number;
       pattern_kind: components["schemas"]["PatternKind"];
@@ -1047,6 +1084,31 @@ export interface components {
     KindNameRead: {
       /** Name */
       name: string;
+    };
+    /**
+     * MaterialInput
+     * @description One ordered line of a pattern's materials list.
+     */
+    MaterialInput: {
+      /** Name */
+      name: string;
+      /** Quantity */
+      quantity?: string | null;
+      /** Unit */
+      unit?: string | null;
+    };
+    /** MaterialRead */
+    MaterialRead: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Position */
+      position: number;
+      /** Quantity */
+      quantity?: string | null;
+      /** Unit */
+      unit?: string | null;
     };
     /** NoteCreate */
     NoteCreate: {
@@ -1238,16 +1300,8 @@ export interface components {
      * @enum {string}
      */
     PatternKind: "pattern" | "instructions" | "projector_file" | "other";
-    /**
-     * PatternProjectCreate
-     * @description Start a project from a pattern's page: a new project holding that pattern.
-     */
+    /** PatternProjectCreate */
     PatternProjectCreate: {
-      /**
-       * Fabric
-       * @example Mid-weight washed linen, olive
-       */
-      fabric?: string | null;
       /**
        * Name
        * @example Linen summer dress
@@ -1269,10 +1323,12 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
-      /** Fabric */
-      fabric: string | null;
       /** Id */
       id: number;
+      /** Material Notes */
+      material_notes: string;
+      /** Materials */
+      materials: components["schemas"]["MaterialRead"][];
       /** Name */
       name: string;
       /** Pattern Id */
@@ -1293,6 +1349,8 @@ export interface components {
       designer: string | null;
       /** Designer Tags */
       designer_tags: string[];
+      /** File Revision */
+      file_revision?: string | null;
       /** File Size Bytes */
       file_size_bytes: number;
       /** Id */
@@ -1358,16 +1416,8 @@ export interface components {
        */
       title?: string | null;
     };
-    /**
-     * ProjectCreate
-     * @description A new project on its own. Patterns are filed under it afterwards, each with a size.
-     */
+    /** ProjectCreate */
     ProjectCreate: {
-      /**
-       * Fabric
-       * @example Mid-weight washed linen, olive
-       */
-      fabric?: string | null;
       /**
        * Name
        * @example Linen summer dress
@@ -1415,8 +1465,6 @@ export interface components {
       created_at: string;
       /** Deleted At */
       deleted_at: string | null;
-      /** Fabric */
-      fabric: string | null;
       /** Folder Count */
       folder_count: number;
       /** Id */
@@ -1461,8 +1509,6 @@ export interface components {
       created_at: string;
       /** Deleted At */
       deleted_at: string | null;
-      /** Fabric */
-      fabric: string | null;
       /** Folder Count */
       folder_count: number;
       /** Id */
@@ -1482,16 +1528,8 @@ export interface components {
      * @enum {string}
      */
     ProjectSort: "created_at" | "-created_at" | "name" | "-name" | "deleted_at" | "-deleted_at";
-    /**
-     * ProjectUpdate
-     * @description Rename a project or change its fabric. A field left out stays as it was.
-     */
+    /** ProjectUpdate */
     ProjectUpdate: {
-      /**
-       * Fabric
-       * @example Mid-weight washed linen, olive
-       */
-      fabric?: string | null;
       /**
        * Name
        * @example Linen summer dress
@@ -2947,7 +2985,7 @@ export interface operations {
   list_projects_for_pattern_api_v1_patterns__pattern_id__projects_get: {
     parameters: {
       query?: {
-        /** @description Search name, size and fabric. */
+        /** @description Search name and size. */
         q?: string | null;
         sort?: components["schemas"]["ProjectSort"];
         page?: number;
@@ -3766,7 +3804,7 @@ export interface operations {
   list_projects_api_v1_projects_get: {
     parameters: {
       query?: {
-        /** @description Search name and fabric. */
+        /** @description Search project names. */
         q?: string | null;
         sort?: components["schemas"]["ProjectSort"];
         page?: number;
@@ -4353,6 +4391,60 @@ export interface operations {
       };
     };
   };
+  replace_filed_materials_api_v1_projects__project_id__patterns__pattern_id__materials_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FiledMaterialsUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   move_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__move_post: {
     parameters: {
       query?: never;
@@ -4419,7 +4511,7 @@ export interface operations {
   list_folders_api_v1_projects__project_id__projects_get: {
     parameters: {
       query?: {
-        /** @description Search name and fabric. */
+        /** @description Search project names. */
         q?: string | null;
         sort?: components["schemas"]["ProjectSort"];
         page?: number;

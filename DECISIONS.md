@@ -1043,3 +1043,45 @@ rectangle, annotations snapshot, title and board position are unaffected.
 
 The Fabric/materials replacement, project lifecycle checklist and PDF Splitter
 are separate follow-on workstreams and are not part of this patch.
+
+## 2026-11-10 — Patch 3: independent pattern materials and automatic offline library
+
+These decisions supersede earlier project-wide Fabric descriptions, hard-unfiling, and
+previously-opened-only offline-copy behavior above. They preserve older data; the
+historical notes in this document are not descriptions of the current API.
+
+**Every (project, PDF) pair has its own size, ordered materials and material notes.** A
+material's name is required; quantity and unit are independently optional free text.
+Both PDF reader and project folder edit the same API record. Material lists can be
+reordered; empty lists are allowed. Project-wide Fabric editing was retired.
+
+**Migration 0020 protects legacy Fabric values.** For a project with existing PDFs,
+its Fabric text becomes the material notes of *each* current association. For a
+project with no PDFs, the old text is held internally as `legacy_fabric_pending`
+and becomes the first association's notes when a PDF is filed or moved in. That
+pending value is not shown as an editable project-level Fabric field. Refiling an
+existing association does not overwrite its material notes.
+
+**Unfiling is reversible without showing inactive PDFs.** `project_patterns.active`
+controls active project membership, counts and searches. Unfiling sets it false;
+refiling restores the size, materials and notes for the exact project/PDF pair.
+Moving a PDF retains its old inactive association and restores an inactive
+association at the destination, if one exists. Deleting an expired project is
+separate from temporarily unfiling.
+
+**Offline library sync is automatic, incremental and lower priority than the PDF
+reader.** When the app is online and away from an active PDF reader, the shell
+fetches every page of the signed-in user's library, compares per-PDF opaque
+`file_revision` tokens and stores complete snapshots (PDF, notes, current project
+metadata). Unchanged PDF bytes are reused. The shell refreshes the catalog on
+subsequent checks, including removing PDFs deleted from the active library.
+The sync yields between items, uses a single download at a time and is cancelled
+whenever interactive PDF reading starts or the user signs out. A download failure,
+quota rejection or interrupted network must never mark the whole library ready
+or overwrite a complete previously saved PDF. The existing offline UI remains;
+only a small synchronization/incomplete status is added. Safari is not promised
+to continue bulk downloads after the app is closed, and browser eviction remains
+possible; ready is reported only after all currently listed PDFs are saved.
+
+**Team review** must explicitly describe the automatic account-wide offline
+behavior along with materials changes, since it changes storage and privacy.

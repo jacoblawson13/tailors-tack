@@ -10,6 +10,8 @@ export interface SavedPattern {
   /** Missing on copies saved before projects existed: read as none. */
   projects?: Project[];
   savedAt: string;
+  /** Older snapshots have none and are refreshed once on the next sync. */
+  fileRevision?: string;
 }
 
 const DATABASE = "tailors-tac-offline";
@@ -145,6 +147,7 @@ export async function saveOfflinePattern(
     notes,
     projects,
     savedAt: new Date().toISOString(),
+    fileRevision: pattern.file_revision ?? undefined,
   };
   await inStore<undefined>(
     "readwrite",
@@ -241,5 +244,38 @@ export async function clearOfflinePatterns(): Promise<void> {
     },
     STORE,
     [CATALOG_STORE, SESSION_STORE],
+  );
+}
+
+/** Forget documents removed from the active server library, never another account. */
+export async function pruneOfflinePatterns(
+  ownerId: number,
+  keepIds: ReadonlySet<number>,
+  expectedGeneration: number,
+): Promise<void> {
+  if (expectedGeneration !== writeGeneration || typeof indexedDB === "undefined") return;
+  await inStore<undefined>(
+    "readwrite",
+    (store, _setResult, transaction) => {
+      const catalog = transaction.objectStore(CATALOG_STORE);
+      const range = IDBKeyRange.bound([ownerId, 0], [ownerId, Number.MAX_SAFE_INTEGER]);
+      const request = catalog.openCursor(range);
+      request.onsuccess = () => {
+        if (expectedGeneration !== writeGeneration) {
+          transaction.abort();
+          return;
+        }
+        const cursor = request.result;
+        if (!cursor) return;
+        const record = cursor.value as SavedPatternMetadata;
+        if (!keepIds.has(record.patternId)) {
+          cursor.delete();
+          store.delete([ownerId, record.patternId]);
+        }
+        cursor.continue();
+      };
+    },
+    STORE,
+    [CATALOG_STORE],
   );
 }

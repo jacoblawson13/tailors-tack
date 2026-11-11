@@ -11,6 +11,7 @@ import { FolderTile } from "../components/FolderTile";
 import { NewProjectForm } from "../components/NewProjectForm";
 import { OutcomeLine } from "../components/Outcome";
 import { PatternTile } from "../components/PatternTile";
+import { PatternMaterialsEditor } from "../components/PatternMaterialsEditor";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -142,9 +143,6 @@ function FolderPage({ id }: { id: number }) {
             )}
           </div>
         </div>
-        <p className="mt-1 text-sm break-words whitespace-pre-wrap text-muted">
-          <span className="font-medium">Fabric:</span> {here.fabric ?? "Not recorded"}
-        </p>
 
         {adding && (
           <div className="mt-6">
@@ -282,7 +280,16 @@ function Contents({
                   { id: filed.pattern_id, title: filed.pattern_title, size: filed.size },
                   { id: projectId, name: projectName },
                 )}
-              />
+              >
+                <PatternMaterialsEditor
+                  key={`${String(filed.pattern_id)}:${JSON.stringify(filed.materials)}:${filed.material_notes}`}
+                  projectId={projectId}
+                  patternId={filed.pattern_id}
+                  projectName={projectName}
+                  materials={filed.materials}
+                  materialNotes={filed.material_notes}
+                />
+              </PatternTile>
             ))}
           </ul>
         </>

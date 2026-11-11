@@ -59,6 +59,7 @@ class PatternRead(BaseModel):
     # Her name for an "other" PDF, or null.
     kind_name: str | None
     file_size_bytes: int
+    file_revision: str | None = None
     original_filename: str
     last_viewed_page: int | None
     created_at: datetime

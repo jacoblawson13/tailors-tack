@@ -11,6 +11,7 @@ from app.repositories.note_repository import NoteRepository
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.user_repository import UserRepository
+from app.services.project_service import ProjectService
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -310,7 +311,9 @@ def test_a_project_note_stays_owned_by_its_pdf_after_unfiling(
         "One",
     )
 
-    projects.file(ProjectPattern(project_id=project.id, pattern_id=pattern.id))
+    restored = ProjectService(db_session).file_pattern(owner, project.id, pattern.id, size=None)
+    assert restored is filed
+    assert restored.active is True
 
     assert _bodies(db_session, owner, pattern) == ["Pattern note", "Project note"]
     assert repo.get_for_owner(owner.id, pattern.id, note.id) is not None

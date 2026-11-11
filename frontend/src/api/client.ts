@@ -22,6 +22,7 @@ export type ProjectDeleteResult = components["schemas"]["ProjectDeleteRead"];
 /** One pattern filed under a project, at the size she cut it. */
 export type FiledPattern = components["schemas"]["FiledPatternRead"];
 export type FiledPatternPage = components["schemas"]["Page_FiledPatternRead_"];
+export type Material = components["schemas"]["MaterialRead"];
 export type Stroke = components["schemas"]["StrokeRead"];
 export type StrokeCreate = components["schemas"]["StrokeCreate"];
 export type Whiteboard = components["schemas"]["WhiteboardDetail"];

@@ -44,6 +44,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "kind",
         "kind_name",
         "file_size_bytes",
+        "file_revision",
         "original_filename",
         "last_viewed_page",
         "created_at",
@@ -57,6 +58,10 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
     assert data["kind"] == "pattern"
     assert data["kind_name"] is None
     assert data["file_size_bytes"] == len(MINIMAL_PDF)
+    assert isinstance(data["file_revision"], str)
+    assert len(data["file_revision"]) == 64
+    reread = await signed_in.get(f"/api/v1/patterns/{data['id']}")
+    assert reread.json()["file_revision"] == data["file_revision"]
     assert data["original_filename"] == "sarah.pdf"
     assert data["last_viewed_page"] is None
 

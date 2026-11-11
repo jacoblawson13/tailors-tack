@@ -299,14 +299,14 @@ def test_filing_migration_turns_each_project_into_one_holding_its_pattern(
 
     with engine.connect() as connection:
         project = connection.execute(
-            text("SELECT owner_id, name, fabric FROM projects WHERE id = 3")
+            text("SELECT owner_id, name, legacy_fabric_pending FROM projects WHERE id = 3")
         ).one()
         filed = connection.execute(
-            text("SELECT project_id, pattern_id, size FROM project_patterns")
+            text("SELECT project_id, pattern_id, size, material_notes FROM project_patterns")
         ).all()
         note = connection.execute(text("SELECT project_id FROM notes WHERE id = 4")).one()
-    assert tuple(project) == (1, "Linen dress", "Linen")
-    assert [tuple(row) for row in filed] == [(3, 7, "12")]
+    assert tuple(project) == (1, "Linen dress", None)
+    assert [tuple(row) for row in filed] == [(3, 7, "12", "Linen")]
     assert tuple(note) == (3,)
 
     # A second pattern in the project cannot survive a downgrade; its project note
@@ -402,4 +402,65 @@ def test_clip_description_and_note_origin_migration_preserves_legacy_data(tmp_pa
             ("Existing seam note", None, "Original project"),
             ("Legacy pattern note", None, None),
         ]
+    engine.dispose()
+
+
+def test_materials_migration_keeps_fabric_text_for_each_filing_and_empty_projects(
+    tmp_path: Path,
+) -> None:
+    """A real 0019 database migrates without losing notes, sizes or legacy Fabric."""
+    url = f"sqlite:///{tmp_path / 'materials.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0019")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01')"
+            )
+        )
+        for id_, name in [(7, "Bodice"), (8, "Skirt")]:
+            conn.execute(
+                text(
+                    "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                    "original_filename, created_at) "
+                    "VALUES (:id, 1, :name, :key, 1, 'a.pdf', '2026-01-01')"
+                ),
+                {"id": id_, "name": name, "key": f"key-{id_}"},
+            )
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, name, fabric, created_at) VALUES "
+                "(3, 1, 'Dress', 'Blue linen', '2026-01-01'), "
+                "(4, 1, 'Empty', 'Heavy wool', '2026-01-01')"
+            )
+        )
+        for pattern_id, size in [(7, "12"), (8, "14")]:
+            conn.execute(
+                text(
+                    "INSERT INTO project_patterns (project_id, pattern_id, size, created_at) "
+                    "VALUES (3, :pid, :size, '2026-01-01')"
+                ),
+                {"pid": pattern_id, "size": size},
+            )
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0020"
+        saved = conn.execute(
+            text(
+                "SELECT pattern_id, size, material_notes, active "
+                "FROM project_patterns ORDER BY pattern_id"
+            )
+        ).all()
+        assert [tuple(item) for item in saved] == [
+            (7, "12", "Blue linen", 1),
+            (8, "14", "Blue linen", 1),
+        ]
+        pending = conn.execute(
+            text("SELECT legacy_fabric_pending FROM projects WHERE id=4")
+        ).scalar_one()
+        assert pending == "Heavy wool"
+        names = [row[1] for row in conn.execute(text("PRAGMA table_info(projects)")).all()]
+        assert "fabric" not in names
     engine.dispose()
