@@ -62,6 +62,7 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Eraser" })).toHaveAttribute(
     "aria-pressed",

@@ -7,6 +7,7 @@ from app.api.v1 import (
     patterns,
     projects,
     sessions,
+    split,
     strokes,
     users,
     whiteboards,
@@ -17,6 +18,7 @@ api_router.include_router(health.router)
 api_router.include_router(users.router)
 api_router.include_router(sessions.router)
 api_router.include_router(patterns.router)
+api_router.include_router(split.router)
 api_router.include_router(clips.router)
 api_router.include_router(clips.library_router)
 api_router.include_router(notes.router)

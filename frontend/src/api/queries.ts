@@ -304,6 +304,29 @@ function useRefreshPatterns() {
   };
 }
 
+/** Create independent PDF files and refresh every affected library/project view. */
+export function useSplitPattern(patternId: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      mode: "keep" | "replace";
+      split_after?: number[];
+      ranges?: { start: number; end: number }[];
+    }) =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/split", {
+          params: { path: { pattern_id: patternId } },
+          body: input,
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.patterns });
+      void client.invalidateQueries({ queryKey: queryKeys.myProjects });
+      void client.invalidateQueries({ queryKey: queryKeys.topProjects });
+    },
+  });
+}
+
 /** Move a pattern to Recently Deleted. */
 export function useDeletePattern() {
   const refresh = useRefreshPatterns();
