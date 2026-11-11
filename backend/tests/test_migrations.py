@@ -4,6 +4,7 @@ If someone changes a model and forgets the migration, this fails in CI
 instead of in production.
 """
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -444,7 +445,7 @@ def test_materials_migration_keeps_fabric_text_for_each_filing_and_empty_project
                 ),
                 {"pid": pattern_id, "size": size},
             )
-    command.upgrade(config, "head")
+    command.upgrade(config, "0020")
     with engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0020"
         saved = conn.execute(
@@ -463,4 +464,78 @@ def test_materials_migration_keeps_fabric_text_for_each_filing_and_empty_project
         assert pending == "Heavy wool"
         names = [row[1] for row in conn.execute(text("PRAGMA table_info(projects)")).all()]
         assert "fabric" not in names
+    engine.dispose()
+
+
+def test_restore_migration_brings_back_only_pdfs_deleted_with_their_project(
+    tmp_path: Path,
+) -> None:
+    """0021 (backlog item 11): PDFs an older project delete trashed come back."""
+    url = f"sqlite:///{tmp_path / 'restore.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0020")
+
+    def stored(at: datetime) -> str:
+        """How SQLAlchemy keeps a timestamp in SQLite."""
+        return at.replace(tzinfo=None).isoformat(sep=" ", timespec="microseconds")
+
+    now = datetime.now(UTC)
+    with_project = stored(now - timedelta(days=2))
+    by_hand = stored(now - timedelta(days=2, hours=1))
+    long_ago = stored(now - timedelta(days=40))
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01')"
+            )
+        )
+        # id, title, deleted_at
+        rows = [
+            (1, "Went with project", with_project),
+            (2, "Deleted by hand", by_hand),
+            (3, "Taken title", with_project),
+            (4, "Taken title", None),
+            (5, "Expired", long_ago),
+            (6, "Unfiled before delete", with_project),
+        ]
+        for id_, title, deleted_at in rows:
+            conn.execute(
+                text(
+                    "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                    "original_filename, created_at, deleted_at) "
+                    "VALUES (:id, 1, :title, :key, 1, 'a.pdf', '2026-01-01', :deleted_at)"
+                ),
+                {"id": id_, "title": title, "key": f"key-{id_}", "deleted_at": deleted_at},
+            )
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, name, created_at, deleted_at) VALUES "
+                "(1, 1, 'Sewing', '2026-01-01', :recent), (2, 1, 'Old', '2026-01-01', :old)"
+            ),
+            {"recent": with_project, "old": long_ago},
+        )
+        for project_id, pattern_id, active in [
+            (1, 1, True),
+            (1, 2, True),
+            (1, 3, True),
+            (2, 5, True),
+            (1, 6, False),
+        ]:
+            conn.execute(
+                text(
+                    "INSERT INTO project_patterns (project_id, pattern_id, created_at, active) "
+                    "VALUES (:project_id, :pattern_id, '2026-01-01', :active)"
+                ),
+                {"project_id": project_id, "pattern_id": pattern_id, "active": active},
+            )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        back = conn.execute(
+            text("SELECT id FROM patterns WHERE deleted_at IS NULL ORDER BY id")
+        ).scalars()
+        assert list(back) == [1, 4]
     engine.dispose()

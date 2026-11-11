@@ -60,11 +60,17 @@ Tests below use the same **Given / When / Then** wording and `AT-[story].[test]`
 **When** Sewist B signs in and tries to delete or restore Sewist A's project, including through a saved direct link,\
 **Then** Sewist B is refused as if the project did not exist, and Sewist A's project and PDF A are unchanged.
 
+### AT-11.9 — Bring Back PDFs an Earlier Project Delete Removed
+
+**Given** before this item was released, I deleted a project and PDF A, which was only in it, went to Recently Deleted with it less than 30 days ago,\
+**When** the release with this item is deployed,\
+**Then** PDF A is back in My library, unless another PDF in my library now has the same title, in which case it stays in Recently Deleted for me to restore under a new title.
+
 ---
 
 ## Product-Owner Clarifications Before Implementation
 
 These questions **do not alter the acceptance-test format**. They identify decisions that cannot be safely inferred from the request.
 
-1. **PDFs already sent to Recently Deleted by deleting a project.** Before this item, deleting a project sent the PDFs that were only in it to Recently Deleted (see DECISIONS.md, "Projects as folders"), and those PDFs are deleted for good once their 30 days are up. Should they be brought back to My library automatically, or left for her to restore herself?
+1. **PDFs already sent to Recently Deleted by deleting a project.** Before this item, deleting a project sent the PDFs that were only in it to Recently Deleted (see DECISIONS.md, "Projects as folders"). The team chose (Franklin, 2026-11-11) to bring those back to My library automatically, as long as their 30 days are not up and their title is not now used by another PDF. Is that what she wants?
 2. **Materials for a deleted project.** The size and materials recorded for a PDF in a project belong to that project, so they go when the project is removed for good after 30 days, while the PDF stays. Is that what she expects?
