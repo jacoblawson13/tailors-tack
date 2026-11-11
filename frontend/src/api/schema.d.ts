@@ -1189,6 +1189,9 @@ export interface components {
     PageRange: {
       /** End */
       end: number;
+      kind?: components["schemas"]["PatternKind"] | null;
+      /** Kind Name */
+      kind_name?: string | null;
       /** Start */
       start: number;
     };
@@ -1631,10 +1634,15 @@ export interface components {
     /** SplitRequest */
     SplitRequest: {
       /**
+       * Keep Original
+       * @default true
+       */
+      keep_original: boolean;
+      /**
        * Mode
        * @enum {string}
        */
-      mode: "keep" | "replace";
+      mode: "keep" | "replace" | "parts";
       /** Ranges */
       ranges?: components["schemas"]["PageRange"][] | null;
       /** Split After */

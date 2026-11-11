@@ -24,7 +24,6 @@ import { clearOpenAtStart, markOpenAtStart, shouldOpenAtStart } from "../lib/rea
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { ProjectsPanel } from "../components/ProjectsPanel";
-import { SplitPdfDialog } from "../components/SplitPdfDialog";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
@@ -64,7 +63,6 @@ function Pattern({ id }: { id: number }) {
   const viewerShown = pattern.isSuccess && file.isSuccess;
   const savedPage = shouldOpenAtStart(ownerId, id) ? 1 : (pattern.data?.last_viewed_page ?? 1);
   const [editing, setEditing] = useState(false);
-  const [splitting, setSplitting] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState("");
   const detailsSavedRef = useRef<HTMLParagraphElement>(null);
   // The window has closed, so focus moves to the line saying what was saved.
@@ -237,15 +235,6 @@ function Pattern({ id }: { id: number }) {
             </Button>
             <Button
               variant="secondary"
-              disabled={!file.isSuccess}
-              onClick={() => {
-                setSplitting(true);
-              }}
-            >
-              Split PDF
-            </Button>
-            <Button
-              variant="secondary"
               onClick={() => {
                 setDetailsSaved("");
                 setEditing(true);
@@ -264,16 +253,6 @@ function Pattern({ id }: { id: number }) {
       >
         {detailsSaved}
       </p>
-      {splitting && file.data && (
-        <SplitPdfDialog
-          patternId={id}
-          title={pattern.data.title}
-          file={file.data}
-          onClose={() => {
-            setSplitting(false);
-          }}
-        />
-      )}
       {editing && (
         <EditPatternDialog
           pattern={pattern.data}

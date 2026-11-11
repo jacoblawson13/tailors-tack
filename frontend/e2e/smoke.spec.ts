@@ -40,7 +40,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: "Upload your first file" }).click();
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Designer (optional)").fill("Smoke Test Designs");
-    await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
+    await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
     await page.getByRole("button", { name: "Upload" }).click();
 
     await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();

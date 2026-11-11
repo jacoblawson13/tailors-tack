@@ -25,7 +25,7 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
 
     await page.goto("/patterns/new");
     await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
+    await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
     await page.getByRole("button", { name: "Upload" }).click();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
   });

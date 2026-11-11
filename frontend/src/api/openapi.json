@@ -719,6 +719,28 @@
             "title": "End",
             "type": "integer"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatternKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind_name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Name"
+          },
           "start": {
             "minimum": 1.0,
             "title": "Start",
@@ -1863,10 +1885,16 @@
       },
       "SplitRequest": {
         "properties": {
+          "keep_original": {
+            "default": true,
+            "title": "Keep Original",
+            "type": "boolean"
+          },
           "mode": {
             "enum": [
               "keep",
-              "replace"
+              "replace",
+              "parts"
             ],
             "title": "Mode",
             "type": "string"

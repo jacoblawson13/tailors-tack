@@ -21,7 +21,7 @@ test("two photos, a JPG and an iPhone HEIC, upload as one two-page PDF", async (
 
   await page.getByRole("link", { name: "Upload your first file" }).click();
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("PDF or photos").setInputFiles([jpg, heic]);
+  await page.getByLabel("File", { exact: true }).setInputFiles([jpg, heic]);
   await expect(page.getByRole("list", { name: /2 files chosen/ })).toHaveText(
     /photo\.jpg\s*photo\.heic/,
   );

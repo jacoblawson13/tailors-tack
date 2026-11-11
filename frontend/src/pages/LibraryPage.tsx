@@ -21,6 +21,12 @@ export interface AddedState {
   filedUnder?: number[];
   /** Projects it could not be filed under, each with the reason. */
   notFiled?: string[];
+  /** The parts a "Split file" upload became, in place of `added`. */
+  addedParts?: string[];
+  /** A "Split file" upload kept the whole file too. */
+  keptOriginal?: boolean;
+  /** Why a "Split file" upload stayed whole. */
+  notSplit?: string;
 }
 
 export function LibraryPage() {
@@ -35,6 +41,8 @@ export function LibraryPage() {
   const added = addedState?.added;
   const filedCount = addedState?.filedUnder?.length ?? 0;
   const notFiled = addedState?.notFiled ?? [];
+  const addedParts = addedState?.addedParts ?? [];
+  const notSplit = addedState?.notSplit;
   const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const deletedRef = useRef<HTMLParagraphElement>(null);
@@ -149,7 +157,7 @@ export function LibraryPage() {
         </form>
       </div>
 
-      {added && !deletedTitle && (
+      {added && addedParts.length === 0 && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
           <span aria-hidden="true">✓ </span>Added “{added}” to your library
           {filedCount > 0 &&
@@ -160,6 +168,29 @@ export function LibraryPage() {
               See your projects
             </Link>
           )}
+        </p>
+      )}
+      {addedParts.length > 0 && !deletedTitle && (
+        <div role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
+          <p>
+            <span aria-hidden="true">✓ </span>
+            {addedState?.keptOriginal && added
+              ? `Added “${added}” and split it`
+              : "Split it"} into {addedParts.length} {addedParts.length === 1 ? "file" : "files"}
+            {filedCount > 0 &&
+              `, each filed under ${String(filedCount)} ${filedCount === 1 ? "project" : "projects"}`}
+            :
+          </p>
+          <ul className="mt-1 list-disc pl-6">
+            {addedParts.map((part) => (
+              <li key={part}>{part}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {added && !deletedTitle && notSplit && (
+        <p role="alert" className="mt-2 rounded-md border border-danger/40 bg-white p-3">
+          <span aria-hidden="true">! </span>It was added whole, without splitting. {notSplit}
         </p>
       )}
       {added && !deletedTitle && notFiled.length > 0 && (

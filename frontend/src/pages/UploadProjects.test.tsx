@@ -11,12 +11,16 @@ const pdf = () => new File(["%PDF-1.7 test"], "chloe.pdf", { type: "application/
 async function openUpload() {
   renderRoute("/patterns/new");
   await screen.findByRole("heading", { name: "Upload" });
-  return screen.getByRole("group", { name: "File under projects (optional)" });
+  // Projects sit in the folded "Tags and projects" section.
+  const more = screen.getByRole("button", { name: /Tags and projects/ });
+  expect(more).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(more);
+  return screen.getByRole("group", { name: "Projects" });
 }
 
 async function fillPattern(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Title"), "Chloe Dress");
-  await user.upload(screen.getByLabelText("PDF or photos"), pdf());
+  await user.upload(screen.getByLabelText("File"), pdf());
 }
 
 describe("Filing a pattern under projects as it is added", () => {
@@ -31,13 +35,13 @@ describe("Filing a pattern under projects as it is added", () => {
     expect(within(group).getByRole("checkbox", { name: "Wool coat" })).not.toBeChecked();
   });
 
-  it("says when she has no projects yet and still offers a new one", async () => {
+  it("offers only a new project when she has none yet", async () => {
     seedUser();
 
     const group = await openUpload();
 
-    expect(await within(group).findByText(/You have no projects yet/)).toBeVisible();
-    expect(within(group).getByLabelText("Start a new project (optional)")).toBeVisible();
+    expect(await within(group).findByLabelText("New project (optional)")).toBeVisible();
+    expect(within(group).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("offers a working retry when her projects fail to load", async () => {
@@ -61,7 +65,7 @@ describe("Filing a pattern under projects as it is added", () => {
 
     const group = await openUpload();
     await user.click(await within(group).findByRole("checkbox", { name: "Summer outfit" }));
-    await user.type(within(group).getByLabelText("Start a new project (optional)"), "Toile");
+    await user.type(within(group).getByLabelText("New project (optional)"), "Toile");
     await user.type(within(group).getByLabelText("Size you are cutting (optional)"), "12");
     await fillPattern(user);
     await user.click(screen.getByRole("button", { name: "Upload" }));
@@ -129,7 +133,7 @@ describe("Filing a pattern under projects as it is added", () => {
     const user = userEvent.setup();
 
     const group = await openUpload();
-    const name = within(group).getByLabelText("Start a new project (optional)");
+    const name = within(group).getByLabelText("New project (optional)");
     await user.click(name);
     await user.paste("x".repeat(201));
     await fillPattern(user);
