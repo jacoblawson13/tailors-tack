@@ -135,8 +135,8 @@ describe("Pattern page", () => {
     const user = userEvent.setup();
     renderRoute(url);
     await user.click(await screen.findByRole("button", { name: "Draw" }));
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    expect(screen.getByRole("button", { name: "Colours" })).toHaveAttribute(
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    expect(screen.getByRole("button", { name: "Colors" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -151,7 +151,7 @@ describe("Pattern page", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit details" }));
     assertDialogAboveReader();
-    expect(screen.getByRole("button", { name: "Colours" }).closest(".sticky")).toHaveClass(
+    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass(
       "z-[50]",
     );
     await user.keyboard("{Escape}");
@@ -316,8 +316,8 @@ describe("Pattern page", () => {
     expect(options).toHaveClass("absolute", "top-full");
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    const palette = screen.getByRole("group", { name: "Quick pen colors" }).parentElement;
     expect(palette).toHaveClass("absolute", "top-full");
     expect(drawing).toContainElement(screen.getByRole("slider", { name: "Pen thickness" }));
     await user.click(screen.getByRole("button", { name: "Eraser" }));
@@ -436,9 +436,9 @@ describe("Pattern page", () => {
     const notes = await screen.findByRole("button", { name: "Edit notes" });
     await user.click(notes);
     await user.click(screen.getByRole("button", { name: "Draw" }));
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    fireEvent.change(screen.getByLabelText("Colour"), { target: { value: "#336699" } });
-    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    fireEvent.change(screen.getByLabelText("Color"), { target: { value: "#336699" } });
+    await user.click(screen.getByRole("button", { name: "Colors" }));
     fireEvent.change(screen.getByRole("slider", { name: "Pen thickness" }), {
       target: { value: "0.008" },
     });
@@ -466,8 +466,8 @@ describe("Pattern page", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Add a note for Dress project" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    expect(screen.getByLabelText("Colour")).toHaveValue("#336699");
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    expect(screen.getByLabelText("Color")).toHaveValue("#336699");
     await user.click(screen.getByRole("button", { name: "Pen" }));
     expect(screen.getByRole("slider", { name: "Pen thickness" })).toHaveValue("0.008");
     const reopenedMore = screen.getByRole("button", { name: "More" });

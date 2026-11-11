@@ -385,17 +385,6 @@ function PatternRow({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          {!readOnly && (
-            <input
-              type="checkbox"
-              className="mt-1 size-5 shrink-0 accent-thread"
-              aria-label={`Select ${pattern.title}`}
-              checked={selected}
-              onChange={(event) => {
-                onSelect(event.target.checked);
-              }}
-            />
-          )}
           <Link to={`/patterns/${String(pattern.id)}`} tabIndex={-1} aria-hidden="true">
             <PatternPreview patternId={pattern.id} />
           </Link>
@@ -432,9 +421,21 @@ function PatternRow({
             </p>
           </div>
         </div>
-        {!confirming && !readOnly && (
+        {!readOnly && (
           <div className="flex items-center gap-1">
-            <MenuButton menu={menu} label={`More for ${pattern.title}`} />
+            {/* A roomy box around the checkbox keeps it an easy tap target. */}
+            <label className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control hover:bg-wash">
+              <input
+                type="checkbox"
+                className="size-5 accent-thread"
+                aria-label={`Select ${pattern.title}`}
+                checked={selected}
+                onChange={(event) => {
+                  onSelect(event.target.checked);
+                }}
+              />
+            </label>
+            {!confirming && <MenuButton menu={menu} label={`More for ${pattern.title}`} />}
           </div>
         )}
         {menu.open && (
@@ -580,7 +581,7 @@ function SelectionBar({
               setDialog("add");
             }}
           >
-            Add to projects…
+            Add to project
           </Button>
           <Button
             variant="secondary"
@@ -589,7 +590,7 @@ function SelectionBar({
               setDialog("new");
             }}
           >
-            New project with these…
+            New project
           </Button>
           <Button
             variant="secondary"
@@ -598,7 +599,7 @@ function SelectionBar({
               setConfirming(true);
             }}
           >
-            Delete…
+            Delete
           </Button>
           <Button
             variant="secondary"

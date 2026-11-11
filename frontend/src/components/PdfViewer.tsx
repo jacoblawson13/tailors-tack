@@ -1398,7 +1398,7 @@ function PdfPages({
                   className="h-5 w-5 rounded-full border border-ink/25"
                   style={{ backgroundColor: penColor }}
                 />
-                Colours
+                Colors
               </Button>
               <Button
                 variant="secondary"
@@ -1479,7 +1479,7 @@ function PdfPages({
               hidden={!showPalette}
               className={`${showPalette ? "flex" : "hidden"} absolute inset-x-2 top-full z-50 max-h-[60dvh] flex-wrap items-center gap-x-4 gap-y-2 overflow-y-auto rounded-card border border-line bg-surface p-3 shadow-card sm:left-auto sm:right-3 sm:w-[34rem] sm:max-w-[calc(100vw-2rem)]`}
             >
-              <div role="group" aria-label="Quick pen colours" className="flex flex-wrap gap-2">
+              <div role="group" aria-label="Quick pen colors" className="flex flex-wrap gap-2">
                 {PEN_COLOURS.map((swatch) => (
                   <button
                     key={swatch.value}
@@ -1509,7 +1509,7 @@ function PdfPages({
                 </label>
                 <input
                   id={colorId}
-                  aria-label="Colour"
+                  aria-label="Color"
                   type="color"
                   value={penColor}
                   onChange={(event) => {
@@ -1523,7 +1523,7 @@ function PdfPages({
               <label className="flex items-center gap-2 text-sm font-medium">
                 Hex
                 <input
-                  aria-label="Hex pen colour"
+                  aria-label="Hex pen color"
                   type="text"
                   maxLength={7}
                   inputMode="text"

@@ -107,7 +107,7 @@ describe("Draw mode", () => {
     expect(draw).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Pen" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByLabelText("Colour")).toHaveValue("#d81b60");
+    expect(screen.getByLabelText("Color")).toHaveValue("#d81b60");
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Next page" })).toBeVisible();
@@ -187,8 +187,8 @@ describe("Drawing with the pen", () => {
     const user = userEvent.setup();
     await turnOnDrawing(user);
 
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    fireEvent.input(screen.getByLabelText("Colour"), { target: { value: "#1e88e5" } });
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    fireEvent.input(screen.getByLabelText("Color"), { target: { value: "#1e88e5" } });
     await stroke(user, surface(1), [
       [10, 10],
       [60, 60],
@@ -204,10 +204,10 @@ describe("Drawing with the pen", () => {
     const user = userEvent.setup();
     renderRoute(`/patterns/${String(PATTERN)}`);
     await user.click(await screen.findByRole("button", { name: "Draw" }));
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    const palette = screen.getByRole("group", { name: "Quick pen colors" }).parentElement;
     expect(palette).toHaveClass("absolute", "top-full");
-    expect(screen.getByRole("button", { name: "Colours" }).closest(".sticky")).toHaveClass(
+    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass(
       "z-[50]",
     );
     expect(screen.getByRole("slider", { name: "Pen thickness" })).toBeInTheDocument();
@@ -218,7 +218,7 @@ describe("Drawing with the pen", () => {
     const user = userEvent.setup();
     await turnOnDrawing(user);
 
-    const toggle = screen.getByRole("button", { name: "Colours" });
+    const toggle = screen.getByRole("button", { name: "Colors" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Use Blue pen" })).not.toBeInTheDocument();
     await user.click(toggle);
@@ -236,12 +236,12 @@ describe("Drawing with the pen", () => {
     const user = userEvent.setup();
     await turnOnDrawing(user);
     const size = screen.getByRole("group", { name: "Drawing size" });
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    const hex = screen.getByRole("textbox", { name: "Hex pen colour" });
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    const hex = screen.getByRole("textbox", { name: "Hex pen color" });
     await user.clear(hex);
     await user.type(hex, "#12aBc4");
-    expect(screen.getByLabelText("Colour")).toHaveValue("#12abc4");
-    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    expect(screen.getByLabelText("Color")).toHaveValue("#12abc4");
+    const palette = screen.getByRole("group", { name: "Quick pen colors" }).parentElement;
     expect(palette).toHaveClass("absolute", "top-full");
     expect(size.closest(".sticky")).toContainElement(palette);
     await user.clear(hex);
@@ -263,7 +263,7 @@ describe("Drawing with the pen", () => {
       configurable: true,
       value: () => ({ getImageData: () => ({ data: new Uint8ClampedArray([18, 52, 86, 255]) }) }),
     });
-    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Colors" }));
     await user.click(screen.getByRole("button", { name: "Pick from page" }));
     const page = surface(1);
     fireEvent.pointerDown(page, {
@@ -280,9 +280,9 @@ describe("Drawing with the pen", () => {
       clientX: 200,
       clientY: 400,
     });
-    expect(screen.getByLabelText("Colour")).toHaveValue("#123456");
+    expect(screen.getByLabelText("Color")).toHaveValue("#123456");
     expect(liveStrokes(PATTERN)).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Colors" }));
     expect(screen.getByRole("button", { name: "Pick from page" })).toHaveAttribute(
       "aria-pressed",
       "false",
@@ -326,7 +326,7 @@ describe("Drawing with the pen", () => {
         clientX: 100,
         clientY: 200,
       });
-      expect(screen.getByLabelText("Colour")).toHaveValue("#aabbcc");
+      expect(screen.getByLabelText("Color")).toHaveValue("#aabbcc");
       expect(liveStrokes(PATTERN)).toEqual([]);
     } finally {
       vi.useRealTimers();
@@ -339,7 +339,7 @@ describe("Drawing with the pen", () => {
     await turnOnDrawing(user);
 
     const size = screen.getByRole("group", { name: "Drawing size" });
-    const toggle = screen.getByRole("button", { name: "Colours" });
+    const toggle = screen.getByRole("button", { name: "Colors" });
     const id = toggle.getAttribute("aria-controls");
     expect(id).toBeTruthy();
     const palette = document.getElementById(id ?? "");
@@ -370,10 +370,10 @@ describe("Drawing with the pen", () => {
     const user = userEvent.setup();
     await turnOnDrawing(user);
 
-    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Colors" }));
     await user.click(screen.getByRole("button", { name: "Use Green pen" }));
-    expect(screen.getByRole("button", { name: "Colours" })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Colours" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Colors" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Colors" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -1022,8 +1022,8 @@ describe("Erasing", () => {
     await turnOnDrawing(user);
 
     await user.click(screen.getByRole("button", { name: "Eraser" }));
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    fireEvent.input(screen.getByLabelText("Colour"), { target: { value: "#000000" } });
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    fireEvent.input(screen.getByLabelText("Color"), { target: { value: "#000000" } });
 
     expect(screen.getByRole("button", { name: "Pen" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("application", { name: "Draw on page 1" })).toBeVisible();

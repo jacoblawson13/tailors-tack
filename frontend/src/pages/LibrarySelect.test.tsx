@@ -26,19 +26,25 @@ describe("Selecting several files in My library", () => {
   it("has no Delete button on the card; Delete is in the ⋯ menu", async () => {
     await openLibrary(1);
     expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Select Pattern 1" })).not.toBeChecked();
+    const box = screen.getByRole("checkbox", { name: "Select Pattern 1" });
+    expect(box).not.toBeChecked();
+    // The checkbox sits on the right, just before the ⋯ button.
+    const more = screen.getByRole("button", { name: "More for Pattern 1" });
+    expect(box.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const title = screen.getByRole("link", { name: "Pattern 1" });
+    expect(title.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("shows the bulk actions only once a file is ticked, with how many", async () => {
     const { user } = await openLibrary();
-    expect(within(bar()).queryByRole("button", { name: "Delete…" })).not.toBeInTheDocument();
+    expect(within(bar()).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 1" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 3" }));
 
     expect(within(bar()).getByText("2 files selected")).toBeVisible();
-    expect(within(bar()).getByRole("button", { name: "Add to projects…" })).toBeVisible();
-    expect(within(bar()).getByRole("button", { name: "New project with these…" })).toBeVisible();
+    expect(within(bar()).getByRole("button", { name: "Add to project" })).toBeVisible();
+    expect(within(bar()).getByRole("button", { name: "New project" })).toBeVisible();
     await user.click(within(bar()).getByRole("button", { name: "Clear" }));
     expect(screen.getByRole("checkbox", { name: "Select Pattern 1" })).not.toBeChecked();
   });
@@ -62,7 +68,7 @@ describe("Selecting several files in My library", () => {
 
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 1" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 2" }));
-    await user.click(within(bar()).getByRole("button", { name: "Add to projects…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Add to project" }));
     const dialog = await screen.findByRole("dialog", { name: "Add 2 files to projects" });
     await user.click(await within(dialog).findByRole("checkbox", { name: "Sewing" }));
     await user.click(within(dialog).getByRole("button", { name: "Add" }));
@@ -77,7 +83,7 @@ describe("Selecting several files in My library", () => {
     const { user } = await openLibrary();
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 2" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 3" }));
-    await user.click(within(bar()).getByRole("button", { name: "New project with these…" }));
+    await user.click(within(bar()).getByRole("button", { name: "New project" }));
     const dialog = await screen.findByRole("dialog", { name: "New project with 2 files" });
     await user.type(within(dialog).getByLabelText("Project name"), "Holiday dress");
     await user.click(within(dialog).getByRole("button", { name: /Create|Save|Start/ }));
@@ -93,7 +99,7 @@ describe("Selecting several files in My library", () => {
     const { user } = await openLibrary();
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 1" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 2" }));
-    await user.click(within(bar()).getByRole("button", { name: "Delete…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Delete" }));
     const question = screen.getByRole("group", {
       name: "Move 2 files to Recently Deleted? Their clips go with them. You can restore them for 30 days.",
     });
@@ -118,7 +124,7 @@ describe("Selecting several files in My library", () => {
     );
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 1" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 2" }));
-    await user.click(within(bar()).getByRole("button", { name: "Delete…" }));
+    await user.click(within(bar()).getByRole("button", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Delete 2 files" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
