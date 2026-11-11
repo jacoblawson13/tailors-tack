@@ -30,8 +30,8 @@ export function DeletedProjects() {
         Deleted projects
       </h2>
       <p className="mt-1 text-sm text-muted">
-        Deleting a project never deletes its PDFs. Restoring it brings back its folders, with its
-        PDFs in them.
+        Deleting a project never deletes its files. Restoring it brings back its folders, with its
+        files in them.
       </p>
       {restored && (
         <p

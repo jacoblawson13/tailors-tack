@@ -140,7 +140,7 @@ describe("Clips whiteboard", () => {
 
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "500px", top: "420px" });
 
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
     await user.click(await screen.findByRole("button", { name: "Clips" }));
     await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 
@@ -174,7 +174,7 @@ describe("Clips whiteboard", () => {
     // A drag isn't a click: the clip's options stay closed.
     expect(await clipButton("Yardage, page 1")).toHaveAttribute("aria-expanded", "false");
 
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
     await user.click(await screen.findByRole("button", { name: "Clips" }));
     await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(await spotOf("Yardage, page 1")).toHaveStyle({ left: "300px", top: "150px" });
@@ -266,7 +266,7 @@ describe("Clips whiteboard", () => {
     // Resizing a clip she never moved saves it where it was.
     expect(savedSizes()).toEqual([{ clip_id: clip.id, x: 0, y: 0, width: 612 }]);
 
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
     await user.click(await screen.findByRole("button", { name: "Clips" }));
     await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(await pictureOf("Yardage, page 1")).toHaveStyle({ width: "612px", height: "396px" });

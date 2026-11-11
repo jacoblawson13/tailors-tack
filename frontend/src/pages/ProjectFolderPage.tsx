@@ -234,7 +234,7 @@ function Contents({
       <div className="mt-6 rounded-card border border-dashed border-line p-8 text-center">
         <h2 className="text-lg font-semibold">This project is empty</h2>
         <p className="mt-2 text-muted">
-          Press Add from library to choose PDFs you already have, Upload here to add a new one, or
+          Press Add from library to choose files you already have, Upload here to add a new one, or
           drag a pattern onto this folder.
         </p>
       </div>

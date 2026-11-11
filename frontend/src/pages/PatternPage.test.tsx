@@ -61,7 +61,7 @@ describe("Pattern page", () => {
     const tagsButton = await screen.findByRole("button", { name: "Designer Tags" });
     const tags = tagsButton.closest("section");
     expect(tags?.parentElement).toHaveClass("xl:grid", "xl:grid-cols-2");
-    expect(await screen.findByRole("region", { name: "PDF pages" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "File pages" })).toBeInTheDocument();
   });
 
   it("shows Designer Tags expanded by default and preserves selections when collapsed", async () => {
@@ -135,11 +135,8 @@ describe("Pattern page", () => {
     const user = userEvent.setup();
     renderRoute(url);
     await user.click(await screen.findByRole("button", { name: "Draw" }));
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    expect(screen.getByRole("button", { name: "Colours" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    expect(screen.getByRole("button", { name: "Colors" })).toHaveAttribute("aria-expanded", "true");
 
     const assertDialogAboveReader = () => {
       const dialog = screen.getByRole("dialog", { name: "Edit “Pattern 1”" });
@@ -151,9 +148,7 @@ describe("Pattern page", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit details" }));
     assertDialogAboveReader();
-    expect(screen.getByRole("button", { name: "Colours" }).closest(".sticky")).toHaveClass(
-      "z-[50]",
-    );
+    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass("z-[50]");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Edit “Pattern 1”" })).not.toBeInTheDocument();
 
@@ -241,7 +236,7 @@ describe("Pattern page", () => {
     renderRoute(url);
 
     const progress = await screen.findByRole("progressbar", {
-      name: "PDF reading progress",
+      name: "Reading progress",
     });
 
     expect(progress).toHaveAttribute("aria-valuenow", "33");
@@ -254,7 +249,7 @@ describe("Pattern page", () => {
       expect(progress).toHaveAttribute("aria-valuenow", "100");
     });
 
-    expect(screen.getByLabelText("PDF progress: 100%").textContent).toContain("100%");
+    expect(screen.getByLabelText("Reading progress: 100%").textContent).toContain("100%");
   });
 
   it("keeps PDF and Clips in the compact sticky reading toolbar while pages scroll", async () => {
@@ -270,11 +265,9 @@ describe("Pattern page", () => {
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "Edit notes" }));
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "Draw" }));
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "Clip an area" }));
-    expect(toolbar).toContainElement(
-      screen.getByRole("progressbar", { name: "PDF reading progress" }),
-    );
-    expect(screen.getByRole("progressbar", { name: "PDF reading progress" })).toHaveClass("h-0.5");
-    expect(within(view).getByRole("button", { name: "PDF" })).toHaveAttribute(
+    expect(toolbar).toContainElement(screen.getByRole("progressbar", { name: "Reading progress" }));
+    expect(screen.getByRole("progressbar", { name: "Reading progress" })).toHaveClass("h-0.5");
+    expect(within(view).getByRole("button", { name: "File" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -286,7 +279,7 @@ describe("Pattern page", () => {
     await user.click(within(view).getByRole("button", { name: "Clips" }));
     expect(screen.getByRole("button", { name: "Clips" })).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
     const reopenedView = screen.getByRole("group", { name: "View" });
     expect(reopenedView.closest(".sticky")).toContainElement(
       screen.getByRole("button", { name: "Edit notes" }),
@@ -318,8 +311,8 @@ describe("Pattern page", () => {
     expect(options).toHaveClass("absolute", "top-full");
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    const palette = screen.getByRole("group", { name: "Quick pen colors" }).parentElement;
     expect(palette).toHaveClass("absolute", "top-full");
     expect(drawing).toContainElement(screen.getByRole("slider", { name: "Pen thickness" }));
     await user.click(screen.getByRole("button", { name: "Eraser" }));
@@ -438,9 +431,9 @@ describe("Pattern page", () => {
     const notes = await screen.findByRole("button", { name: "Edit notes" });
     await user.click(notes);
     await user.click(screen.getByRole("button", { name: "Draw" }));
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    fireEvent.change(screen.getByLabelText("Colour"), { target: { value: "#336699" } });
-    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    fireEvent.change(screen.getByLabelText("Color"), { target: { value: "#336699" } });
+    await user.click(screen.getByRole("button", { name: "Colors" }));
     fireEvent.change(screen.getByRole("slider", { name: "Pen thickness" }), {
       target: { value: "0.008" },
     });
@@ -468,8 +461,8 @@ describe("Pattern page", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Add a note for Dress project" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Colours" }));
-    expect(screen.getByLabelText("Colour")).toHaveValue("#336699");
+    await user.click(screen.getByRole("button", { name: "Colors" }));
+    expect(screen.getByLabelText("Color")).toHaveValue("#336699");
     await user.click(screen.getByRole("button", { name: "Pen" }));
     expect(screen.getByRole("slider", { name: "Pen thickness" })).toHaveValue("0.008");
     const reopenedMore = screen.getByRole("button", { name: "More" });
@@ -686,7 +679,7 @@ describe("Pattern page", () => {
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
     scrollIntoView.mockClear();
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
 
     const third = await screen.findByRole("figure", { name: "Page 3 of 3" });
     await waitFor(() => {
@@ -912,7 +905,9 @@ describe("Pattern page", () => {
     renderRoute(url);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("We couldn’t download the PDF. Pattern Clipper is restarting.");
+    expect(alert).toHaveTextContent(
+      "We couldn’t download the file. Pattern Clipper is restarting.",
+    );
     expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
 
     fail = false;
@@ -928,7 +923,7 @@ describe("Pattern page", () => {
     renderRoute(url);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("We couldn’t open this PDF. It may be damaged");
+    expect(alert).toHaveTextContent("We couldn’t open this file. It may be damaged");
     expect(fakePdf.opened).toBe(1);
 
     fakePdf.failToOpen = false;
@@ -954,7 +949,7 @@ describe("Pattern page", () => {
       const url = seedOwnPattern();
       renderRoute(url);
       const page = await screen.findByRole("figure", { name: "Page 1 of 3" });
-      const viewport = screen.getByRole("region", { name: "PDF pages" });
+      const viewport = screen.getByRole("region", { name: "File pages" });
       const canvas = page.querySelector("canvas");
       if (!canvas) throw new Error("Missing PDF canvas");
       const one = { identifier: 1, clientX: 100, clientY: 200 };

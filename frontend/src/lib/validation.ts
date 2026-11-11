@@ -85,7 +85,7 @@ export function validateUploadFiles(files: readonly File[]): string | undefined 
   const [first] = files;
   if (!first) return "Choose a PDF or photos.";
   if (files.length === 1 && isPdf(first)) {
-    return first.size > MAX_UPLOAD_BYTES ? "PDFs can be at most 100 MB." : undefined;
+    return first.size > MAX_UPLOAD_BYTES ? "Files can be at most 100 MB." : undefined;
   }
   if (files.some(isPdf)) return "Add a PDF on its own. Only photos can be combined into one PDF.";
   const notPhoto = files.find((file) => !isPhoto(file));

@@ -37,7 +37,7 @@ export function DeleteProjectDialog({
   return (
     <Dialog title={`Delete “${project.name}”?`} onClose={onClose} busy={remove.isPending}>
       <p className="mt-3">
-        The folder and any folders inside it go to Recently Deleted for 30 days. The PDFs in it are
+        The folder and any folders inside it go to Recently Deleted for 30 days. The files in it are
         not deleted: they stay in your library, with their clips, notes and drawings.
       </p>
       {remove.isError && <Alert>The project wasn’t deleted. {errorMessage(remove.error)}</Alert>}

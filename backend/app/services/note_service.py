@@ -50,7 +50,7 @@ class NoteService:
         """New notes require project context but remain owned by their original PDF."""
         self._require_pattern(owner, pattern_id)
         if project_id is None:
-            raise NoteProjectRequiredError("Choose a project before creating a PDF note.")
+            raise NoteProjectRequiredError("Choose a project before creating a note.")
         origin = self._require_project(owner, pattern_id, project_id)
         note = self._notes.add(
             Note(

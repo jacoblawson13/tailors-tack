@@ -48,13 +48,13 @@ async function openBoard(user: UserEvent) {
   await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 }
 
-/** On the whiteboard: open a clip's options and press Show in PDF. */
+/** On the whiteboard: open a clip's options and press Show in file. */
 async function showClipInPdf(user: UserEvent, label: string) {
   await user.click(await screen.findByRole("button", { name: label }));
-  await user.click(screen.getByRole("button", { name: `Show in PDF, ${label}` }));
+  await user.click(screen.getByRole("button", { name: `Show in file, ${label}` }));
 }
 
-describe("Show in PDF from a clip on the whiteboard", () => {
+describe("Show in file from a clip on the whiteboard", () => {
   it("opens the PDF at the clip's page with the clipped area outlined and in view", async () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
@@ -63,7 +63,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
 
     await showClipInPdf(user, "Collar, page 3");
 
-    expect(screen.getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "File" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("region", { name: "Clips" })).not.toBeInTheDocument();
     const third = await page(3);
     const outline = outlineOf(third, "Collar");
@@ -84,7 +84,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
     (await screen.findByRole("button", { name: "Collar, page 2" })).focus();
     await user.keyboard("{Enter}");
     await user.tab();
-    expect(screen.getByRole("button", { name: "Show in PDF, Collar, page 2" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Show in file, Collar, page 2" })).toHaveFocus();
     await user.keyboard("{Enter}");
 
     const second = await page(2);
@@ -176,7 +176,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
     await user.click(screen.getByRole("button", { name: "Clips" }));
     await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     scrollIntoView.mockClear();
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
 
     const second = await page(2);
     expect(scrollIntoView.mock.contexts).toContain(second);
@@ -185,7 +185,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
   });
 });
 
-describe("Show in PDF from the whole-library clip results", () => {
+describe("Show in file from the whole-library clip results", () => {
   it("opens the clip's own pattern in the PDF view at its page, outlined", async () => {
     seedOwnPatterns(2);
     const second = patternId(1);
@@ -195,10 +195,10 @@ describe("Show in PDF from the whole-library clip results", () => {
     const user = userEvent.setup();
     const { router } = renderRoute("/patterns?view=clips");
 
-    await user.click(await screen.findByRole("button", { name: "Show in PDF, Collar, page 3" }));
+    await user.click(await screen.findByRole("button", { name: "Show in file, Collar, page 3" }));
 
     expect(await screen.findByRole("heading", { name: "Pattern 2" })).toBeVisible();
-    expect(await screen.findByRole("button", { name: "PDF" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "File" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -275,7 +275,7 @@ describe("Show in PDF from the whole-library clip results", () => {
     );
     renderRoute(`/patterns/${String(PATTERN)}?page=3&clip=${String(clip.id)}`);
 
-    expect(await screen.findByText("Downloading the PDF…")).toBeVisible();
+    expect(await screen.findByText("Downloading the file…")).toBeVisible();
     const third = await page(3);
     expect(await within(third).findByRole("img", { name: "Where “Collar” was clipped" })).toBe(
       outlineOf(third, "Collar"),
@@ -284,7 +284,7 @@ describe("Show in PDF from the whole-library clip results", () => {
   });
 });
 
-describe("Show in PDF from a note beside the PDF", () => {
+describe("Show in file from a note beside the PDF", () => {
   async function openNotes(user: UserEvent) {
     renderRoute(`/patterns/${String(PATTERN)}`);
     await user.click(await screen.findByRole("button", { name: "Edit notes" }));
@@ -300,10 +300,10 @@ describe("Show in PDF from a note beside the PDF", () => {
     await screen.findByText("Ease the sleeve");
     scrollIntoView.mockClear();
 
-    await user.click(screen.getByRole("button", { name: "Show in PDF, page 3" }));
+    await user.click(screen.getByRole("button", { name: "Show in file, page 3" }));
 
     expect(scrollIntoView.mock.contexts).toContain(third);
-    expect(screen.getByRole("complementary", { name: "Other PDF notes, page 3" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Other notes, page 3" })).toBeVisible();
   });
 
   it("takes her back to the page of a note she's writing beside, by keyboard", async () => {
@@ -321,7 +321,7 @@ describe("Show in PDF from a note beside the PDF", () => {
     expect(await screen.findByText(/^You’re reading page 1\./)).toBeVisible();
     scrollIntoView.mockClear();
 
-    screen.getByRole("button", { name: "Show in PDF, page 3" }).focus();
+    screen.getByRole("button", { name: "Show in file, page 3" }).focus();
     await user.keyboard("{Enter}");
 
     expect(scrollIntoView.mock.contexts).toContain(third);
@@ -394,7 +394,7 @@ describe("Back to clips", () => {
     await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(screen.queryByRole("group", { name: "Details for Collar" })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Collar, page 2" })).not.toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "File" }));
 
     await page(1);
     expect(screen.queryByRole("button", { name: "Back to clips" })).not.toBeInTheDocument();
@@ -417,7 +417,7 @@ describe("Back to clips", () => {
     seedClipOnBoard(second, { title: "Cuff", page_number: 2 });
     const user = userEvent.setup();
     const { router } = renderRoute("/patterns?view=clips&q=Collar");
-    await user.click(await screen.findByRole("button", { name: "Show in PDF, Collar, page 3" }));
+    await user.click(await screen.findByRole("button", { name: "Show in file, Collar, page 3" }));
     await page(3);
 
     await user.click(screen.getByRole("button", { name: "Back to clips" }));
@@ -425,7 +425,7 @@ describe("Back to clips", () => {
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
     await user.click(within(dialog).getByRole("button", { name: "Leave" }));
 
-    const button = await screen.findByRole("button", { name: "Show in PDF, Collar, page 3" });
+    const button = await screen.findByRole("button", { name: "Show in file, Collar, page 3" });
     expect(router.state.location.pathname).toBe("/patterns");
     expect(new URLSearchParams(router.state.location.search).get("q")).toBe("Collar");
     expect(screen.queryByRole("button", { name: /Cuff/ })).not.toBeInTheDocument();
@@ -444,7 +444,7 @@ describe("Back to clips", () => {
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     const user = userEvent.setup();
     const { router } = renderRoute("/patterns?view=clips");
-    await user.click(await screen.findByRole("button", { name: "Show in PDF, Collar, page 3" }));
+    await user.click(await screen.findByRole("button", { name: "Show in file, Collar, page 3" }));
     await page(3);
 
     await user.click(screen.getByRole("button", { name: "Back to clips" }));

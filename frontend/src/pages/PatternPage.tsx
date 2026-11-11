@@ -19,11 +19,11 @@ import {
 } from "../api/queries";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
+import { printFile } from "../lib/printFile";
 import { clearOpenAtStart, markOpenAtStart, shouldOpenAtStart } from "../lib/readerExit";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { ProjectsPanel } from "../components/ProjectsPanel";
-import { SplitPdfDialog } from "../components/SplitPdfDialog";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
@@ -63,7 +63,6 @@ function Pattern({ id }: { id: number }) {
   const viewerShown = pattern.isSuccess && file.isSuccess;
   const savedPage = shouldOpenAtStart(ownerId, id) ? 1 : (pattern.data?.last_viewed_page ?? 1);
   const [editing, setEditing] = useState(false);
-  const [splitting, setSplitting] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState("");
   const detailsSavedRef = useRef<HTMLParagraphElement>(null);
   // The window has closed, so focus moves to the line saying what was saved.
@@ -229,19 +228,10 @@ function Pattern({ id }: { id: number }) {
               variant="secondary"
               disabled={!file.isSuccess}
               onClick={() => {
-                window.open(`/api/v1/patterns/${String(id)}/file`, "_blank", "noopener");
+                printFile(id);
               }}
             >
-              Print PDF
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!file.isSuccess}
-              onClick={() => {
-                setSplitting(true);
-              }}
-            >
-              Split PDF
+              Print
             </Button>
             <Button
               variant="secondary"
@@ -263,16 +253,6 @@ function Pattern({ id }: { id: number }) {
       >
         {detailsSaved}
       </p>
-      {splitting && file.data && (
-        <SplitPdfDialog
-          patternId={id}
-          title={pattern.data.title}
-          file={file.data}
-          onClose={() => {
-            setSplitting(false);
-          }}
-        />
-      )}
       {editing && (
         <EditPatternDialog
           pattern={pattern.data}
@@ -319,11 +299,11 @@ function Pattern({ id }: { id: number }) {
       <div className="mt-4">
         {file.isPending ? (
           <p role="status" className="text-muted">
-            Downloading the PDF…
+            Downloading the file…
           </p>
         ) : file.isError ? (
           <LoadError
-            message={`We couldn’t download the PDF. ${errorMessage(file.error)}`}
+            message={`We couldn’t download the file. ${errorMessage(file.error)}`}
             retrying={file.isRefetching}
             onRetry={() => void file.refetch()}
           />
@@ -351,7 +331,7 @@ function Pattern({ id }: { id: number }) {
               <p className="mt-1 text-sm leading-relaxed text-muted">
                 {online
                   ? "Save & leave to reopen on this page. Choose Leave to start from page 1 next time."
-                  : "You’re offline. Leaving will reopen this PDF at page 1 on this device."}
+                  : "You’re offline. Leaving will reopen this file at page 1 on this device."}
               </p>
             </div>
           </div>

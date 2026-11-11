@@ -7,6 +7,7 @@ import {
   useDesignerTags,
   useFileNewPattern,
   useMyProjects,
+  useSplitPattern,
   useUploadPattern,
 } from "../api/queries";
 import { Alert } from "../components/Alert";
@@ -14,9 +15,12 @@ import { Button } from "../components/Button";
 import { DesignerTagsField } from "../components/DesignerTagsField";
 import { FileField } from "../components/FileField";
 import { KindField } from "../components/KindField";
+import { SplitPartsField, type PartErrors } from "../components/SplitPartsField";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
 import { NEW_PATTERN_KIND, type KindChoice } from "../lib/patternKind";
+import { openPdf } from "../lib/pdf";
+import { parsePages, partTitles, type PageRange, type Part } from "../lib/splitParts";
 import { forgetUploadDraft, readUploadDraft, rememberUploadDraft } from "../lib/sessionUploadDraft";
 import {
   hasErrors,
@@ -45,6 +49,41 @@ const FIELD_FOR_CODE: Record<string, Field> = {
 const ACCEPTED_FILES =
   "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/heic,image/heif,.heic,.heif";
 
+const isPdfFile = (file: File) =>
+  file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+let nextPartKey = 1;
+const newPart = (): Part => ({ key: nextPartKey++, kind: NEW_PATTERN_KIND, pages: "" });
+
+/** How many pages the upload will have: a PDF's own count, or one per photo. */
+function usePageCount(files: readonly File[], enabled: boolean): number | null {
+  const [counted, setCounted] = useState<{ files: readonly File[]; pages: number | null }>({
+    files: [],
+    pages: null,
+  });
+  const first = files[0];
+  const onePdf = files.length === 1 && first !== undefined && isPdfFile(first);
+  useEffect(() => {
+    if (!enabled || !onePdf) return;
+    const load = openPdf(first);
+    let active = true;
+    void load.promise
+      .then((pdf) => {
+        if (active) setCounted({ files, pages: pdf.pageCount });
+      })
+      .catch(() => {
+        if (active) setCounted({ files, pages: null });
+      });
+    return () => {
+      active = false;
+      load.destroy();
+    };
+  }, [enabled, onePdf, first, files]);
+  if (!enabled || files.length === 0) return null;
+  if (!onePdf) return files.some(isPdfFile) ? null : files.length;
+  return counted.files === files ? counted.pages : null;
+}
+
 export function UploadPage() {
   const navigate = useNavigate();
   // RequireAuth has already loaded this identity before mounting UploadPage.
@@ -55,6 +94,7 @@ export function UploadPage() {
   const savedTags = useDesignerTags();
   const projects = useMyProjects();
   const fileNewPattern = useFileNewPattern();
+  const split = useSplitPattern();
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   // "Upload here" in a folder opens this form with that folder ticked, and
@@ -75,6 +115,32 @@ export function UploadPage() {
   const [kind, setKind] = useState<KindChoice>(NEW_PATTERN_KIND);
   const [newProject, setNewProject] = useState("");
   const [size, setSize] = useState("");
+  // Folded unless it already holds something: a folder's project, or restored tags.
+  const [moreOpen, setMoreOpen] = useState(
+    fromProjectId !== null ||
+      (restoredDraft?.designerTags.length ?? 0) > 0 ||
+      Boolean(restoredDraft?.customTag),
+  );
+  const [splitting, setSplitting] = useState(false);
+  const [parts, setParts] = useState<Part[]>(() => [newPart()]);
+  const [keepOriginal, setKeepOriginal] = useState(true);
+  const [partErrors, setPartErrors] = useState<Record<number, PartErrors>>({});
+  const pageCount = usePageCount(files, splitting);
+  const busy = upload.isPending || fileNewPattern.isPending || split.isPending;
+
+  // Every part's pages, once they all read correctly; otherwise null.
+  const ranges: PageRange[] | null = (() => {
+    if (pageCount === null) return null;
+    const read = parts.map((part) => parsePages(part.pages, pageCount));
+    return read.every((r) => typeof r !== "string") ? read : null;
+  })();
+  const titles =
+    ranges && title.trim()
+      ? partTitles(
+          title.trim(),
+          parts.map((part, i) => ({ kind: part.kind, range: ranges[i] ?? { start: 1, end: 1 } })),
+        )
+      : null;
 
   useEffect(() => {
     rememberUploadDraft(ownerId, {
@@ -99,41 +165,63 @@ export function UploadPage() {
       newProject: newProject.trim() ? validateProjectName(newProject) : undefined,
       size: validateProjectSize(size),
     };
-    setErrors(found);
-    if (hasErrors(found)) {
-      focusFirstInvalid();
-      return;
+    // A problem inside the folded section opens it, so the error can be seen and focused.
+    if (found.newProject || found.size) setMoreOpen(true);
+    if (splitting) {
+      found.kindName = undefined;
+      const foundParts: Record<number, PartErrors> = {};
+      for (const part of parts) {
+        const read = pageCount === null ? null : parsePages(part.pages, pageCount);
+        const pagesError =
+          typeof read === "string"
+            ? read
+            : read === null && !found.file
+              ? "Wait for the file’s pages to be counted."
+              : undefined;
+        const kindNameError =
+          part.kind.kind === "other" && !part.kind.fromList
+            ? validateKindName(part.kind.kindName)
+            : undefined;
+        if (pagesError || kindNameError) {
+          foundParts[part.key] = { pages: pagesError, kindName: kindNameError };
+        }
+      }
+      if (
+        !found.file &&
+        titles &&
+        new Set(titles.map((t) => t.toLowerCase())).size < titles.length
+      ) {
+        const last = parts[parts.length - 1];
+        if (last) foundParts[last.key] = { pages: "Two parts would have the same name." };
+      }
+      setPartErrors(foundParts);
+      setErrors(found);
+      if (hasErrors(found) || Object.keys(foundParts).length > 0) {
+        focusFirstInvalid();
+        return;
+      }
+    } else {
+      setPartErrors({});
+      setErrors(found);
+      if (hasErrors(found)) {
+        focusFirstInvalid();
+        return;
+      }
     }
+    const firstKind = splitting ? (parts[0]?.kind ?? kind) : kind;
     upload.mutate(
       {
         title: title.trim(),
         designer: designer.trim(),
         designerTags,
-        kind: kind.kind,
-        kindName: kind.kind === "other" ? kind.kindName.trim() : "",
+        kind: firstKind.kind,
+        kindName: firstKind.kind === "other" ? firstKind.kindName.trim() : "",
         files,
       },
       {
         onSuccess: (pattern) => {
           forgetUploadDraft(ownerId);
-          const state: AddedState = { added: pattern.title };
-          // Back to the folder it came from, where the new PDF now shows; else the library.
-          const done = fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns";
-          if (projectIds.length === 0 && !newProject.trim()) {
-            void navigate(done, { state });
-            return;
-          }
-          // The pattern is saved either way; filing reports its own failures.
-          fileNewPattern.mutate(
-            { patternId: pattern.id, projectIds, newProjectName: newProject, size },
-            {
-              onSuccess: (result) => {
-                state.filedUnder = result.filed.map((f) => f.project_id);
-                state.notFiled = result.failed;
-              },
-              onSettled: () => void navigate(done, { state }),
-            },
-          );
+          void afterUpload(pattern.id, pattern.title);
         },
         onError: (error) => {
           const field = error instanceof ApiError ? FIELD_FOR_CODE[error.code] : undefined;
@@ -148,198 +236,271 @@ export function UploadPage() {
     );
   }
 
+  /** File it under the chosen projects, split it if asked, then go back. */
+  async function afterUpload(patternId: number, uploadedTitle: string) {
+    const state: AddedState = { added: uploadedTitle };
+    // Back to the folder it came from, where the new file now shows; else the library.
+    const done = fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns";
+    // The file is saved either way; filing reports its own failures.
+    if (projectIds.length > 0 || newProject.trim()) {
+      const filed = await fileNewPattern
+        .mutateAsync({ patternId, projectIds, newProjectName: newProject, size })
+        .catch(() => null);
+      if (filed) {
+        state.filedUnder = filed.filed.map((f) => f.project_id);
+        state.notFiled = filed.failed;
+      }
+    }
+    // Filing comes first, so each part is filed where the whole file was.
+    if (splitting && ranges) {
+      try {
+        const result = await split.mutateAsync({
+          patternId,
+          mode: "parts",
+          keep_original: keepOriginal,
+          ranges: ranges.map((range, i) => {
+            const part = parts[i]?.kind ?? NEW_PATTERN_KIND;
+            return {
+              ...range,
+              kind: part.kind,
+              kind_name: part.kind === "other" ? part.kindName.trim() || null : null,
+            };
+          }),
+        });
+        state.addedParts = result.outputs.map((output) => output.title);
+        state.keptOriginal = !result.original_replaced;
+      } catch (error) {
+        state.notSplit = errorMessage(error);
+      }
+    }
+    void navigate(done, { state });
+  }
+
   return (
-    <section aria-labelledby="upload-heading" className="mx-auto max-w-5xl">
-      <header className="border-b border-line pb-3">
-        <h1 id="upload-heading" className="text-2xl font-semibold tracking-tight">
-          Upload
-        </h1>
-        <p className="mt-1 text-sm text-muted">
-          Upload a document and optionally file it into projects.
-        </p>
-      </header>
-      <div className="mt-3">
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={handleSubmit}
-          className="space-y-3 rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5"
-        >
-          <div className="flex items-center gap-2 border-b border-line pb-2">
+    <section aria-labelledby="upload-heading" className="mx-auto max-w-3xl">
+      <h1 id="upload-heading" className="text-2xl font-semibold tracking-tight">
+        Upload
+      </h1>
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={handleSubmit}
+        className="mt-3 space-y-4 rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5"
+      >
+        {formError && <Alert>{formError}</Alert>}
+        <FileField
+          label="File"
+          hint="A PDF, or photos (JPG, PNG, HEIC). Up to 100 MB."
+          accept={ACCEPTED_FILES}
+          multiple
+          error={errors.file}
+          selectedFiles={files}
+          onChange={setFiles}
+        />
+        <label className="inline-flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-5"
+            checked={splitting}
+            disabled={busy}
+            onChange={(event) => {
+              setSplitting(event.target.checked);
+              setPartErrors({});
+            }}
+          />
+          <span>
+            <span className="font-semibold">Split file</span>
+            <span className="text-muted"> into parts, such as pattern and instructions</span>
+          </span>
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField
+            label="Title"
+            name="title"
+            value={title}
+            error={errors.title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+            }}
+          />
+          <TextField
+            label="Designer (optional)"
+            name="designer"
+            value={designer}
+            error={errors.designer}
+            onChange={(e) => {
+              setDesigner(e.target.value);
+            }}
+          />
+        </div>
+        {splitting ? (
+          <SplitPartsField
+            parts={parts}
+            errors={partErrors}
+            pageCount={pageCount}
+            titles={titles}
+            keepOriginal={keepOriginal}
+            onKeepOriginalChange={setKeepOriginal}
+            disabled={busy}
+            onChange={(key, next) => {
+              setParts((all) => all.map((part) => (part.key === key ? next : part)));
+            }}
+            onAdd={() => {
+              setParts((all) => [...all, newPart()]);
+            }}
+            onRemove={(key) => {
+              setParts((all) => all.filter((part) => part.key !== key));
+            }}
+          />
+        ) : (
+          <KindField value={kind} error={errors.kindName} disabled={busy} onChange={setKind} />
+        )}
+
+        <div className="rounded-xl border border-line">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls="upload-more-options"
+            className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold hover:bg-wash"
+            onClick={() => {
+              setMoreOpen(!moreOpen);
+            }}
+          >
             <span
               aria-hidden="true"
-              className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-wash text-xs font-bold text-thread"
+              className={`inline-block w-4 text-navy transition-transform ${moreOpen ? "rotate-90" : ""}`}
             >
-              01
+              ▸
             </span>
-            <div>
-              <h2 className="text-sm font-semibold">Document details</h2>
-            </div>
-          </div>
-          {formError && <Alert>{formError}</Alert>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextField
-              label="Title"
-              name="title"
-              value={title}
-              error={errors.title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-              }}
-            />
-            <TextField
-              label="Designer (optional)"
-              name="designer"
-              value={designer}
-              error={errors.designer}
-              onChange={(e) => {
-                setDesigner(e.target.value);
-              }}
-            />
-          </div>
-          <KindField
-            value={kind}
-            error={errors.kindName}
-            disabled={upload.isPending}
-            onChange={setKind}
-          />
-          {savedTags.isError && (
-            <Alert>
-              <span>
-                We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}
-              </span>{" "}
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={savedTags.isRefetching}
-                onClick={() => void savedTags.refetch()}
-              >
-                {savedTags.isRefetching ? "Trying again…" : "Try again"}
-              </Button>
-            </Alert>
-          )}
-          <DesignerTagsField
-            compact
-            value={designerTags}
-            onChange={setDesignerTags}
-            customTagValue={customTag}
-            onCustomTagChange={setCustomTag}
-            savedTags={savedTags.data?.items.map(({ tag }) => tag)}
-            disabled={upload.isPending}
-          />
-          <fieldset className="space-y-2 rounded-xl border border-line bg-paper/40 p-3">
-            <legend className="px-2 font-semibold text-navy">File under projects (optional)</legend>
-            {projects.isPending ? (
-              <p role="status" className="text-sm text-muted">
-                Loading your projects…
-              </p>
-            ) : projects.isError ? (
+            Tags and projects
+            <span className="text-sm font-normal text-muted">(optional)</span>
+          </button>
+          <div
+            id="upload-more-options"
+            hidden={!moreOpen}
+            className="space-y-3 border-t border-line p-3"
+          >
+            {savedTags.isError && (
               <Alert>
-                <span>We couldn’t load your projects. {errorMessage(projects.error)}</span>{" "}
+                <span>
+                  We couldn’t load your saved Designer Tags. {errorMessage(savedTags.error)}
+                </span>{" "}
                 <Button
                   type="button"
                   variant="secondary"
-                  disabled={projects.isRefetching}
-                  onClick={() => void projects.refetch()}
+                  disabled={savedTags.isRefetching}
+                  onClick={() => void savedTags.refetch()}
                 >
-                  {projects.isRefetching ? "Trying again…" : "Try again"}
+                  {savedTags.isRefetching ? "Trying again…" : "Try again"}
                 </Button>
               </Alert>
-            ) : projects.data.items.length === 0 ? (
-              <p className="text-sm text-muted">You have no projects yet. Start one below.</p>
-            ) : (
-              <ul className="grid gap-1.5 sm:grid-cols-3">
-                {projects.data.items.map((project) => (
-                  <li key={project.id}>
-                    <label className="inline-flex min-h-11 w-full items-center gap-3 rounded-xl border border-line bg-white px-3 py-1.5 transition-colors hover:border-sky/60 hover:bg-wash/50">
-                      <input
-                        type="checkbox"
-                        className="size-5"
-                        checked={projectIds.includes(project.id)}
-                        disabled={upload.isPending}
-                        onChange={(event) => {
-                          const { checked } = event.target;
-                          setProjectIds((ids) =>
-                            checked ? [...ids, project.id] : ids.filter((id) => id !== project.id),
-                          );
-                        }}
-                      />
-                      {project.name}
-                    </label>
-                  </li>
-                ))}
-              </ul>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextField
-                label="Start a new project (optional)"
-                name="newProject"
-                hint="Give it a name to start a project and file this PDF under it."
-                value={newProject}
-                error={errors.newProject}
-                disabled={upload.isPending}
-                onChange={(e) => {
-                  setNewProject(e.target.value);
-                }}
-              />
-              <TextField
-                label="Size you are cutting (optional)"
-                name="size"
-                hint="As the pattern names it, such as 12 or M. Used for every project chosen here."
-                value={size}
-                error={errors.size}
-                disabled={upload.isPending}
-                onChange={(e) => {
-                  setSize(e.target.value);
-                }}
-              />
-            </div>
-          </fieldset>
-          <div className="border-t border-line pt-3">
-            <div className="mb-2 flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-wash text-xs font-bold text-thread"
-              >
-                02
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold">Choose your files</h2>
-              </div>
-            </div>
-            <FileField
-              label="PDF or photos"
-              hint="A PDF, or photos (JPG, PNG, HEIC) that become one PDF with a page each. Up to 100 MB."
-              accept={ACCEPTED_FILES}
-              multiple
-              error={errors.file}
-              selectedFiles={files}
-              onChange={setFiles}
+            <DesignerTagsField
+              compact
+              value={designerTags}
+              onChange={setDesignerTags}
+              customTagValue={customTag}
+              onCustomTagChange={setCustomTag}
+              savedTags={savedTags.data?.items.map(({ tag }) => tag)}
+              disabled={busy}
             />
+            <fieldset className="space-y-2">
+              <legend className="font-semibold">Projects</legend>
+              {projects.isPending ? (
+                <p role="status" className="text-sm text-muted">
+                  Loading your projects…
+                </p>
+              ) : projects.isError ? (
+                <Alert>
+                  <span>We couldn’t load your projects. {errorMessage(projects.error)}</span>{" "}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={projects.isRefetching}
+                    onClick={() => void projects.refetch()}
+                  >
+                    {projects.isRefetching ? "Trying again…" : "Try again"}
+                  </Button>
+                </Alert>
+              ) : projects.data.items.length === 0 ? null : (
+                <ul className="grid gap-1.5 sm:grid-cols-3">
+                  {projects.data.items.map((project) => (
+                    <li key={project.id}>
+                      <label className="inline-flex min-h-11 w-full items-center gap-3 rounded-xl border border-line bg-white px-3 py-1.5 transition-colors hover:border-sky/60 hover:bg-wash/50">
+                        <input
+                          type="checkbox"
+                          className="size-5"
+                          checked={projectIds.includes(project.id)}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const { checked } = event.target;
+                            setProjectIds((ids) =>
+                              checked
+                                ? [...ids, project.id]
+                                : ids.filter((id) => id !== project.id),
+                            );
+                          }}
+                        />
+                        {project.name}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField
+                  label="New project (optional)"
+                  name="newProject"
+                  value={newProject}
+                  error={errors.newProject}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setNewProject(e.target.value);
+                  }}
+                />
+                <TextField
+                  label="Size you are cutting (optional)"
+                  name="size"
+                  hint="Such as 12 or M."
+                  value={size}
+                  error={errors.size}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setSize(e.target.value);
+                  }}
+                />
+              </div>
+            </fieldset>
           </div>
-          {upload.isPending && (
-            <p role="status" className="text-muted">
-              Uploading… Large PDFs and photos can take a minute. Keep this page open.
-            </p>
-          )}
-          {fileNewPattern.isPending && (
-            <p role="status" className="text-muted">
-              Filing it under your projects…
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-            <Button type="submit" disabled={upload.isPending || fileNewPattern.isPending}>
-              {upload.isPending ? "Uploading…" : "Upload"}
-            </Button>
-            <Link
-              to={fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns"}
-              className="inline-flex min-h-11 items-center rounded-md px-4 underline"
-            >
-              Cancel
-            </Link>
-          </div>
-        </form>
-      </div>
+        </div>
+
+        {upload.isPending && (
+          <p role="status" className="text-muted">
+            Uploading… Large files can take a minute.
+          </p>
+        )}
+        {fileNewPattern.isPending && (
+          <p role="status" className="text-muted">
+            Adding it to your projects…
+          </p>
+        )}
+        {split.isPending && (
+          <p role="status" className="text-muted">
+            Splitting it into parts…
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+          <Button type="submit" disabled={busy}>
+            {upload.isPending ? "Uploading…" : "Upload"}
+          </Button>
+          <Link
+            to={fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns"}
+            className="inline-flex min-h-11 items-center rounded-md px-4 underline"
+          >
+            Cancel
+          </Link>
+        </div>
+      </form>
     </section>
   );
 }

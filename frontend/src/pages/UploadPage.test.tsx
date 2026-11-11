@@ -22,6 +22,12 @@ interface Values {
   file?: File | File[] | null;
 }
 
+/** Designer Tags and projects sit in the folded "Tags and projects" section. */
+async function showTagsAndProjects() {
+  const more = await screen.findByRole("button", { name: /Tags and projects/ });
+  if (more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+}
+
 async function fillAndSubmit({
   title = "Chloe",
   designer = "",
@@ -32,6 +38,7 @@ async function fillAndSubmit({
   const user = userEvent.setup({ applyAccept: false });
   if (title) await user.type(screen.getByLabelText("Title"), title);
   if (designer) await user.type(screen.getByLabelText("Designer (optional)"), designer);
+  if (designerTags.length > 0) await showTagsAndProjects();
   for (const tag of designerTags) {
     if (screen.queryByRole("checkbox", { name: tag })) {
       await user.click(screen.getByRole("checkbox", { name: tag }));
@@ -40,7 +47,7 @@ async function fillAndSubmit({
       await user.click(screen.getByRole("button", { name: "Add tag" }));
     }
   }
-  if (file) await user.upload(screen.getByLabelText("PDF or photos"), file);
+  if (file) await user.upload(screen.getByLabelText("File"), file);
   await user.click(screen.getByRole("button", { name: "Upload" }));
 }
 
@@ -51,16 +58,20 @@ async function openPage() {
 }
 
 describe("Upload page", () => {
-  it("organizes the upload form into clear steps without changing its fields", async () => {
+  it("keeps the form short: the file first, tags and projects folded away", async () => {
     await openPage();
-    expect(screen.getByRole("heading", { name: "Document details" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Choose your files" })).toBeVisible();
-    expect(screen.getByLabelText("PDF or photos")).toBeInTheDocument();
+    const file = screen.getByLabelText("File");
+    const title = screen.getByLabelText("Title");
+    // The file comes before the title in the form.
+    expect(file.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
     expect(screen.getByRole("heading", { name: "Upload" })).toHaveClass("text-2xl");
-    expect(
-      screen.queryByRole("heading", { name: "Keep every piece together." }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Document details" })).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: /Tags and projects/ });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByLabelText("Custom Designer Tag")).not.toBeVisible();
+    await userEvent.click(more);
+    expect(screen.getByLabelText("Custom Designer Tag")).toBeVisible();
   });
 
   it("offers saved tags beyond the first API page", async () => {
@@ -73,6 +84,7 @@ describe("Upload page", () => {
       (_, i) => "Saved " + String(i).padStart(3, "0"),
     );
     renderRoute("/patterns/new");
+    await showTagsAndProjects();
     expect(await screen.findByRole("checkbox", { name: "Saved 100" })).toBeVisible();
   });
 
@@ -83,6 +95,7 @@ describe("Upload page", () => {
     if (pattern) pattern.designer_tags = ["Handmade"];
     renderRoute("/patterns/new");
     await screen.findByRole("heading", { name: "Upload" });
+    await showTagsAndProjects();
 
     expect(await screen.findByRole("checkbox", { name: "Handmade" })).toBeVisible();
   });
@@ -90,6 +103,7 @@ describe("Upload page", () => {
   it("associates custom tag validation with its input", async () => {
     await openPage();
     const user = userEvent.setup();
+    await showTagsAndProjects();
 
     await user.click(screen.getByRole("button", { name: "Add tag" }));
 
@@ -189,7 +203,7 @@ describe("Upload page", () => {
     [
       "a file over 100 MB",
       withSize(pdf("huge.pdf"), 100 * 1024 * 1024 + 1),
-      "PDFs can be at most 100 MB.",
+      "Files can be at most 100 MB.",
     ],
     [
       "photos over 100 MB together",
@@ -201,7 +215,7 @@ describe("Upload page", () => {
 
     await fillAndSubmit({ file });
 
-    const input = screen.getByLabelText("PDF or photos");
+    const input = screen.getByLabelText("File");
     expect(input).toBeInvalid();
     expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
   });
@@ -250,7 +264,7 @@ describe("Upload page", () => {
     const photos = [photo("front.jpg"), photo("back.HEIC", "image/heic"), photo("sleeve.png")];
 
     await user.type(screen.getByLabelText("Title"), "Three photos");
-    await user.upload(screen.getByLabelText("PDF or photos"), photos);
+    await user.upload(screen.getByLabelText("File"), photos);
     const order = screen.getByRole("list", { name: /3 files chosen.*in this order/ });
     expect(order).toHaveTextContent("front.jpgback.HEICsleeve.png");
     await user.click(screen.getByRole("button", { name: "Upload" }));
@@ -282,7 +296,7 @@ describe("Upload page", () => {
 
   it.each([
     [422, "not_a_pdf", "That file is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file."],
-    [413, "file_too_large", "PDFs can be at most 100 MB."],
+    [413, "file_too_large", "Files can be at most 100 MB."],
     [422, "pdf_not_alone", "Add a PDF on its own. Only photos can be combined into one PDF."],
     [
       422,
@@ -296,7 +310,7 @@ describe("Upload page", () => {
 
     await fillAndSubmit({});
 
-    const input = screen.getByLabelText("PDF or photos");
+    const input = screen.getByLabelText("File");
     await vi.waitFor(() => {
       expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
     });
@@ -323,9 +337,10 @@ describe("unfinished upload session restoration", () => {
 
     await user.type(screen.getByLabelText("Title"), "Restorable Coat");
     await user.type(screen.getByLabelText("Designer (optional)"), "Coat Studio");
+    await showTagsAndProjects();
     await user.click(screen.getByRole("checkbox", { name: "Formal" }));
     await user.type(screen.getByLabelText("Custom Designer Tag"), "draft-tag");
-    await user.upload(screen.getByLabelText("PDF or photos"), pdf("resume.pdf"));
+    await user.upload(screen.getByLabelText("File"), pdf("resume.pdf"));
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -351,7 +366,7 @@ describe("unfinished upload session restoration", () => {
     renderRoute("/patterns/new");
     await screen.findByRole("heading", { name: "Upload" });
     await user.type(screen.getByLabelText("Title"), "Private unfinished upload");
-    await user.upload(screen.getByLabelText("PDF or photos"), pdf("private.pdf"));
+    await user.upload(screen.getByLabelText("File"), pdf("private.pdf"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("heading", { name: "Sign in" });
     await user.type(screen.getByLabelText("Username or email"), "different_reader");

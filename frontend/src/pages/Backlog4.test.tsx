@@ -52,7 +52,7 @@ describe("Backlog 4 library tags and search", () => {
     seed();
     renderRoute("/patterns");
     await search("missing");
-    expect(await screen.findByRole("heading", { name: "No matching PDFs" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "No matching files" })).toBeVisible();
     await userEvent.click(screen.getByRole("link", { name: "Clear search" }));
     expect(await screen.findByRole("heading", { name: "Chloe dress" })).toBeVisible();
   });
@@ -74,7 +74,7 @@ describe("Backlog 4 library tags and search", () => {
     ).toHaveClass("max-h-24");
     expect(
       within(card as HTMLElement).getByRole("button", {
-        name: "Show in PDF, Dress fabric, page 1",
+        name: "Show in file, Dress fabric, page 1",
       }),
     ).toBeVisible();
   });

@@ -5,6 +5,7 @@ import { errorMessage, type Pattern } from "../api/client";
 import { useDeletePattern, usePatterns } from "../api/queries";
 import { ActionMenu, MenuButton, useActionMenu } from "../components/ActionMenu";
 import { AssignProjectsDialog } from "../components/AssignProjectsDialog";
+import { BulkProjectsDialog, type ChosenFile } from "../components/BulkProjectsDialog";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
@@ -12,6 +13,7 @@ import { KindBadge } from "../components/KindBadge";
 import { PatternPreview } from "../components/PatternPreview";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
+import { printFile } from "../lib/printFile";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export interface AddedState {
@@ -20,6 +22,12 @@ export interface AddedState {
   filedUnder?: number[];
   /** Projects it could not be filed under, each with the reason. */
   notFiled?: string[];
+  /** The parts a "Split file" upload became, in place of `added`. */
+  addedParts?: string[];
+  /** A "Split file" upload kept the whole file too. */
+  keptOriginal?: boolean;
+  /** Why a "Split file" upload stayed whole. */
+  notSplit?: string;
 }
 
 export function LibraryPage() {
@@ -34,10 +42,18 @@ export function LibraryPage() {
   const added = addedState?.added;
   const filedCount = addedState?.filedUnder?.length ?? 0;
   const notFiled = addedState?.notFiled ?? [];
+  const addedParts = addedState?.addedParts ?? [];
+  const notSplit = addedState?.notSplit;
   const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const deletedRef = useRef<HTMLParagraphElement>(null);
   const [assigned, setAssigned] = useState("");
+  // Files ticked for a bulk action. They stay ticked across pages and searches.
+  const [selected, setSelected] = useState<ChosenFile[]>([]);
+  const [deletedCount, setDeletedCount] = useState(0);
+  const toggleSelected = (file: ChosenFile, on: boolean) => {
+    setSelected((all) => (on ? [...all, file] : all.filter((f) => f.id !== file.id)));
+  };
 
   // The deleted pattern's row is gone, so focus moves to the message about it.
   useEffect(() => {
@@ -56,9 +72,6 @@ export function LibraryPage() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
               Recently Deleted
-            </Link>
-            <Link to="/projects?new=1" className="text-thread underline underline-offset-4">
-              New project
             </Link>
             <Link
               to="/patterns/new"
@@ -80,7 +93,7 @@ export function LibraryPage() {
             aria-current={!clipsView ? "page" : undefined}
             to={`/patterns?${new URLSearchParams(q ? { q } : {}).toString()}`}
           >
-            Patterns
+            Files
           </Link>
           {online && (
             <Link
@@ -148,7 +161,7 @@ export function LibraryPage() {
         </form>
       </div>
 
-      {added && !deletedTitle && (
+      {added && addedParts.length === 0 && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
           <span aria-hidden="true">✓ </span>Added “{added}” to your library
           {filedCount > 0 &&
@@ -159,6 +172,29 @@ export function LibraryPage() {
               See your projects
             </Link>
           )}
+        </p>
+      )}
+      {addedParts.length > 0 && !deletedTitle && (
+        <div role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
+          <p>
+            <span aria-hidden="true">✓ </span>
+            {addedState?.keptOriginal && added
+              ? `Added “${added}” and split it`
+              : "Split it"} into {addedParts.length} {addedParts.length === 1 ? "file" : "files"}
+            {filedCount > 0 &&
+              `, each filed under ${String(filedCount)} ${filedCount === 1 ? "project" : "projects"}`}
+            :
+          </p>
+          <ul className="mt-1 list-disc pl-6">
+            {addedParts.map((part) => (
+              <li key={part}>{part}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {added && !deletedTitle && notSplit && (
+        <p role="alert" className="mt-2 rounded-md border border-danger/40 bg-white p-3">
+          <span aria-hidden="true">! </span>It was added whole, without splitting. {notSplit}
         </p>
       )}
       {added && !deletedTitle && notFiled.length > 0 && (
@@ -175,6 +211,17 @@ export function LibraryPage() {
           <Link to="/projects" className="text-thread underline">
             See your projects
           </Link>
+        </p>
+      )}
+
+      {deletedCount > 0 && !deletedTitle && (
+        <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
+          <span aria-hidden="true">✓ </span>Moved {deletedCount}{" "}
+          {deletedCount === 1 ? "file" : "files"} to{" "}
+          <Link to="/patterns/deleted" className="text-thread underline">
+            Recently Deleted
+          </Link>
+          . You can restore them for 30 days.
         </p>
       )}
 
@@ -195,7 +242,8 @@ export function LibraryPage() {
 
       {!online && (
         <p role="status" className="mt-4 text-sm text-muted">
-          Showing only PDFs saved for offline reading on this device. Editing requires a connection.
+          Showing only files saved for offline reading on this device. Editing requires a
+          connection.
         </p>
       )}
       <div className="mt-3">
@@ -215,14 +263,14 @@ export function LibraryPage() {
         ) : data.total === 0 ? (
           <div className="rounded-3xl border border-dashed border-line bg-white p-10 text-center shadow-sm">
             <h2 className="text-lg font-semibold">
-              {q ? "No matching PDFs" : "Your library is empty"}
+              {q ? "No matching files" : "Your library is empty"}
             </h2>
             <p className="mt-2 text-muted">
               {q
                 ? "Try another title, designer or tag, or clear your search."
                 : online
-                  ? "Add a pattern, its instructions or any other PDF and it will appear here."
-                  : "Open a PDF while online to save a copy for offline reading."}
+                  ? "Add a pattern, its instructions or any other file and it will appear here."
+                  : "Open a file while online to save a copy for offline reading."}
             </p>
             {online && (
               <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
@@ -232,7 +280,7 @@ export function LibraryPage() {
           </div>
         ) : data.items.length === 0 ? (
           <p>
-            There are no PDFs on page {page}.{" "}
+            There are no files on page {page}.{" "}
             <Link to="/patterns" className="text-thread underline">
               Go to the first page
             </Link>
@@ -240,14 +288,39 @@ export function LibraryPage() {
         ) : (
           <>
             <p className="text-sm font-semibold text-muted">
-              {data.total} {data.total === 1 ? "PDF" : "PDFs"} in your collection
+              {data.total} {data.total === 1 ? "file" : "files"} in your collection
             </p>
+            {online && (
+              <SelectionBar
+                selected={selected}
+                pageFiles={data.items.map((p) => ({ id: p.id, title: p.title }))}
+                onChange={setSelected}
+                onAssigned={(message) => {
+                  setSelected([]);
+                  setAssigned(message);
+                }}
+                onDeleted={(count) => {
+                  setSelected([]);
+                  setDeletedTitle(null);
+                  setAssigned("");
+                  setDeletedCount(count);
+                }}
+              />
+            )}
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-2">
               {data.items.map((pattern) => (
                 <PatternRow
                   key={pattern.id}
                   pattern={pattern}
-                  onDeleted={setDeletedTitle}
+                  selected={selected.some((f) => f.id === pattern.id)}
+                  onSelect={(on) => {
+                    toggleSelected({ id: pattern.id, title: pattern.title }, on);
+                  }}
+                  onDeleted={(title) => {
+                    setDeletedCount(0);
+                    setSelected((all) => all.filter((f) => f.id !== pattern.id));
+                    setDeletedTitle(title);
+                  }}
                   onAssigned={setAssigned}
                   readOnly={!online}
                 />
@@ -263,11 +336,15 @@ export function LibraryPage() {
 
 function PatternRow({
   pattern,
+  selected,
+  onSelect,
   onDeleted,
   onAssigned,
   readOnly = false,
 }: {
   pattern: Pattern;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
   onDeleted: (title: string) => void;
   onAssigned: (message: string) => void;
   readOnly?: boolean;
@@ -277,16 +354,15 @@ function PatternRow({
   const [assigning, setAssigning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const remove = useDeletePattern();
-  const deleteButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
-  // After Cancel, focus goes back to the Delete button that opened the question.
+  // After Cancel, focus goes back to the ⋯ button whose menu asked the question.
   useEffect(() => {
     if (!confirming && returnFocus.current) {
       returnFocus.current = false;
-      deleteButton.current?.focus();
+      document.getElementById(menu.buttonId)?.focus();
     }
-  }, [confirming]);
+  }, [confirming, menu.buttonId]);
 
   const cancel = () => {
     returnFocus.current = true;
@@ -342,19 +418,21 @@ function PatternRow({
             </p>
           </div>
         </div>
-        {!confirming && !readOnly && (
+        {!readOnly && (
           <div className="flex items-center gap-1">
-            <Button
-              ref={deleteButton}
-              variant="secondary"
-              aria-label={`Delete ${pattern.title}`}
-              onClick={() => {
-                setConfirming(true);
-              }}
-            >
-              Delete
-            </Button>
-            <MenuButton menu={menu} label={`More for ${pattern.title}`} />
+            {/* A roomy box around the checkbox keeps it an easy tap target. */}
+            <label className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control hover:bg-wash">
+              <input
+                type="checkbox"
+                className="size-5 accent-thread"
+                aria-label={`Select ${pattern.title}`}
+                checked={selected}
+                onChange={(event) => {
+                  onSelect(event.target.checked);
+                }}
+              />
+            </label>
+            {!confirming && <MenuButton menu={menu} label={`More for ${pattern.title}`} />}
           </div>
         )}
         {menu.open && (
@@ -364,9 +442,21 @@ function PatternRow({
             items={[
               { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
               {
+                label: "Print",
+                onSelect: () => {
+                  printFile(pattern.id);
+                },
+              },
+              {
                 label: "Add to projects…",
                 onSelect: () => {
                   setAssigning(true);
+                },
+              },
+              {
+                label: "Delete…",
+                onSelect: () => {
+                  setConfirming(true);
                 },
               },
             ]}
@@ -389,7 +479,7 @@ function PatternRow({
       {confirming && !readOnly && (
         <ConfirmPanel
           message={`Move “${pattern.title}” to Recently Deleted? Its clips go with it. You can restore it for 30 days.`}
-          confirmLabel="Delete pattern"
+          confirmLabel="Delete file"
           pendingLabel="Deleting…"
           isPending={remove.isPending}
           error={remove.isError ? errorMessage(remove.error) : undefined}
@@ -404,5 +494,151 @@ function PatternRow({
         />
       )}
     </li>
+  );
+}
+
+/**
+ * Tick files, then act on all of them at once: add them to projects, start a
+ * project with them, or move them to Recently Deleted.
+ */
+function SelectionBar({
+  selected,
+  pageFiles,
+  onChange,
+  onAssigned,
+  onDeleted,
+}: {
+  selected: readonly ChosenFile[];
+  pageFiles: readonly ChosenFile[];
+  onChange: (files: ChosenFile[]) => void;
+  onAssigned: (message: string) => void;
+  onDeleted: (count: number) => void;
+}) {
+  const [dialog, setDialog] = useState<"add" | "new" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+  const remove = useDeletePattern();
+  const count = selected.length;
+  const allOnPage = pageFiles.every((f) => selected.some((s) => s.id === f.id));
+  const files = `${String(count)} ${count === 1 ? "file" : "files"}`;
+
+  async function deleteAll() {
+    setDeleting(true);
+    setDeleteError(undefined);
+    const failed: { file: ChosenFile; reason: string }[] = [];
+    let done = 0;
+    for (const file of selected) {
+      try {
+        await remove.mutateAsync(file.id);
+        done++;
+      } catch (error) {
+        failed.push({ file, reason: errorMessage(error) });
+      }
+    }
+    setDeleting(false);
+    if (failed.length) {
+      const list = failed.map(({ file, reason }) => `“${file.title}” (${reason})`).join(", ");
+      setDeleteError(`Some files weren’t deleted: ${list}.`);
+      // Only the ones that are still here stay ticked.
+      onChange(failed.map(({ file }) => file));
+      return;
+    }
+    setConfirming(false);
+    onDeleted(done);
+  }
+
+  return (
+    <div
+      role="region"
+      aria-label="Selected files"
+      className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-2"
+    >
+      <label className="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-semibold">
+        <input
+          type="checkbox"
+          className="size-5 accent-thread"
+          checked={pageFiles.length > 0 && allOnPage}
+          onChange={(event) => {
+            const others = selected.filter((s) => !pageFiles.some((f) => f.id === s.id));
+            onChange(event.target.checked ? [...others, ...pageFiles] : others);
+          }}
+        />
+        Select all on this page
+      </label>
+      {count > 0 && (
+        <>
+          <span className="px-2 text-sm font-semibold" aria-live="polite">
+            {files} selected
+          </span>
+          <Button
+            variant="secondary"
+            className="!min-h-10 text-sm"
+            onClick={() => {
+              setDialog("add");
+            }}
+          >
+            Add to project
+          </Button>
+          <Button
+            variant="secondary"
+            className="!min-h-10 text-sm"
+            onClick={() => {
+              setDialog("new");
+            }}
+          >
+            New project
+          </Button>
+          <Button
+            variant="secondary"
+            className="!min-h-10 text-sm"
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            Delete
+          </Button>
+          <Button
+            variant="secondary"
+            className="!min-h-10 text-sm"
+            onClick={() => {
+              onChange([]);
+              setConfirming(false);
+            }}
+          >
+            Clear
+          </Button>
+        </>
+      )}
+      {confirming && count > 0 && (
+        <div className="w-full">
+          <ConfirmPanel
+            message={`Move ${files} to Recently Deleted? Their clips go with them. You can restore them for 30 days.`}
+            confirmLabel={`Delete ${files}`}
+            pendingLabel="Deleting…"
+            isPending={deleting}
+            error={deleteError}
+            onConfirm={() => void deleteAll()}
+            onCancel={() => {
+              setConfirming(false);
+              setDeleteError(undefined);
+            }}
+          />
+        </div>
+      )}
+      {dialog && (
+        <BulkProjectsDialog
+          files={selected}
+          startNew={dialog === "new"}
+          onClose={() => {
+            setDialog(null);
+          }}
+          onSaved={(message) => {
+            setDialog(null);
+            onAssigned(message);
+          }}
+        />
+      )}
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { errorMessage, type OwnProject } from "../api/client";
 import { useMyProjects, useUnfilePattern } from "../api/queries";
 import { folderAndInside } from "../lib/projectTree";
 import type { useFolderDrop } from "../lib/useFolderDrop";
+import { printFile } from "../lib/printFile";
 import type { MenuItem } from "./ActionMenu";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { ChooseFolderDialog } from "./ChooseFolderDialog";
@@ -98,6 +99,12 @@ export function useItemMenus(
       label: "Open",
       onSelect: () =>
         void navigate(`/patterns/${String(pattern.id)}?project=${String(inProject.id)}`),
+    },
+    {
+      label: "Print",
+      onSelect: () => {
+        printFile(pattern.id);
+      },
     },
     {
       label: "Add to projects…",

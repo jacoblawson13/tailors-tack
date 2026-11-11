@@ -21,14 +21,42 @@ from app.core.errors import (
 )
 from app.models.clip import Clip
 from app.models.note import Note
-from app.models.pattern import Pattern
+from app.models.pattern import Pattern, PatternKind
 from app.models.project import ProjectMaterial, ProjectPattern
 from app.models.stroke import Stroke
 from app.models.types import utc_now
 from app.models.user import User
 from app.models.whiteboard import Whiteboard, WhiteboardItem
 from app.repositories.file_store import FileStore, StoreLimitExceededError
-from app.schemas.split import SplitOutput, SplitRequest, SplitResult
+from app.schemas.split import PageRange, SplitOutput, SplitRequest, SplitResult
+
+# How a part's type reads in its name, as the upload form shows it.
+KIND_LABELS = {
+    PatternKind.PATTERN: "Pattern",
+    PatternKind.INSTRUCTIONS: "Instructions",
+    PatternKind.PROJECTOR_FILE: "Projector file",
+    PatternKind.OTHER: "Other",
+}
+
+
+def _kind_label(part: PageRange) -> str:
+    if part.kind == PatternKind.OTHER and part.kind_name:
+        return part.kind_name
+    return KIND_LABELS[part.kind or PatternKind.PATTERN]
+
+
+def _part_titles(source_title: str, parts: list[PageRange]) -> list[str]:
+    """ "<title> - <type>"; a type used twice also names its pages, to tell them apart."""
+    labels = [_kind_label(part) for part in parts]
+    folded = [label.casefold() for label in labels]
+    titles = []
+    for label, part in zip(labels, parts, strict=True):
+        title = f"{source_title} - {label}"
+        if folded.count(label.casefold()) > 1:
+            pages = str(part.start) if part.start == part.end else f"{part.start}-{part.end}"
+            title += f" (pages {pages})"
+        titles.append(title)
+    return titles
 
 
 class PdfSplitService:
@@ -81,11 +109,15 @@ class PdfSplitService:
         if not total:
             raise InvalidContentError("This PDF has no pages.")
         ranges = self._ranges(request, total)
-        titles = [f"{source.title} — Pages {start}-{end}" for start, end in ranges]
+        parts = request.ranges if request.mode == "parts" and request.ranges else None
+        if parts:
+            titles = _part_titles(source.title, parts)
+        else:
+            titles = [f"{source.title} — Pages {start}-{end}" for start, end in ranges]
         if any(len(title) > 200 for title in titles):
-            raise InvalidContentError("The source title is too long for generated PDF names.")
-        if len(set(titles)) != len(titles):
-            raise InvalidContentError("Duplicate page ranges would create duplicate PDF names.")
+            raise InvalidContentError("The title is too long to name the parts. Shorten it.")
+        if len({title.casefold() for title in titles}) != len(titles):
+            raise InvalidContentError("Two parts would have the same name.")
         existing_titles = set(
             self._db.scalars(
                 select(Pattern.title).where(
@@ -94,9 +126,7 @@ class PdfSplitService:
             )
         )
         if any(title in existing_titles for title in titles):
-            raise DuplicatePatternTitleError(
-                "A PDF with one of the generated titles already exists."
-            )
+            raise DuplicatePatternTitleError("You already have a file with one of these names.")
         saved_keys: list[str] = []
         try:
             saved_files = []
@@ -123,14 +153,26 @@ class PdfSplitService:
                 saved_keys.append(stored.key)
                 saved_files.append(stored)
             outputs: list[SplitOutput] = []
-            for (start, end), title, stored in zip(ranges, titles, saved_files, strict=True):
+            replacing = request.mode == "replace" or (
+                request.mode == "parts" and not request.keep_original
+            )
+            copy_projects = request.mode in ("replace", "parts")
+            for index, ((start, end), title, stored) in enumerate(
+                zip(ranges, titles, saved_files, strict=True)
+            ):
+                part = parts[index] if parts else None
+                kind = part.kind if part and part.kind else source.kind
                 new_pattern = Pattern(
                     owner_id=owner.id,
                     title=title,
                     designer=source.designer,
                     designer_tags=copy.deepcopy(source.designer_tags),
-                    kind=source.kind,
-                    kind_name=source.kind_name,
+                    kind=kind,
+                    kind_name=(
+                        (part.kind_name if kind == PatternKind.OTHER else None)
+                        if part
+                        else source.kind_name
+                    ),
                     file_key=stored.key,
                     file_size_bytes=stored.size_bytes,
                     original_filename=f"{title}.pdf"[:255],
@@ -138,13 +180,13 @@ class PdfSplitService:
                 self._db.add(new_pattern)
                 self._db.flush()
                 self._copy_page_work(source.id, new_pattern.id, start, end)
-                if request.mode == "replace":
+                if copy_projects:
                     self._copy_projects(source.id, new_pattern.id)
                 outputs.append(SplitOutput(id=new_pattern.id, title=title, start=start, end=end))
-            if request.mode == "replace":
+            if replacing:
                 source.deleted_at = utc_now()
             self._db.commit()
-            return SplitResult(outputs=outputs, original_replaced=request.mode == "replace")
+            return SplitResult(outputs=outputs, original_replaced=replacing)
         except BaseException:
             self._db.rollback()
             for key in saved_keys:

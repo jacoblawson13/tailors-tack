@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Added
+- Split file at upload: tick "Split file" on the upload form, give each part a type and its pages, and each part is saved as "<title> - <type>", filed in the same projects. "Keep original" (on by default) keeps the whole file too. `POST /api/v1/patterns/{id}/split` gains mode `parts` with `kind`/`kind_name` per range and `keep_original`. The Split button is gone from the pattern page.
+- Print is in the ⋯ menu on files in My library and in project folders.
+- Select several files in My library: each card has a checkbox, and a bar above the list offers Select all on this page, Add to projects…, New project with these…, Delete… and Clear. Delete moved from the card into its ⋯ menu.
+
+### Changed
+- User-facing wording says "file" instead of "PDF" except where the format matters.
+- The upload form is shorter: file first, no numbered steps, Designer Tags and projects folded under "Tags and projects".
+- The notes columns drop their caption lines, show the project picker only for patterns in more than one project, and name a note's project only under Other notes.
+
 - Photos become PDFs (Sprint 3 feature 1): "Add a PDF" also takes JPG, PNG and HEIC (iPhone) photos. Several photos chosen together become one PDF with a page per photo, in the order shown under the picker; only the PDF is kept. `POST /api/v1/patterns` accepts the `file` field more than once. New errors: 422 `pdf_not_alone` (a PDF sent with other files), 422 `unreadable_image` (a damaged photo), 413 `image_too_large` (a photo over 50 megapixels). Backend adds Pillow and pi-heif.
 - Each PDF says what it is: Pattern, Instructions, Projector file or Other. The upload form asks "What is this?" and Edit details can change it; the label shows in the library, in folders and on the pattern's page (`kind` on patterns, `pattern_kind` on filed patterns, migration `0017`).
 - Choosing Other lets her name a new type, such as "Fabric chart". The name becomes the PDF's label, and her own types are offered beside Pattern, Instructions and Projector file next time, until no PDF uses them (`kind_name` on patterns, migration `0018`, `pattern_kind_name` on filed patterns, `GET /api/v1/patterns/kind-names`).

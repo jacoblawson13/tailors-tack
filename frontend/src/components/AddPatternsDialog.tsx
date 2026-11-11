@@ -51,7 +51,7 @@ export function AddPatternsDialog({
       return;
     }
     onSaved(
-      `Added ${String(chosen.size)} ${chosen.size === 1 ? "PDF" : "PDFs"} to “${projectName}”.`,
+      `Added ${String(chosen.size)} ${chosen.size === 1 ? "file" : "files"} to “${projectName}”.`,
     );
   };
 
@@ -95,7 +95,7 @@ export function AddPatternsDialog({
             </Button>
           </div>
         ) : library.data.items.length === 0 ? (
-          <p className="text-muted">{q ? "No matching PDFs." : "Your library is empty."}</p>
+          <p className="text-muted">{q ? "No matching files." : "Your library is empty."}</p>
         ) : (
           <fieldset>
             <legend className="sr-only">Patterns</legend>
@@ -137,7 +137,7 @@ export function AddPatternsDialog({
         <TextField
           className="mt-4"
           label="Size you are cutting"
-          hint="Optional. Used for every PDF you add now, such as 12 or M."
+          hint="Optional. Used for every file you add now, such as 12 or M."
           value={size}
           error={sizeError}
           onChange={(event) => {
@@ -146,12 +146,12 @@ export function AddPatternsDialog({
         />
       </div>
 
-      {failures.length > 0 && <Alert>Some PDFs weren’t added: {failures.join(", ")}.</Alert>}
+      {failures.length > 0 && <Alert>Some files weren’t added: {failures.join(", ")}.</Alert>}
       <div className="mt-5 flex flex-wrap gap-2">
         <Button disabled={saving || chosen.size === 0} onClick={() => void save()}>
           {saving
             ? "Adding…"
-            : `Add ${chosen.size > 0 ? String(chosen.size) : ""} ${chosen.size === 1 ? "PDF" : "PDFs"}`.replace(
+            : `Add ${chosen.size > 0 ? String(chosen.size) : ""} ${chosen.size === 1 ? "file" : "files"}`.replace(
                 "  ",
                 " ",
               )}

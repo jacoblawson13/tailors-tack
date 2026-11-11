@@ -291,7 +291,7 @@ def test_photos_over_the_limit_together_are_refused_before_converting(
     with pytest.raises(FileTooLargeError) as refused:
         _upload_files(service, owner, ("a.png", first), ("b.png", second))
 
-    assert refused.value.detail == f"PDFs can be at most {limit // (1024 * 1024)} MB."
+    assert refused.value.detail == f"Files can be at most {limit // (1024 * 1024)} MB."
     assert stored_files(storage_dir) == []
 
 

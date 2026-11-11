@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
 import type { PatternKind } from "../lib/patternKind";
+import type { components } from "./schema";
 
 import {
   clearOfflinePatterns,
@@ -304,19 +305,18 @@ function useRefreshPatterns() {
   };
 }
 
-/** Create independent PDF files and refresh every affected library/project view. */
-export function useSplitPattern(patternId: number) {
+/** Split a file into new ones and refresh every affected library/project view. */
+export function useSplitPattern() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (input: {
-      mode: "keep" | "replace";
-      split_after?: number[];
-      ranges?: { start: number; end: number }[];
-    }) =>
+    mutationFn: async ({
+      patternId,
+      ...body
+    }: { patternId: number } & components["schemas"]["SplitRequest"]) =>
       unwrap(
         await api.POST("/api/v1/patterns/{pattern_id}/split", {
           params: { path: { pattern_id: patternId } },
-          body: input,
+          body,
         }),
       ),
     onSuccess: () => {

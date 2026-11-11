@@ -70,7 +70,7 @@ async def _file_store_unavailable(_request: Request, exc: Exception) -> JSONResp
     return _envelope(
         status.HTTP_503_SERVICE_UNAVAILABLE,
         "file_storage_unavailable",
-        "The PDF could not be saved or opened right now. Try again in a minute.",
+        "The file could not be saved or opened right now. Try again in a minute.",
     )
 
 

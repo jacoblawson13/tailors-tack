@@ -16,6 +16,7 @@ describe("signing in and out", () => {
     seedUser({ signedIn: false, username: "other_reader" });
     const user = userEvent.setup();
     renderRoute("/patterns/new");
+    await user.click(await screen.findByRole("button", { name: /Tags and projects/ }));
     expect(await screen.findByRole("checkbox", { name: "Private studio tag" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("heading", { name: "Sign in" });
@@ -35,6 +36,9 @@ describe("signing in and out", () => {
       }),
     );
     await screen.findByRole("heading", { name: "Upload" });
+    // Open the folded section, so a hidden tag can't pass this check by accident.
+    await user.click(screen.getByRole("button", { name: /Tags and projects/ }));
+    expect(screen.getByLabelText("Custom Designer Tag")).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: "Private studio tag" })).not.toBeInTheDocument();
   });
 

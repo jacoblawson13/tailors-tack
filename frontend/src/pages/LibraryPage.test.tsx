@@ -9,6 +9,12 @@ import { server } from "../test/server";
 
 vi.mock("../lib/pdf", () => import("../test/fakePdf"));
 
+/** Delete now lives in each file's ⋯ menu. */
+async function openDelete(user: ReturnType<typeof userEvent.setup>, title: string) {
+  await user.click(await screen.findByRole("button", { name: `More for ${title}` }));
+  await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+}
+
 describe("Library page", () => {
   it("uses a wider shared workspace without losing mobile gutters", async () => {
     seedUser();
@@ -131,7 +137,7 @@ describe("Library page", () => {
     expect(within(newest).getByText("Designer not listed")).toBeVisible();
     expect(within(oldest).getByText("by Elliott Makes")).toBeVisible();
     expect(within(oldest).getByText(/2\.0 MB · Added/)).toBeVisible();
-    expect(screen.getByText("2 PDFs in your collection")).toBeVisible();
+    expect(screen.getByText("2 files in your collection")).toBeVisible();
   });
 
   it("shows saved Designer Tags on each pattern", async () => {
@@ -216,7 +222,7 @@ describe("Library page", () => {
     seedPatterns(1, owner.id);
     renderRoute("/patterns?page=9");
 
-    expect(await screen.findByText(/There are no PDFs on page 9/)).toBeVisible();
+    expect(await screen.findByText(/There are no files on page 9/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Go to the first page" })).toBeVisible();
   });
 
@@ -246,13 +252,13 @@ describe("Deleting a pattern from the library", () => {
     );
   });
 
-  it("asks first, and Cancel keeps the pattern and returns focus to Delete", async () => {
+  it("asks first, and Cancel keeps the pattern and returns focus to its ⋯ button", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    await openDelete(user, "Pattern 1");
     const question = screen.getByRole("group", {
       name: "Move “Pattern 1” to Recently Deleted? Its clips go with it. You can restore it for 30 days.",
     });
@@ -261,7 +267,7 @@ describe("Deleting a pattern from the library", () => {
     await user.click(within(question).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Pattern 1" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "More for Pattern 1" })).toHaveFocus();
     expect(fake.patterns[0]?.deleted_at).toBeNull();
   });
 
@@ -271,11 +277,11 @@ describe("Deleting a pattern from the library", () => {
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    await openDelete(user, "Pattern 1");
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Pattern 1" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "More for Pattern 1" })).toHaveFocus();
   });
 
   it("moves the pattern to Recently Deleted and says so", async () => {
@@ -284,8 +290,8 @@ describe("Deleting a pattern from the library", () => {
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 2" }));
-    await user.click(screen.getByRole("button", { name: "Delete pattern" }));
+    await openDelete(user, "Pattern 2");
+    await user.click(screen.getByRole("button", { name: "Delete file" }));
 
     const message = await screen.findByRole("status");
     expect(message).toHaveTextContent(
@@ -293,7 +299,7 @@ describe("Deleting a pattern from the library", () => {
     );
     expect(message).toHaveFocus();
     expect(within(message).getByRole("link", { name: "Recently Deleted" })).toBeVisible();
-    expect(await screen.findByText("1 PDF in your collection")).toBeVisible();
+    expect(await screen.findByText("1 file in your collection")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Pattern 2" })).not.toBeInTheDocument();
   });
 
@@ -308,12 +314,12 @@ describe("Deleting a pattern from the library", () => {
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
-    await user.click(screen.getByRole("button", { name: "Delete pattern" }));
+    await openDelete(user, "Pattern 1");
+    await user.click(screen.getByRole("button", { name: "Delete file" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
     expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Delete pattern" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Delete file" })).toBeEnabled();
   });
 });
 
@@ -353,6 +359,39 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
       within(screen.getByRole("menu", { name: "Pattern 1" }))
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Open", "Add to projects…"]);
+    ).toEqual(["Open", "Print", "Add to projects…", "Delete…"]);
+  });
+
+  it("prints a file from its ⋯ menu by opening the file itself in a new tab", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (!pattern) throw new Error("No pattern");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Print" }));
+
+    expect(open).toHaveBeenCalledWith(
+      `/api/v1/patterns/${String(pattern.id)}/file`,
+      "_blank",
+      "noopener",
+    );
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    open.mockRestore();
+  });
+
+  it("names the library's main view Files, beside All clips", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    renderRoute("/patterns");
+    const views = await screen.findByRole("navigation", { name: "Library view" });
+    expect(within(views).getByRole("link", { name: "Files" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(views).queryByRole("link", { name: "Patterns" })).not.toBeInTheDocument();
   });
 });

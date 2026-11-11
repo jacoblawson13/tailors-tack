@@ -97,7 +97,7 @@ function LibraryClip({ clip }: { clip: Clip }) {
           <Button
             ref={showButton}
             className="!min-h-10 !px-2.5 text-xs"
-            aria-label={`Show in PDF, ${clip.title ?? "Untitled clip"}, page ${String(clip.page_number)}`}
+            aria-label={`Show in file, ${clip.title ?? "Untitled clip"}, page ${String(clip.page_number)}`}
             onClick={() => {
               const target = new URLSearchParams({
                 page: String(clip.page_number),
@@ -107,7 +107,7 @@ function LibraryClip({ clip }: { clip: Clip }) {
               void navigate(`/patterns/${String(clip.pattern_id)}?${target.toString()}`, { state });
             }}
           >
-            Show in PDF
+            Show in file
           </Button>
           {!editing && (
             <Button

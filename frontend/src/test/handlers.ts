@@ -733,6 +733,56 @@ export const handlers: RequestHandler[] = [
     });
   }),
 
+  // The upload form's "Split file": typed parts named "<title> - <type>".
+  http.post(`${API}/patterns/:id/split`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const source = ownPattern(user, params.id);
+    if (!source) return patternNotFound(params.id);
+    const body = (await request.json()) as {
+      mode: string;
+      keep_original?: boolean;
+      ranges: { start: number; end: number; kind: PatternKind; kind_name: string | null }[];
+    };
+    const labels = body.ranges.map((r) =>
+      r.kind === "other" && r.kind_name
+        ? r.kind_name
+        : {
+            pattern: "Pattern",
+            instructions: "Instructions",
+            projector_file: "Projector file",
+            other: "Other",
+          }[r.kind],
+    );
+    const titles = body.ranges.map((r, i) => {
+      const label = labels[i] ?? "";
+      const base = `${source.title} - ${label}`;
+      if (labels.filter((l) => l === label).length < 2) return base;
+      return `${base} (pages ${r.start === r.end ? String(r.start) : `${String(r.start)}-${String(r.end)}`})`;
+    });
+    const taken = new Set(
+      fake.patterns.filter((p) => p.ownerId === user.id && !p.deleted_at).map((p) => p.title),
+    );
+    if (titles.some((t) => taken.has(t))) {
+      return error(409, "duplicate_title", "You already have a file with one of these names.");
+    }
+    const outputs = body.ranges.map((r, i) => {
+      const part = {
+        ...source,
+        id: fake.nextId++,
+        title: titles[i] ?? "",
+        kind: r.kind,
+        kind_name: r.kind === "other" ? r.kind_name : null,
+        created_at: new Date().toISOString(),
+      };
+      fake.patterns.push(part);
+      return { id: part.id, title: part.title, start: r.start, end: r.end };
+    });
+    const replaced = body.keep_original === false;
+    if (replaced) source.deleted_at = new Date().toISOString();
+    return HttpResponse.json({ outputs, original_replaced: replaced }, { status: 201 });
+  }),
+
   http.put(`${API}/patterns/:id/designer-tags`, async ({ params, request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();

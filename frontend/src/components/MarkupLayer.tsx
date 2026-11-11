@@ -148,7 +148,7 @@ export function MarkupLayer({
       null;
     const sampled = samplePdfColor(canvas, x, y);
     if (sampled === null) {
-      onError("That PDF colour is unavailable. Try again after the page finishes loading.");
+      onError("That color is unavailable. Try again after the page finishes loading.");
     } else {
       onColorSampled(sampled);
     }

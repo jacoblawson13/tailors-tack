@@ -652,6 +652,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 40. **Naming her own file types** (team change asked for by Jacob on 2026-10-29; see "2026-10-29 — Several PDFs for one make"). Choosing Other on a PDF lets her type a name such as "Fabric chart", which becomes its label and a choice for later uploads. Does the product owner want this, and are there types she would like offered from the start?
 41. **PDFs stay when a project is deleted** (backlog item 11, asked for by Franklin on 2026-11-11; see "Backlog item 11: PDFs stay when a project is deleted"). Deleting a project no longer sends the PDFs only in it to Recently Deleted; they all stay in her library. Is that what she wants? PDFs that went to Recently Deleted with a project before this change are brought back by migration `0021` (Franklin's choice, 2026-11-11); confirm she is happy to find them in her library again.
 42. **Photos become PDFs** (Sprint 3 feature 1, Jacob; see "2026-11-06 — Photos become PDFs"). Choosing several photos at once makes one PDF with a page per photo, in the order picked; only the PDF is kept. Each page is US Letter wide and as tall as the photo needs. Is one PDF the right result when she picks several photos, and is the page shape right for printing (feature 4)?
+43. **Split at upload, and "File" as the umbrella word** (Jacob, 2026-11-11; see "2026-11-11 — Split at upload and simpler wording"). Splitting moved from the pattern page into the upload form, where each part gets a type and pages and is named "Title - Type". Is upload the only place she'd want to split, or does she also need to split a file already in her library? And is "File" the right word in place of "PDF"?
 
 ## 2026-10-29 — Several PDFs for one make
 
@@ -1132,3 +1133,19 @@ Sprint 3 feature 1 (Jacob): "Automatically convert image files to PDF format upo
 
 **On the form**, the file box is now "PDF or photos" and lets her choose several files at once. Below it, a numbered list shows the files in the order they will become pages. There is no way to reorder them yet: she picks them again in another order. Alternative: drag-to-reorder. Not taken: not asked for, and it can be added if the order the phone or computer gives proves wrong. The form checks names and types first (a HEIC photo often has no type in Chrome, so its name counts); the server looks inside each file and has the final say.
 
+
+## 2026-11-11 — Split at upload and simpler wording
+
+Asked for by Jacob (2026-11-11): print from the ⋯ menu; move the PDF splitter into the upload form, with each part given a type and named "Uploaded title - Type"; make the upload form and notes less wordy; stop saying "PDF" everywhere.
+
+**Split at upload.** A "Split file" box on the upload form swaps "What is this?" for a list of parts, each a type (Pattern, Instructions, Projector file, her own types, Other) and one page or range ("4" or "1-3"). The form uploads the whole file, files it under any projects chosen, then calls `POST /patterns/{id}/split` with the new mode `parts`. Each part is named "<title> - <type>" with a plain hyphen, as Jacob wrote it; a type used by two parts also names its pages ("Wrap Dress - Pattern (pages 1-2)"). Parts may leave pages out or overlap. Parts are filed in the whole file's projects, with its size and materials. **Keep original** (ticked by default; Jacob's choice on 2026-11-11) leaves the whole file in the library; unticked, it goes to Recently Deleted. Alternative: a single server request that uploads and splits in one go. Not taken: the existing upload and split endpoints already do each half safely, and a split that fails after upload leaves the whole file in the library with a message saying why, so nothing is lost.
+
+**Split is no longer on the pattern page** ("move" in Jacob's words). The `keep` and `replace` split modes stay in the API but the UI no longer uses them. Follow-up 43 asks whether splitting later is still wanted.
+
+**Print** is in the ⋯ menu on files in My library and in project folders, and opens the file in a new tab to print, as the pattern page's Print button already did.
+
+**"File" instead of "PDF"** in user-facing wording, except where the format itself matters (the upload hint, "not a PDF or a photo", "another PDF reader"). Internal names (`PdfViewer`, routes, API fields) are unchanged.
+
+**Less wordy.** Upload: no subtitle or numbered steps, the file comes first, and Designer Tags and projects sit in a folded "Tags and projects" section (open when coming from a folder or when restored tags are present). Notes: the caption lines under each heading are gone (the page number moved into the heading row), a note no longer repeats its project's name inside that project's own column, and the project picker shows only when the pattern is in more than one project.
+
+**Select several files** (Jacob, 2026-11-11). Delete moved from each library card into its ⋯ menu ("Delete…", same confirmation). Each card has a "Select <title>" checkbox, and a bar above the list acts on the ticked files: add them to existing projects, start a new project with them, or move them all to Recently Deleted after one confirmation. A file already in a chosen project is left as it was. The bulk actions loop over the existing one-file endpoints. Alternative: new bulk endpoints. Not taken: a library page holds at most 25 files, and the loop reports exactly which files failed. Ticks are kept across pages; "Select all on this page" covers only the page shown.
