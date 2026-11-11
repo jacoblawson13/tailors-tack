@@ -229,7 +229,7 @@ function Pattern({ id }: { id: number }) {
               variant="secondary"
               disabled={!file.isSuccess}
               onClick={() => {
-                window.open(`/api/v1/patterns/${id}/file`, "_blank", "noopener");
+                window.open(`/api/v1/patterns/${String(id)}/file`, "_blank", "noopener");
               }}
             >
               Print PDF
