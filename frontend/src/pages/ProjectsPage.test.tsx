@@ -676,8 +676,8 @@ describe("Changing a pattern's size in a folder (product owner feedback)", () =>
   });
 });
 
-describe("Deleting a folder (Jacob's rule)", () => {
-  it("moves patterns in no other folder to Recently Deleted and says which stayed", async () => {
+describe("Deleting a folder (backlog item 11)", () => {
+  it("keeps every PDF in the library and says so (AT-11.1 to AT-11.3)", async () => {
     const { owner, one, two } = seedLibrary();
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
     const elsewhere = seedOwnProject(owner.id, { name: "Elsewhere" });
@@ -694,16 +694,39 @@ describe("Deleting a folder (Jacob's rule)", () => {
 
     expect(
       await screen.findByText(
-        "Deleted “Sewing”. Your patterns in this folder have been moved to Recently Deleted: “Pattern 1”. “Pattern 2” stays in your library, because it is in another project too.",
+        "Deleted “Sewing”. “Pattern 1” and “Pattern 2” are still in your library.",
       ),
     ).toBeVisible();
     expect(fake.patterns.map((p) => [p.title, p.deleted_at === null])).toEqual([
-      ["Pattern 1", false],
+      ["Pattern 1", true],
       ["Pattern 2", true],
     ]);
     await waitFor(() => {
       expect(within(folderGrid()).queryByText("Sewing")).not.toBeInTheDocument();
     });
+  });
+
+  it("says before deleting that the PDFs stay, and they are in My library afterwards (AT-11.1)", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(sewing.id, one.id);
+    const { router } = renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete “Sewing”?" });
+    expect(dialog).toHaveTextContent(
+      "The PDFs in it are not deleted: they stay in your library, with their clips, notes and drawings.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Delete project" }));
+    expect(
+      await screen.findByText("Deleted “Sewing”. “Pattern 1” is still in your library."),
+    ).toBeVisible();
+
+    await router.navigate("/patterns");
+
+    expect(await screen.findByRole("link", { name: /Pattern 1/ })).toBeVisible();
   });
 
   it("Cancel keeps the folder", async () => {

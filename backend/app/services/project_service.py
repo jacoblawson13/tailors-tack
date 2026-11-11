@@ -47,9 +47,7 @@ class DeleteResult:
     project: Project
     # Folders inside it that went to Recently Deleted with it.
     folders: int
-    # Patterns in no other project, now in Recently Deleted.
-    trashed: list[str] = field(default_factory=list)
-    # Patterns also in another project, which stay in her library.
+    # Titles of the patterns that were in them. They all stay in her library.
     kept: list[str] = field(default_factory=list)
 
 
@@ -233,30 +231,25 @@ class ProjectService:
         self._db.commit()
         return filed
 
-    # --- Deleting a folder (Jacob's rule, 2026-10-28) --------------------------------
+    # --- Deleting a folder (backlog item 11) -----------------------------------------
 
     def delete(self, owner: User, project_id: int) -> DeleteResult:
         """Move a folder and every folder inside it to Recently Deleted.
 
-        Each pattern in them goes to Recently Deleted too, unless it is also in a
-        project outside them; then it stays in her library and in that project.
+        Its patterns are never deleted with it: each one stays in her library, with
+        its clips, notes and drawings, and in any other project it is filed under.
+        The links to the deleted folders are kept, so restoring a folder puts its
+        patterns back in it.
         """
         project = self.get(owner, project_id)
         inside = self._projects.inside(owner.id, project.id, deleted_at=None)
         going = [project, *inside]
-        ids = [p.id for p in going]
+        kept = [p.title for p in self._projects.patterns_in(owner.id, [p.id for p in going])]
         now = utc_now()
-        result = DeleteResult(project=project, folders=len(inside))
-        for pattern in self._projects.patterns_in(owner.id, ids):
-            if self._projects.filed_elsewhere(pattern.id, ids):
-                result.kept.append(pattern.title)
-            else:
-                pattern.deleted_at = now
-                result.trashed.append(pattern.title)
         for folder in going:
             folder.deleted_at = now
         self._db.commit()
-        return result
+        return DeleteResult(project=project, folders=len(inside), kept=kept)
 
     def list_deleted(
         self, owner: User, *, sort: ProjectSort, page: int, page_size: int
@@ -275,8 +268,8 @@ class ProjectService:
         """Bring a deleted folder back, with the folders that were deleted with it.
 
         If the folder it was in is still deleted, it comes back at the top level.
-        Patterns that went to Recently Deleted with it are restored one by one from
-        there, and show in the folder again when they are.
+        Its patterns never left her library, so they show in it again at once (a
+        pattern she has since moved to Recently Deleted herself shows once restored).
         """
         if self._projects.get_for_owner(owner.id, project_id) is not None:
             raise ProjectNotDeletedError(

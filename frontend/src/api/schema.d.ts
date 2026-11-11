@@ -635,8 +635,8 @@ export interface paths {
      * Delete Project
      * @description Move a folder, and the folders inside it, to Recently Deleted for 30 days.
      *
-     *     Its patterns go to Recently Deleted too, unless they are also in another
-     *     project; those stay in her library. The answer lists which went and which stayed.
+     *     Its patterns are not deleted: they stay in her library, and in any other
+     *     project they are in. The answer lists them.
      */
     post: operations["delete_project_api_v1_projects__project_id__delete_post"];
     delete?: never;
@@ -1477,8 +1477,6 @@ export interface components {
       kept_patterns: string[];
       /** Project Id */
       project_id: number;
-      /** Trashed Patterns */
-      trashed_patterns: string[];
     };
     /**
      * ProjectDetailRead

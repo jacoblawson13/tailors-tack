@@ -7,7 +7,8 @@ const samplePdf = fileURLToPath(new URL("./fixtures/sample-pattern.pdf", import.
 /**
  * SCRUM-26's happy path: projects work like Google Drive folders. Make a folder
  * with a folder inside it, add a pattern to it, find it through the breadcrumb,
- * then delete the folder and see the pattern in Recently Deleted.
+ * then delete the folder: the folder goes to Recently Deleted and the pattern stays
+ * in the library (backlog item 11).
  */
 test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
   const run = Date.now().toString(36);
@@ -55,7 +56,7 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
     await expect(page.getByRole("list", { name: "Files" }).getByText(title)).toBeVisible();
   });
 
-  await test.step("delete the outer folder; the pattern goes to Recently Deleted", async () => {
+  await test.step("delete the outer folder; the pattern stays in the library", async () => {
     await page
       .getByRole("navigation", { name: "Breadcrumb" })
       .getByRole("link", { name: "Projects" })
@@ -63,10 +64,12 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
     await page.getByRole("button", { name: "More for Sewing" }).click();
     await page.getByRole("menuitem", { name: "Delete…" }).click();
     await page.getByRole("button", { name: "Delete project" }).click();
-    await expect(page.getByText(/moved to Recently Deleted: “Folders/)).toBeVisible();
+    await expect(page.getByText(`“${title}” is still in your library.`)).toBeVisible();
+
+    await page.goto("/patterns");
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
 
     await page.goto("/patterns/deleted");
-    await expect(page.getByText(title)).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Deleted projects" }).getByText("Sewing"),
     ).toBeVisible();

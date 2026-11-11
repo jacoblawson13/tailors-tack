@@ -158,14 +158,13 @@ def delete_project(
 ) -> ProjectDeleteRead:
     """Move a folder, and the folders inside it, to Recently Deleted for 30 days.
 
-    Its patterns go to Recently Deleted too, unless they are also in another
-    project; those stay in her library. The answer lists which went and which stayed.
+    Its patterns are not deleted: they stay in her library, and in any other
+    project they are in. The answer lists them.
     """
     result = service.delete(user, project_id)
     return ProjectDeleteRead(
         project_id=result.project.id,
         folder_count=result.folders,
-        trashed_patterns=result.trashed,
         kept_patterns=result.kept,
     )
 

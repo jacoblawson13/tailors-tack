@@ -9,8 +9,8 @@ import { FolderIcon } from "./icons";
 
 /**
  * Project folders in Recently Deleted, each with Restore. Restoring brings back the
- * folder and the folders deleted with it; patterns that went with it are restored
- * from the list above, and show in the folder again when they are.
+ * folder and the folders deleted with it. Their PDFs never left her library, so they
+ * show in the folder again straight away.
  */
 export function DeletedProjects() {
   const deleted = useDeletedProjects();
@@ -30,7 +30,8 @@ export function DeletedProjects() {
         Deleted projects
       </h2>
       <p className="mt-1 text-sm text-muted">
-        Restoring a project brings back its folders. Restore its patterns from the list above.
+        Deleting a project never deletes its PDFs. Restoring it brings back its folders, with its
+        PDFs in them.
       </p>
       {restored && (
         <p
