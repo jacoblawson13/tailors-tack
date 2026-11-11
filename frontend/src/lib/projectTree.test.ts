@@ -5,7 +5,6 @@ const project = (id: number, name: string, parent_id: number | null = null): Own
   id,
   name,
   parent_id,
-  fabric: null,
   pattern_count: 0,
   folder_count: 0,
   created_at: "2026-10-28T00:00:00Z",

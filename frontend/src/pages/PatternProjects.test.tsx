@@ -49,12 +49,9 @@ const projectColumn = (name: string) =>
   screen.findByRole("complementary", { name: `${name} notes, page 1` });
 const patternColumn = () => screen.getByRole("complementary", { name: "Other PDF notes, page 1" });
 
-async function fillProject(user: UserEvent, fields: { name?: string; fabric?: string }) {
+async function fillProject(user: UserEvent, fields: { name?: string }) {
   const form = screen.getByRole("form", { name: "New project" });
   if (fields.name) await user.type(within(form).getByLabelText("Project name"), fields.name);
-  if (fields.fabric) {
-    await user.type(within(form).getByLabelText(/^Fabric description/), fields.fabric);
-  }
   return form;
 }
 
@@ -103,17 +100,22 @@ describe("The Projects list on a pattern", () => {
     expect(within(projects).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows each make's name, size and fabric, and says when one was not recorded (AT-7.3)", async () => {
+  it("shows each make's name, size and materials, and says when one was not recorded (AT-7.3)", async () => {
     seedOwnPattern();
-    seedProject(PATTERN, { name: "Linen dress", size: "12", fabric: "Washed linen, olive" });
-    seedProject(PATTERN, { name: "Toile", size: null, fabric: null });
+    seedProject(PATTERN, {
+      name: "Linen dress",
+      size: "12",
+      material_notes: "Washed linen, olive",
+    });
+    seedProject(PATTERN, { name: "Toile", size: null });
     const projects = await openProjects();
 
     const linen = await within(projects).findByRole("listitem", { name: "Linen dress" });
     expect(within(linen).getByText("12")).toBeVisible();
     expect(within(linen).getByText("Washed linen, olive")).toBeVisible();
     const toile = within(projects).getByRole("listitem", { name: "Toile" });
-    expect(within(toile).getAllByText("Not recorded")).toHaveLength(2);
+    expect(within(toile).getByText("Not recorded")).toBeVisible();
+    expect(within(toile).getByText("No materials recorded.")).toBeVisible();
   });
 
   it("only shows the projects of this pattern", async () => {
@@ -125,6 +127,40 @@ describe("The Projects list on a pattern", () => {
 
     expect(await within(projects).findByRole("heading", { name: "Dress make" })).toBeVisible();
     expect(within(projects).queryByText("Other pattern's make")).not.toBeInTheDocument();
+  });
+});
+
+describe("Per-pattern materials shared by the reader and project folder", () => {
+  it("saves ordered materials from the PDF reader and shows them in the project folder", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const project = seedOwnProject(owner.id, { name: "Winter coat" });
+    const filing = seedFiled(project.id, PATTERN, "12");
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/patterns/${String(PATTERN)}`);
+
+    const editor = await screen.findByRole("region", { name: "Materials for Winter coat" });
+    await user.click(within(editor).getByRole("button", { name: "Edit materials" }));
+    await user.click(within(editor).getByRole("button", { name: "Add material" }));
+    await user.type(within(editor).getByLabelText("Material name"), "Heavy wool");
+    await user.type(within(editor).getByLabelText("Quantity (optional)"), "3");
+    await user.type(within(editor).getByLabelText("Unit (optional)"), "yards");
+    await user.type(within(editor).getByLabelText("Material notes"), "Wash first");
+    await user.click(within(editor).getByRole("button", { name: "Save materials" }));
+
+    await waitFor(() => {
+      expect(filing.material_notes).toBe("Wash first");
+      expect(filing.materials).toMatchObject([
+        { name: "Heavy wool", quantity: "3", unit: "yards" },
+      ]);
+    });
+    expect(filing.size).toBe("12");
+    await act(async () => {
+      await router.navigate(`/projects/${String(project.id)}`);
+    });
+    const folderEditor = await screen.findByRole("region", { name: "Materials for Winter coat" });
+    expect(within(folderEditor).getByText(/Heavy wool/)).toBeVisible();
+    expect(within(folderEditor).getByText("Wash first")).toBeVisible();
   });
 });
 
@@ -230,7 +266,9 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
         "“Pattern 1” added to “Winter” and taken out of “Summer”.",
       ),
     ).toHaveFocus();
-    expect(fake.filed.map((f) => f.project_id)).toEqual([winter.id]);
+    expect(fake.filed.filter((f) => f.active).map((f) => f.project_id)).toEqual([winter.id]);
+    // The old filing is still available for restoration.
+    expect(fake.filed.find((f) => f.project_id === summer.id)?.active).toBe(false);
     expect(
       await within(projectsSection()).findByRole("listitem", { name: "Winter" }),
     ).toBeVisible();
@@ -249,14 +287,14 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     ).toBeVisible();
   });
 
-  it("starts a new project in the window, ticked, and saves it with the size and fabric (AT-7.1)", async () => {
+  it("starts a new project in the window, ticked, and saves its size (AT-7.1)", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
     const dialog = await openAssign(user);
     await within(dialog).findByText("No projects yet. Start one below.");
 
     await user.click(within(dialog).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "  Linen dress ", fabric: "Washed linen, olive" });
+    await fillProject(user, { name: "  Linen dress " });
     await user.click(within(dialog).getByRole("button", { name: "Save project" }));
     expect(await within(dialog).findByRole("checkbox", { name: "Linen dress" })).toBeChecked();
     await user.type(within(dialog).getByLabelText("Size you are cutting"), "12");
@@ -264,21 +302,21 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
 
     const card = await within(projectsSection()).findByRole("listitem", { name: "Linen dress" });
     expect(within(card).getByText("12")).toBeVisible();
-    expect(within(card).getByText("Washed linen, olive")).toBeVisible();
+    expect(within(card).getByText("No materials recorded.")).toBeVisible();
     expect(fake.filed.map((f) => [f.pattern_id, f.size])).toEqual([[PATTERN, "12"]]);
   });
 
   it("keeps a second make of the same name as its own record (AT-7.2)", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
-    const first = seedOwnProject(owner.id, { name: "Summer dress", fabric: "Linen" });
+    const first = seedOwnProject(owner.id, { name: "Summer dress" });
     seedFiled(first.id, PATTERN, "12");
     const user = userEvent.setup();
     const dialog = await openAssign(user);
     await within(dialog).findByRole("checkbox", { name: "Summer dress" });
 
     await user.click(within(dialog).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Summer dress", fabric: "Silk crepe" });
+    await fillProject(user, { name: "Summer dress" });
     await user.click(within(dialog).getByRole("button", { name: "Save project" }));
     await waitFor(() => {
       expect(within(dialog).getAllByRole("checkbox", { name: "Summer dress" })).toHaveLength(2);
@@ -332,24 +370,17 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     expect(fake.filed).toEqual([]);
   });
 
-  it("refuses a fabric description that is too long, tied to the fabric box", async () => {
+  it("does not show the retired project-wide Fabric field", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
     const dialog = await openAssign(user);
     await within(dialog).findByText("No projects yet. Start one below.");
 
     await user.click(within(dialog).getByRole("button", { name: "New project" }));
+    expect(within(dialog).queryByLabelText(/^Fabric description/)).not.toBeInTheDocument();
     await fillProject(user, { name: "Dress" });
-    await user.click(within(dialog).getByLabelText(/^Fabric description/));
-    await user.paste("x".repeat(1001));
     await user.click(within(dialog).getByRole("button", { name: "Save project" }));
-
-    const fabric = within(dialog).getByLabelText(/^Fabric description/);
-    expect(fabric).toHaveAccessibleDescription(
-      /Fabric descriptions must be 1,000 characters or fewer\./,
-    );
-    expect(fabric).toHaveFocus();
-    expect(fake.ownProjects).toEqual([]);
+    expect(await within(dialog).findByRole("checkbox", { name: "Dress" })).toBeChecked();
   });
 
   it("explains a project it could not be added to, and stays open", async () => {

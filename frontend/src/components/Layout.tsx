@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Button } from "./Button";
 import { SignOutGuardContext, type SignOutHandler } from "./SignOutGuard";
 
 import { errorMessage } from "../api/client";
-import { queryKeys, useCurrentUser, useSignOut } from "../api/queries";
+import { queryKeys, useAutomaticOfflineLibrary, useCurrentUser, useSignOut } from "../api/queries";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
@@ -19,6 +19,13 @@ export function Layout() {
   const { data: user } = useCurrentUser();
   const signOut = useSignOut();
   const online = useOnlineStatus();
+  const location = useLocation();
+  const reading = /^\/patterns\/[1-9]\d*$/.test(location.pathname);
+  const offlineLibrary = useAutomaticOfflineLibrary(
+    user?.id,
+    Boolean(user && online && !reading && !signOut.isPending),
+    location.key,
+  );
   const queryClient = useQueryClient();
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -113,6 +120,19 @@ export function Layout() {
                   <span className="hidden whitespace-nowrap text-sm text-muted xl:inline">
                     {online ? "Signed in as" : "Offline reader:"} {user.username}
                   </span>
+                  {online && offlineLibrary.state !== "idle" && (
+                    <span
+                      role="status"
+                      className="hidden max-w-44 text-xs text-muted lg:inline"
+                      aria-live="polite"
+                    >
+                      {offlineLibrary.state === "syncing"
+                        ? `Saving library offline · ${String(offlineLibrary.completed)}/${String(offlineLibrary.total)}`
+                        : offlineLibrary.state === "ready"
+                          ? "Offline library ready"
+                          : `Offline library incomplete · ${String(offlineLibrary.completed)}/${String(offlineLibrary.total)}`}
+                    </span>
+                  )}
                   <Button
                     type="button"
                     variant="secondary"

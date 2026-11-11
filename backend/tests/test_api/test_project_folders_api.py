@@ -26,9 +26,7 @@ async def dress_id(client: httpx.AsyncClient) -> int:
 async def _project(
     client: httpx.AsyncClient, name: str, parent_id: object = None, fabric: str | None = None
 ) -> dict[str, Any]:
-    response = await client.post(
-        PROJECTS, json={"name": name, "fabric": fabric, "parent_id": parent_id}
-    )
+    response = await client.post(PROJECTS, json={"name": name, "parent_id": parent_id})
     assert response.status_code == 201
     data: dict[str, Any] = response.json()
     return data
@@ -192,17 +190,19 @@ async def test_rename_changes_the_name_and_keeps_the_fabric(
     response = await client.patch(f"{PROJECTS}/{project['id']}", json={"name": "  Summer  "})
 
     assert response.status_code == 200
-    assert (response.json()["name"], response.json()["fabric"]) == ("Summer", "Linen")
+    assert response.json()["name"] == "Summer"
     assert (await client.get(f"{PROJECTS}/{project['id']}")).json()["name"] == "Summer"
 
 
-async def test_update_can_clear_the_fabric(client: httpx.AsyncClient, dress_id: int) -> None:
-    project = await _project(client, "Sewing", fabric="Linen")
+async def test_update_refuses_the_removed_project_wide_fabric_field(
+    client: httpx.AsyncClient, dress_id: int
+) -> None:
+    project = await _project(client, "Sewing")
 
-    response = await client.patch(f"{PROJECTS}/{project['id']}", json={"fabric": ""})
+    response = await client.patch(f"{PROJECTS}/{project['id']}", json={"fabric": "Linen"})
 
-    assert response.status_code == 200
-    assert (response.json()["name"], response.json()["fabric"]) == ("Sewing", None)
+    assert response.status_code == 422
+    assert "fabric" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("payload", [{"name": "   "}, {"name": "x" * 201}, {"fabric": "x" * 1001}])

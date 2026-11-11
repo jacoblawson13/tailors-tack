@@ -15,6 +15,7 @@ import {
   useCurrentUser,
   useNotes,
   useOfflineCopy,
+  useAutomaticOfflineLibrary,
   usePattern,
   usePatternFile,
   usePatterns,
@@ -25,6 +26,8 @@ import {
   getOfflinePattern,
   getOfflineUser,
   listOfflinePatterns,
+  offlineWriteGeneration,
+  pruneOfflinePatterns,
   rememberOfflineUser,
   revokeOfflineWrites,
   saveOfflinePattern,
@@ -41,6 +44,7 @@ vi.mock("../lib/offlineStorage", async (importOriginal) => {
     getOfflinePattern: vi.fn(),
     getOfflineUser: vi.fn(),
     listOfflinePatterns: vi.fn(),
+    pruneOfflinePatterns: vi.fn(),
     rememberOfflineUser: vi.fn(),
     revokeOfflineWrites: vi.fn(),
     saveOfflinePattern: vi.fn(),
@@ -90,6 +94,7 @@ beforeEach(() => {
   vi.mocked(getOfflinePattern).mockResolvedValue(undefined);
   vi.mocked(getOfflineUser).mockResolvedValue(undefined);
   vi.mocked(listOfflinePatterns).mockResolvedValue([]);
+  vi.mocked(pruneOfflinePatterns).mockResolvedValue(undefined);
   vi.mocked(clearOfflinePatterns).mockResolvedValue(undefined);
   vi.mocked(rememberOfflineUser).mockResolvedValue(undefined);
   vi.mocked(saveOfflinePattern).mockResolvedValue(undefined);
@@ -388,4 +393,71 @@ describe("page-specific notes and project metadata", () => {
     expect(result.current.error?.message).toContain("Incomplete projects list");
     expect(saveOfflinePattern).not.toHaveBeenCalled();
   });
+});
+
+describe("automatic account-wide offline synchronization", () => {
+  it("saves unopened PDFs, reuses matching file revisions, and refreshes notes", async () => {
+    const user = seedUser();
+    seedPatterns(2, user.id);
+    const one = fake.patterns.at(-2);
+    const two = fake.patterns.at(-1);
+    if (!one || !two) throw new Error("Missing seeded PDFs");
+    const pdfBytes = new TextEncoder().encode("%PDF-1.7\n%fake\n");
+    for (const pattern of [one, two]) {
+      pattern.file_size_bytes = pdfBytes.byteLength;
+      pattern.file_revision = `revision-${String(pattern.id)}`;
+    }
+    const note = seedNote(one.id, { body: "Background note" });
+    vi.mocked(getOfflinePattern).mockImplementation((_, patternId) =>
+      Promise.resolve(
+        patternId === two.id
+          ? savedCopy(user, two, {
+              pdf: new Blob([pdfBytes], { type: "application/pdf" }),
+              fileRevision: two.file_revision ?? undefined,
+            })
+          : undefined,
+      ),
+    );
+    let requestedFiles = 0;
+    server.use(
+      http.get("*/api/v1/patterns/:id/file", () => {
+        requestedFiles += 1;
+        return new HttpResponse(pdfBytes, { headers: { "Content-Type": "application/pdf" } });
+      }),
+    );
+
+    const generation = offlineWriteGeneration();
+    const { result } = renderQuery(() => useAutomaticOfflineLibrary(user.id, true), user);
+    await waitFor(
+      () => {
+        expect(result.current.state).toBe("ready");
+      },
+      { timeout: 8000 },
+    );
+
+    expect(requestedFiles).toBe(1);
+    expect(pruneOfflinePatterns).toHaveBeenCalledWith(
+      user.id,
+      new Set([one.id, two.id]),
+      generation,
+    );
+    expect(saveOfflinePattern).toHaveBeenCalledTimes(2);
+    expect(saveOfflinePattern).toHaveBeenCalledWith(
+      user.id,
+      expect.objectContaining({ id: one.id }),
+      expect.any(Blob),
+      [note],
+      [],
+      generation,
+    );
+  }, 10000);
+
+  it("does not synchronize when the reader is active or the account is unverified", async () => {
+    const user = seedUser();
+    const { rerender } = renderQuery(() => useAutomaticOfflineLibrary(user.id, false), user);
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    expect(saveOfflinePattern).not.toHaveBeenCalled();
+    expect(pruneOfflinePatterns).not.toHaveBeenCalled();
+    rerender();
+  }, 4000);
 });

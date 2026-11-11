@@ -30,7 +30,9 @@ interface StoredUser extends User {
 /** A project as stored: the counts in `OwnProject` are worked out on every read. */
 type StoredProject = Omit<OwnProject, "pattern_count" | "folder_count" | "purge_at"> & {
   ownerId: number;
+  legacyFabricPending?: string | null;
 };
+type StoredFiled = FiledPattern & { active: boolean };
 
 interface FakeState {
   users: StoredUser[];
@@ -41,7 +43,7 @@ interface FakeState {
   /** Her projects on their own (backlog item 7 as changed on 2026-10-28). */
   ownProjects: StoredProject[];
   /** Patterns filed under those projects. */
-  filed: FiledPattern[];
+  filed: StoredFiled[];
   strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
@@ -206,7 +208,8 @@ export function seedProject(patternId: number, changes: Partial<Project> = {}): 
     pattern_id: patternId,
     name: "Linen dress",
     size: "12",
-    fabric: "Washed linen, olive",
+    material_notes: "",
+    materials: [],
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
     ...changes,
   };
@@ -223,7 +226,6 @@ export function seedOwnProject(
     id: fake.nextId++,
     ownerId,
     name: "Summer outfit",
-    fabric: "Washed linen, olive",
     parent_id: null,
     deleted_at: null,
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
@@ -236,7 +238,10 @@ export function seedOwnProject(
 /** File a pattern under one of her projects. Returns the filing. */
 export function seedFiled(projectId: number, patternId: number, size: string | null = null) {
   const pattern = fake.patterns.find((p) => p.id === patternId);
-  const filed: FiledPattern = {
+  const filed: StoredFiled = {
+    active: true,
+    material_notes: "",
+    materials: [],
     project_id: projectId,
     pattern_id: patternId,
     pattern_title: pattern?.title ?? "Untitled",
@@ -378,10 +383,9 @@ function publicOwnProject(project: StoredProject): OwnProject {
   return {
     id: project.id,
     name: project.name,
-    fabric: project.fabric,
     parent_id: project.parent_id,
     pattern_count: fake.filed.filter(
-      (f) => f.project_id === project.id && owner && ownPattern(owner, f.pattern_id),
+      (f) => f.active && f.project_id === project.id && owner && ownPattern(owner, f.pattern_id),
     ).length,
     folder_count: fake.ownProjects.filter(
       (p) => p.parent_id === project.id && p.deleted_at === null,
@@ -450,6 +454,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     kind: pattern.kind,
     kind_name: pattern.kind_name,
     file_size_bytes: pattern.file_size_bytes,
+    file_revision: pattern.file_revision ?? `revision-${String(pattern.id)}`,
     original_filename: pattern.original_filename,
     last_viewed_page: pattern.last_viewed_page,
     created_at: pattern.created_at,
@@ -1048,9 +1053,18 @@ export const handlers: RequestHandler[] = [
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     // Projects started on this page, plus her projects this pattern is filed under.
     const filedHere: Project[] = fake.filed.flatMap((f) => {
-      const project = f.pattern_id === pattern.id ? myProject(user, f.project_id) : undefined;
+      const project =
+        f.active && f.pattern_id === pattern.id ? myProject(user, f.project_id) : undefined;
       return project
-        ? [{ ...publicOwnProject(project), pattern_id: pattern.id, size: f.size }]
+        ? [
+            {
+              ...publicOwnProject(project),
+              pattern_id: pattern.id,
+              size: f.size,
+              material_notes: f.material_notes,
+              materials: f.materials,
+            },
+          ]
         : [];
     });
     const projects = [
@@ -1073,7 +1087,6 @@ export const handlers: RequestHandler[] = [
     const body = (await request.json()) as {
       name: string;
       size?: string | null;
-      fabric?: string | null;
     };
     const name = body.name.trim();
     if (!name)
@@ -1083,7 +1096,8 @@ export const handlers: RequestHandler[] = [
       pattern_id: pattern.id,
       name,
       size: optionalText(body.size),
-      fabric: optionalText(body.fabric),
+      material_notes: "",
+      materials: [],
       created_at: new Date().toISOString(),
     };
     fake.projects.push(project);
@@ -1406,14 +1420,13 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const project = myProject(user, params.id);
     if (!project) return projectNotFound(params.id);
-    const body = (await request.json()) as { name?: string | null; fabric?: string | null };
+    const body = (await request.json()) as { name?: string | null };
     if (body.name != null) {
       const name = body.name.trim();
       if (!name)
         return error(422, "validation_error", "body.name: String should have at least 1 character");
       project.name = name;
     }
-    if ("fabric" in body) project.fabric = optionalText(body.fabric);
     return HttpResponse.json(projectDetail(project));
   }),
 
@@ -1452,14 +1465,17 @@ export const handlers: RequestHandler[] = [
     const trashed: string[] = [];
     const kept: string[] = [];
     const patternIds = new Set(
-      fake.filed.filter((f) => ids.has(f.project_id)).map((f) => f.pattern_id),
+      fake.filed.filter((f) => f.active && ids.has(f.project_id)).map((f) => f.pattern_id),
     );
     for (const patternId of patternIds) {
       const pattern = ownPattern(user, patternId);
       if (!pattern) continue;
       const elsewhere = fake.filed.some(
         (f) =>
-          f.pattern_id === patternId && !ids.has(f.project_id) && myProject(user, f.project_id),
+          f.active &&
+          f.pattern_id === patternId &&
+          !ids.has(f.project_id) &&
+          myProject(user, f.project_id),
       );
       if (elsewhere) kept.push(pattern.title);
       else {
@@ -1520,16 +1536,44 @@ export const handlers: RequestHandler[] = [
     const project = myProject(user, params.id);
     if (!project) return projectNotFound(params.id);
     const at = fake.filed.findIndex(
-      (f) => f.project_id === project.id && f.pattern_id === Number(params.patternId),
+      (f) => f.active && f.project_id === project.id && f.pattern_id === Number(params.patternId),
     );
-    if (at === -1 || !ownPattern(user, params.patternId))
+    const filed = fake.filed[at];
+    if (!filed || !ownPattern(user, params.patternId))
       return error(
         404,
         "pattern_not_in_project",
         `Pattern ${String(params.patternId)} is not in project ${String(project.id)}.`,
       );
-    fake.filed.splice(at, 1);
+    filed.active = false;
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.put(`${API}/projects/:id/patterns/:patternId/materials`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const patternId = Number(params.patternId);
+    const filed = fake.filed.find(
+      (f) => f.active && f.project_id === project.id && f.pattern_id === patternId,
+    );
+    if (!filed || !ownPattern(user, patternId))
+      return error(404, "pattern_not_in_project", "Pattern not in project.");
+    const body = (await request.json()) as {
+      material_notes: string;
+      materials: { name: string; quantity: string | null; unit: string | null }[];
+    };
+    if (body.materials.some((item) => !item.name.trim()))
+      return error(422, "validation_error", "Material name is required.");
+    filed.material_notes = body.material_notes;
+    filed.materials = body.materials.map((item, position) => ({
+      ...item,
+      name: item.name.trim(),
+      position,
+      id: fake.nextId++,
+    }));
+    return HttpResponse.json(filed);
   }),
 
   http.patch(`${API}/projects/:id/patterns/:patternId`, async ({ params, request }) => {
@@ -1538,7 +1582,9 @@ export const handlers: RequestHandler[] = [
     const project = myProject(user, params.id);
     if (!project) return projectNotFound(params.id);
     const patternId = Number(params.patternId);
-    const filed = fake.filed.find((f) => f.project_id === project.id && f.pattern_id === patternId);
+    const filed = fake.filed.find(
+      (f) => f.active && f.project_id === project.id && f.pattern_id === patternId,
+    );
     if (!filed || !ownPattern(user, patternId))
       return error(
         404,
@@ -1556,7 +1602,9 @@ export const handlers: RequestHandler[] = [
     const project = myProject(user, params.id);
     if (!project) return projectNotFound(params.id);
     const patternId = Number(params.patternId);
-    const filed = fake.filed.find((f) => f.project_id === project.id && f.pattern_id === patternId);
+    const filed = fake.filed.find(
+      (f) => f.active && f.project_id === project.id && f.pattern_id === patternId,
+    );
     if (!filed || !ownPattern(user, patternId))
       return error(
         404,
@@ -1566,14 +1614,31 @@ export const handlers: RequestHandler[] = [
     const { project_id: toId } = (await request.json()) as { project_id: number };
     const target = myProject(user, toId);
     if (!target) return projectNotFound(toId);
-    if (fake.filed.some((f) => f.project_id === target.id && f.pattern_id === patternId))
+    if (
+      fake.filed.some((f) => f.active && f.project_id === target.id && f.pattern_id === patternId)
+    )
       return error(
         409,
         "pattern_already_in_project",
         `Pattern ${String(patternId)} is already in project ${String(target.id)}.`,
       );
-    filed.project_id = target.id;
-    return HttpResponse.json(filed);
+    const inactive = fake.filed.find(
+      (f) => !f.active && f.project_id === target.id && f.pattern_id === patternId,
+    );
+    const moved: StoredFiled = inactive ?? {
+      ...filed,
+      project_id: target.id,
+      material_notes: target.legacyFabricPending ?? "",
+      materials: [],
+      created_at: new Date().toISOString(),
+    };
+    if (inactive) inactive.active = true;
+    else {
+      fake.filed.push(moved);
+      target.legacyFabricPending = null;
+    }
+    filed.active = false;
+    return HttpResponse.json(moved);
   }),
 
   http.post(`${API}/projects`, async ({ request }) => {
@@ -1581,7 +1646,6 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const body = (await request.json()) as {
       name: string;
-      fabric?: string | null;
       parent_id?: number | null;
     };
     const name = body.name.trim();
@@ -1593,7 +1657,7 @@ export const handlers: RequestHandler[] = [
       id: fake.nextId++,
       ownerId: user.id,
       name,
-      fabric: optionalText(body.fabric),
+      legacyFabricPending: null,
       parent_id: parentId,
       created_at: new Date().toISOString(),
       deleted_at: null,
@@ -1614,7 +1678,7 @@ export const handlers: RequestHandler[] = [
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     const filed = fake.filed
-      .filter((f) => f.project_id === project.id && ownPattern(user, f.pattern_id))
+      .filter((f) => f.active && f.project_id === project.id && ownPattern(user, f.pattern_id))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
     return HttpResponse.json({
       items: filed.slice((page - 1) * pageSize, page * pageSize),
@@ -1632,13 +1696,25 @@ export const handlers: RequestHandler[] = [
     const body = (await request.json()) as { pattern_id: number; size?: string | null };
     const pattern = ownPattern(user, body.pattern_id);
     if (!pattern) return patternNotFound(body.pattern_id);
-    if (fake.filed.some((f) => f.project_id === project.id && f.pattern_id === pattern.id))
+    if (
+      fake.filed.some((f) => f.active && f.project_id === project.id && f.pattern_id === pattern.id)
+    )
       return error(
         409,
         "pattern_already_in_project",
         `Pattern ${String(pattern.id)} is already in project ${String(project.id)}.`,
       );
-    const filed: FiledPattern = {
+    const inactive = fake.filed.find(
+      (f) => !f.active && f.project_id === project.id && f.pattern_id === pattern.id,
+    );
+    if (inactive) {
+      inactive.active = true;
+      return HttpResponse.json(inactive, { status: 201 });
+    }
+    const filed: StoredFiled = {
+      active: true,
+      material_notes: project.legacyFabricPending ?? "",
+      materials: [],
       project_id: project.id,
       pattern_id: pattern.id,
       pattern_title: pattern.title,
@@ -1648,6 +1724,7 @@ export const handlers: RequestHandler[] = [
       created_at: new Date().toISOString(),
     };
     fake.filed.push(filed);
+    project.legacyFabricPending = null;
     return HttpResponse.json(filed, {
       status: 201,
       headers: {

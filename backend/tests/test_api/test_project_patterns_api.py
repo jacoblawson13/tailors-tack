@@ -13,7 +13,6 @@ PROJECTS = "/api/v1/projects"
 PROJECT_FIELDS = {
     "id",
     "name",
-    "fabric",
     "parent_id",
     "pattern_count",
     "folder_count",
@@ -28,6 +27,8 @@ FILED_FIELDS = {
     "pattern_kind",
     "pattern_kind_name",
     "size",
+    "material_notes",
+    "materials",
     "created_at",
 }
 
@@ -40,9 +41,11 @@ async def dress_id(client: httpx.AsyncClient) -> int:
 
 
 async def _project(
-    client: httpx.AsyncClient, name: str = "Summer outfit", fabric: str | None = "Linen"
+    client: httpx.AsyncClient, name: str = "Summer outfit", fabric: str | None = None
 ) -> dict[str, object]:
-    response = await client.post(PROJECTS, json={"name": name, "fabric": fabric})
+    # `fabric` is accepted by this test helper only to exercise old call sites;
+    # the current API has project-specific materials rather than project Fabric.
+    response = await client.post(PROJECTS, json={"name": name})
     assert response.status_code == 201
     data: dict[str, object] = response.json()
     return data
@@ -63,12 +66,12 @@ async def _switch_to_new_user(client: httpx.AsyncClient) -> None:
 async def test_create_returns_201_with_location_and_project(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
-    response = await client.post(PROJECTS, json={"name": "  Summer outfit ", "fabric": ""})
+    response = await client.post(PROJECTS, json={"name": "  Summer outfit "})
 
     assert response.status_code == 201
     data = response.json()
     assert set(data) == PROJECT_FIELDS
-    assert (data["name"], data["fabric"]) == ("Summer outfit", None)
+    assert data["name"] == "Summer outfit"
     assert response.headers["location"] == f"{PROJECTS}/{data['id']}"
 
 
@@ -97,8 +100,8 @@ async def test_create_when_signed_out_returns_401(client: httpx.AsyncClient) -> 
 async def test_list_returns_her_projects_in_the_standard_envelope(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
-    await _project(client, name="Linen dress", fabric="Linen")
-    await _project(client, name="Wool coat", fabric="Melton wool")
+    await _project(client, name="Linen dress")
+    await _project(client, name="Wool coat")
 
     response = await client.get(PROJECTS, params={"q": "wool", "sort": "-name"})
 

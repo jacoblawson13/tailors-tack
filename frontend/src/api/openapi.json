@@ -338,6 +338,25 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FiledMaterialsUpdate": {
+        "description": "Atomic replacement of notes and ordered materials for one filing.",
+        "properties": {
+          "material_notes": {
+            "default": "",
+            "title": "Material Notes",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialInput"
+            },
+            "title": "Materials",
+            "type": "array"
+          }
+        },
+        "title": "FiledMaterialsUpdate",
+        "type": "object"
+      },
       "FiledPatternMove": {
         "description": "Move a pattern from this project to another of hers, keeping its size.",
         "properties": {
@@ -360,6 +379,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "material_notes": {
+            "title": "Material Notes",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialRead"
+            },
+            "title": "Materials",
+            "type": "array"
           },
           "pattern_id": {
             "title": "Pattern Id",
@@ -406,6 +436,8 @@
           "pattern_kind",
           "pattern_kind_name",
           "size",
+          "material_notes",
+          "materials",
           "created_at"
         ],
         "title": "FiledPatternRead",
@@ -468,6 +500,89 @@
           "name"
         ],
         "title": "KindNameRead",
+        "type": "object"
+      },
+      "MaterialInput": {
+        "description": "One ordered line of a pattern's materials list.",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "MaterialInput",
+        "type": "object"
+      },
+      "MaterialRead": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "position"
+        ],
+        "title": "MaterialRead",
         "type": "object"
       },
       "NoteCreate": {
@@ -963,23 +1078,8 @@
         "type": "string"
       },
       "PatternProjectCreate": {
-        "description": "Start a project from a pattern's page: a new project holding that pattern.",
+        "additionalProperties": false,
         "properties": {
-          "fabric": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Mid-weight washed linen, olive"
-            ],
-            "title": "Fabric"
-          },
           "name": {
             "examples": [
               "Linen summer dress"
@@ -1019,20 +1119,20 @@
             "title": "Created At",
             "type": "string"
           },
-          "fabric": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fabric"
-          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "material_notes": {
+            "title": "Material Notes",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialRead"
+            },
+            "title": "Materials",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -1059,7 +1159,8 @@
           "pattern_id",
           "name",
           "size",
-          "fabric",
+          "material_notes",
+          "materials",
           "created_at"
         ],
         "title": "PatternProjectRead",
@@ -1101,6 +1202,17 @@
             },
             "title": "Designer Tags",
             "type": "array"
+          },
+          "file_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Revision"
           },
           "file_size_bytes": {
             "title": "File Size Bytes",
@@ -1275,23 +1387,8 @@
         "type": "object"
       },
       "ProjectCreate": {
-        "description": "A new project on its own. Patterns are filed under it afterwards, each with a size.",
+        "additionalProperties": false,
         "properties": {
-          "fabric": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Mid-weight washed linen, olive"
-            ],
-            "title": "Fabric"
-          },
           "name": {
             "examples": [
               "Linen summer dress"
@@ -1395,17 +1492,6 @@
             ],
             "title": "Deleted At"
           },
-          "fabric": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fabric"
-          },
           "folder_count": {
             "title": "Folder Count",
             "type": "integer"
@@ -1456,7 +1542,6 @@
         "required": [
           "id",
           "name",
-          "fabric",
           "parent_id",
           "pattern_count",
           "folder_count",
@@ -1522,17 +1607,6 @@
             ],
             "title": "Deleted At"
           },
-          "fabric": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fabric"
-          },
           "folder_count": {
             "title": "Folder Count",
             "type": "integer"
@@ -1576,7 +1650,6 @@
         "required": [
           "id",
           "name",
-          "fabric",
           "parent_id",
           "pattern_count",
           "folder_count",
@@ -1601,23 +1674,8 @@
         "type": "string"
       },
       "ProjectUpdate": {
-        "description": "Rename a project or change its fabric. A field left out stays as it was.",
+        "additionalProperties": false,
         "properties": {
-          "fabric": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Mid-weight washed linen, olive"
-            ],
-            "title": "Fabric"
-          },
           "name": {
             "anyOf": [
               {
@@ -4081,7 +4139,7 @@
             }
           },
           {
-            "description": "Search name, size and fabric.",
+            "description": "Search name and size.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -4095,7 +4153,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search name, size and fabric.",
+              "description": "Search name and size.",
               "title": "Q"
             }
           },
@@ -4180,7 +4238,7 @@
         ]
       },
       "post": {
-        "description": "Start a project holding this pattern: a name, this pattern's size and the fabric.",
+        "description": "Start a project holding this pattern, with an independent size.",
         "operationId": "create_project_for_pattern_api_v1_patterns__pattern_id__projects_post",
         "parameters": [
           {
@@ -5343,7 +5401,7 @@
         "operationId": "list_projects_api_v1_projects_get",
         "parameters": [
           {
-            "description": "Search name and fabric.",
+            "description": "Search project names.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -5357,7 +5415,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search name and fabric.",
+              "description": "Search project names.",
               "title": "Q"
             }
           },
@@ -5589,7 +5647,7 @@
         ]
       },
       "patch": {
-        "description": "Rename a project or change its fabric. Fields left out stay as they were.",
+        "description": "Rename a project.",
         "operationId": "update_project_api_v1_projects__project_id__patch",
         "parameters": [
           {
@@ -6215,6 +6273,88 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/patterns/{pattern_id}/materials": {
+      "put": {
+        "description": "Replace the ordered materials and notes for this PDF in this project.",
+        "operationId": "replace_filed_materials_api_v1_projects__project_id__patterns__pattern_id__materials_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiledMaterialsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiledPatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Replace Filed Materials",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
       "post": {
         "description": "Move a pattern from this project to another, keeping its size there.",
@@ -6322,7 +6462,7 @@
             }
           },
           {
-            "description": "Search name and fabric.",
+            "description": "Search project names.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -6336,7 +6476,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search name and fabric.",
+              "description": "Search project names.",
               "title": "Q"
             }
           },

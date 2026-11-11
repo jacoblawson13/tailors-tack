@@ -30,7 +30,7 @@ export function ProjectsShell({
 }
 
 type Open =
-  | { kind: "rename"; project: Pick<OwnProject, "id" | "name" | "fabric"> }
+  | { kind: "rename"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-folder"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "delete"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-pattern"; patternId: number; title: string; fromProjectId: number }

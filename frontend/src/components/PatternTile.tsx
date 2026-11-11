@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { startDrag } from "../lib/dragData";
@@ -18,6 +19,7 @@ export function PatternTile({
   kindName,
   fromProjectId,
   menuItems,
+  children,
 }: {
   patternId: number;
   title: string;
@@ -30,6 +32,7 @@ export function PatternTile({
   /** The project this tile is shown in. */
   fromProjectId: number;
   menuItems: MenuItem[];
+  children?: ReactNode;
 }) {
   const menu = useActionMenu();
   return (
@@ -42,27 +45,30 @@ export function PatternTile({
         event.preventDefault();
         menu.openAt(event.clientX, event.clientY);
       }}
-      className="flex items-center gap-2 rounded-card border border-line bg-surface p-3 shadow-card"
+      className="rounded-card border border-line bg-surface p-3 shadow-card"
     >
-      <Link
-        // Opened from a folder, the pattern shows that project's notes beside the PDF.
-        to={`/patterns/${String(patternId)}?project=${String(fromProjectId)}`}
-        draggable={false}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
-      >
-        <PatternPreview patternId={patternId} />
-        <span className="min-w-0">
-          <span className="block font-semibold break-words text-thread underline underline-offset-4">
-            {title}
+      <div className="flex items-center gap-2">
+        <Link
+          // Opened from a folder, the pattern shows that project's notes beside the PDF.
+          to={`/patterns/${String(patternId)}?project=${String(fromProjectId)}`}
+          draggable={false}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"
+        >
+          <PatternPreview patternId={patternId} />
+          <span className="min-w-0">
+            <span className="block font-semibold break-words text-thread underline underline-offset-4">
+              {title}
+            </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+              <KindBadge kind={kind} kindName={kindName} />
+              {detail}
+            </span>
           </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-            <KindBadge kind={kind} kindName={kindName} />
-            {detail}
-          </span>
-        </span>
-      </Link>
-      <MenuButton menu={menu} label={`More for ${title}`} />
-      {menu.open && <ActionMenu menu={menu} label={title} items={menuItems} />}
+        </Link>
+        <MenuButton menu={menu} label={`More for ${title}`} />
+        {menu.open && <ActionMenu menu={menu} label={title} items={menuItems} />}
+      </div>
+      {children}
     </li>
   );
 }

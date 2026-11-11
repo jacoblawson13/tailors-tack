@@ -51,7 +51,7 @@ def _add(
     created_at: datetime = T0,
 ) -> Project:
     return ProjectRepository(db).add(
-        Project(owner_id=owner.id, name=name, fabric=fabric, created_at=created_at)
+        Project(owner_id=owner.id, name=name, legacy_fabric_pending=fabric, created_at=created_at)
     )
 
 
@@ -133,11 +133,11 @@ def test_a_project_with_no_patterns_is_still_listed(db_session: Session, owner: 
     ("q", "expected"),
     [
         ("LINEN", ["Linen dress"]),  # name, ignoring case
-        ("silk", ["Wedding guest"]),  # fabric
+        ("silk", []),  # legacy fabric is no longer searchable
         ("nothing like it", []),
     ],
 )
-def test_q_matches_project_name_and_fabric(
+def test_q_matches_project_name_only(
     db_session: Session, owner: User, q: str, expected: list[str]
 ) -> None:
     _add(db_session, owner, "Linen dress", fabric="Washed linen")
@@ -147,10 +147,10 @@ def test_q_matches_project_name_and_fabric(
 
 
 def test_q_treats_sql_wildcards_as_literal_text(db_session: Session, owner: User) -> None:
-    _add(db_session, owner, "Dress", fabric="50% wool")
-    _add(db_session, owner, "Top", fabric="500 wool")
+    _add(db_session, owner, "Dress 50% wool")
+    _add(db_session, owner, "Top 500 wool")
 
-    assert _project_names(db_session, owner, q="50%") == ["Dress"]
+    assert _project_names(db_session, owner, q="50%") == ["Dress 50% wool"]
     assert _project_names(db_session, owner, q="_") == []
 
 
@@ -293,11 +293,11 @@ def test_q_matches_filed_pattern_title_and_size(
     [
         ("LINEN", ["Linen dress"]),  # project name
         ("size 14", ["Wedding guest"]),  # this pattern's size in the project
-        ("silk", ["Wedding guest"]),  # project fabric
+        ("silk", []),  # project-wide fabric no longer exists
         ("nothing like it", []),
     ],
 )
-def test_q_for_a_pattern_matches_project_name_size_and_fabric(
+def test_q_for_a_pattern_matches_project_name_and_size(
     db_session: Session, owner: User, pattern: Pattern, q: str, expected: list[str]
 ) -> None:
     _file(db_session, _add(db_session, owner, "Linen dress", fabric="Washed linen"), pattern)
