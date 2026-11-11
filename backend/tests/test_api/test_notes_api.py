@@ -7,7 +7,15 @@ from tests.conftest import sign_up, upload
 
 pytestmark = pytest.mark.anyio
 
-NOTE_FIELDS = {"id", "pattern_id", "project_id", "page_number", "body", "created_at"}
+NOTE_FIELDS = {
+    "id",
+    "pattern_id",
+    "project_id",
+    "origin_project_name",
+    "page_number",
+    "body",
+    "created_at",
+}
 
 
 @pytest.fixture
@@ -24,7 +32,22 @@ def _notes(pattern_id: int) -> str:
 async def _create(
     client: httpx.AsyncClient, pattern_id: int, body: str = "Ease the sleeve cap", page: int = 2
 ) -> httpx.Response:
-    return await client.post(_notes(pattern_id), json={"page_number": page, "body": body})
+    # A real project is required for each newly written note. Do not invent a
+    # project when signed out or when accessing someone else's pattern.
+    projects = await client.get(f"/api/v1/patterns/{pattern_id}/projects")
+    if projects.status_code == 200 and projects.json()["items"]:
+        project_id = projects.json()["items"][0]["id"]
+    elif projects.status_code == 200:
+        created = await client.post(
+            f"/api/v1/patterns/{pattern_id}/projects", json={"name": "First make"}
+        )
+        assert created.status_code == 201, created.text
+        project_id = created.json()["id"]
+    else:
+        project_id = 999
+    return await client.post(
+        _notes(pattern_id), json={"page_number": page, "body": body, "project_id": project_id}
+    )
 
 
 async def _switch_to_new_user(client: httpx.AsyncClient) -> None:
@@ -44,9 +67,11 @@ async def test_create_returns_201_with_location_and_note(
     data = response.json()
     assert set(data) == NOTE_FIELDS
     assert response.headers["location"] == f"{_notes(pattern_id)}/{data['id']}"
+    assert data["project_id"] is not None
+    assert data["origin_project_name"] == "First make"
     assert (data["pattern_id"], data["project_id"], data["page_number"], data["body"]) == (
         pattern_id,
-        None,
+        data["project_id"],
         4,
         "Ease the sleeve cap",
     )
@@ -82,7 +107,12 @@ async def test_create_accepts_text_at_the_length_limit(
 async def test_create_refuses_bad_input_with_422(
     client: httpx.AsyncClient, pattern_id: int, payload: dict[str, Any], field: str
 ) -> None:
-    response = await client.post(_notes(pattern_id), json=payload)
+    project = (
+        await client.post(
+            f"/api/v1/patterns/{pattern_id}/projects", json={"name": "Validation make"}
+        )
+    ).json()
+    response = await client.post(_notes(pattern_id), json={**payload, "project_id": project["id"]})
 
     assert response.status_code == 422
     assert response.json()["code"] == "validation_error"
@@ -390,3 +420,14 @@ async def test_delete_when_signed_out_returns_401(
     client.cookies.clear()
 
     assert (await client.delete(f"{_notes(pattern_id)}/{created['id']}")).status_code == 401
+
+
+async def test_new_pdf_notes_require_a_project(client: httpx.AsyncClient, pattern_id: int) -> None:
+    response = await client.post(
+        _notes(pattern_id), json={"page_number": 1, "body": "Need a project"}
+    )
+    assert response.status_code == 422
+    assert "project_id" in response.json()["detail"]
+    listed = await client.get(_notes(pattern_id))
+    assert listed.status_code == 200
+    assert listed.json()["items"] == []

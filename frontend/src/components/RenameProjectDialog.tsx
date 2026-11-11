@@ -1,32 +1,29 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { errorMessage, type OwnProject } from "../api/client";
 import { useUpdateProject } from "../api/queries";
 import { useFocusFirstInvalid } from "../lib/focus";
-import { validateProjectFabric, validateProjectName } from "../lib/validation";
+import { validateProjectName } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
-import { FieldError, fieldClasses, TextField } from "./TextField";
+import { TextField } from "./TextField";
 
-/** Rename a project or change its fabric description. */
+/** Rename a project. */
 export function RenameProjectDialog({
   project,
   onClose,
   onSaved,
 }: {
-  project: Pick<OwnProject, "id" | "name" | "fabric">;
+  project: Pick<OwnProject, "id" | "name">;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
   const update = useUpdateProject();
-  const fabricId = useId();
-  const fabricErrorId = `${fabricId}-error`;
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const [name, setName] = useState(project.name);
-  const [fabric, setFabric] = useState(project.fabric ?? "");
-  const [errors, setErrors] = useState<{ name?: string; fabric?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string }>({});
 
   return (
     <Dialog title={`Rename “${project.name}”`} onClose={onClose} busy={update.isPending}>
@@ -36,14 +33,14 @@ export function RenameProjectDialog({
         className="mt-4 space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          const found = { name: validateProjectName(name), fabric: validateProjectFabric(fabric) };
+          const found = { name: validateProjectName(name) };
           setErrors(found);
-          if (found.name || found.fabric) {
+          if (found.name) {
             focusFirstInvalid();
             return;
           }
           update.mutate(
-            { projectId: project.id, name: name.trim(), fabric: fabric.trim() },
+            { projectId: project.id, name: name.trim() },
             {
               onSuccess: (saved) => {
                 onSaved(`Saved “${saved.name}”.`);
@@ -60,23 +57,6 @@ export function RenameProjectDialog({
             setName(event.target.value);
           }}
         />
-        <div>
-          <label htmlFor={fabricId} className="block font-semibold">
-            Fabric description (optional)
-          </label>
-          <textarea
-            id={fabricId}
-            rows={2}
-            value={fabric}
-            onChange={(event) => {
-              setFabric(event.target.value);
-            }}
-            aria-invalid={errors.fabric ? true : undefined}
-            aria-describedby={errors.fabric ? fabricErrorId : undefined}
-            className={`mt-1 block ${fieldClasses(errors.fabric)}`}
-          />
-          {errors.fabric && <FieldError id={fabricErrorId} message={errors.fabric} />}
-        </div>
         {update.isError && <Alert>The project wasn’t saved. {errorMessage(update.error)}</Alert>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={update.isPending}>

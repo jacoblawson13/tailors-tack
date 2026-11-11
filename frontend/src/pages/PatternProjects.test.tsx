@@ -47,14 +47,11 @@ async function editNotes(user: UserEvent) {
 /** The column left of the PDF, headed with the project's name. */
 const projectColumn = (name: string) =>
   screen.findByRole("complementary", { name: `${name} notes, page 1` });
-const patternColumn = () => screen.getByRole("complementary", { name: "Pattern notes, page 1" });
+const patternColumn = () => screen.getByRole("complementary", { name: "Other PDF notes, page 1" });
 
-async function fillProject(user: UserEvent, fields: { name?: string; fabric?: string }) {
+async function fillProject(user: UserEvent, fields: { name?: string }) {
   const form = screen.getByRole("form", { name: "New project" });
   if (fields.name) await user.type(within(form).getByLabelText("Project name"), fields.name);
-  if (fields.fabric) {
-    await user.type(within(form).getByLabelText(/^Fabric description/), fields.fabric);
-  }
   return form;
 }
 
@@ -103,17 +100,22 @@ describe("The Projects list on a pattern", () => {
     expect(within(projects).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows each make's name, size and fabric, and says when one was not recorded (AT-7.3)", async () => {
+  it("shows each make's name, size and materials, and says when one was not recorded (AT-7.3)", async () => {
     seedOwnPattern();
-    seedProject(PATTERN, { name: "Linen dress", size: "12", fabric: "Washed linen, olive" });
-    seedProject(PATTERN, { name: "Toile", size: null, fabric: null });
+    seedProject(PATTERN, {
+      name: "Linen dress",
+      size: "12",
+      material_notes: "Washed linen, olive",
+    });
+    seedProject(PATTERN, { name: "Toile", size: null });
     const projects = await openProjects();
 
     const linen = await within(projects).findByRole("listitem", { name: "Linen dress" });
     expect(within(linen).getByText("12")).toBeVisible();
     expect(within(linen).getByText("Washed linen, olive")).toBeVisible();
     const toile = within(projects).getByRole("listitem", { name: "Toile" });
-    expect(within(toile).getAllByText("Not recorded")).toHaveLength(2);
+    expect(within(toile).getByText("Not recorded")).toBeVisible();
+    expect(within(toile).getByText("No materials recorded.")).toBeVisible();
   });
 
   it("only shows the projects of this pattern", async () => {
@@ -128,6 +130,40 @@ describe("The Projects list on a pattern", () => {
   });
 });
 
+describe("Per-pattern materials shared by the reader and project folder", () => {
+  it("saves ordered materials from the PDF reader and shows them in the project folder", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const project = seedOwnProject(owner.id, { name: "Winter coat" });
+    const filing = seedFiled(project.id, PATTERN, "12");
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/patterns/${String(PATTERN)}`);
+
+    const editor = await screen.findByRole("region", { name: "Materials for Winter coat" });
+    await user.click(within(editor).getByRole("button", { name: "Edit materials" }));
+    await user.click(within(editor).getByRole("button", { name: "Add material" }));
+    await user.type(within(editor).getByLabelText("Material name"), "Heavy wool");
+    await user.type(within(editor).getByLabelText("Quantity (optional)"), "3");
+    await user.type(within(editor).getByLabelText("Unit (optional)"), "yards");
+    await user.type(within(editor).getByLabelText("Material notes"), "Wash first");
+    await user.click(within(editor).getByRole("button", { name: "Save materials" }));
+
+    await waitFor(() => {
+      expect(filing.material_notes).toBe("Wash first");
+      expect(filing.materials).toMatchObject([
+        { name: "Heavy wool", quantity: "3", unit: "yards" },
+      ]);
+    });
+    expect(filing.size).toBe("12");
+    await act(async () => {
+      await router.navigate(`/projects/${String(project.id)}`);
+    });
+    const folderEditor = await screen.findByRole("region", { name: "Materials for Winter coat" });
+    expect(within(folderEditor).getByText(/Heavy wool/)).toBeVisible();
+    expect(within(folderEditor).getByText("Wash first")).toBeVisible();
+  });
+});
+
 describe("Changing the size on a pattern's project card (product owner feedback)", () => {
   /** Her pattern, filed in her project "Linen dress" at size 12. */
   function seedFiledPattern() {
@@ -137,12 +173,40 @@ describe("Changing the size on a pattern's project card (product owner feedback)
     seedFiled(linen.id, PATTERN, "12");
   }
 
+  it("edits the selected project's size directly below its reader project picker", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const project = seedOwnProject(owner.id, { name: "Summer dress" });
+    seedFiled(project.id, PATTERN, "12");
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    const projectNotes = await screen.findByRole("complementary", {
+      name: /Summer dress notes, page 1/,
+    });
+    expect(within(projectNotes).getByLabelText("Project")).toHaveValue(String(project.id));
+    expect(within(projectNotes).getByText("Selected size:").parentElement).toHaveTextContent("12");
+    await user.click(within(projectNotes).getByRole("button", { name: "Change selected size" }));
+    await user.clear(screen.getByLabelText("Size you are cutting (optional)"));
+    await user.type(screen.getByLabelText("Size you are cutting (optional)"), "14");
+    await user.click(screen.getByRole("button", { name: /^Save$/ }));
+    await waitFor(() => {
+      expect(within(projectNotes).getByText("Selected size:").parentElement).toHaveTextContent(
+        "14",
+      );
+    });
+  });
+
   it("changes the size she is cutting, and says so", async () => {
     seedFiledPattern();
     const user = userEvent.setup();
     const projects = await openProjects();
 
     const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
+    const sizeValue = within(card).getByText("12").closest("dd");
+    expect(sizeValue).not.toBeNull();
+    expect(
+      within(sizeValue as HTMLElement).getByRole("button", { name: "Change size" }),
+    ).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Change size" }));
     const dialog = screen.getByRole("dialog", { name: "Size of “Pattern 1” in “Linen dress”" });
     const field = within(dialog).getByLabelText(/^Size you are cutting/);
@@ -202,7 +266,9 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
         "“Pattern 1” added to “Winter” and taken out of “Summer”.",
       ),
     ).toHaveFocus();
-    expect(fake.filed.map((f) => f.project_id)).toEqual([winter.id]);
+    expect(fake.filed.filter((f) => f.active).map((f) => f.project_id)).toEqual([winter.id]);
+    // The old filing is still available for restoration.
+    expect(fake.filed.find((f) => f.project_id === summer.id)?.active).toBe(false);
     expect(
       await within(projectsSection()).findByRole("listitem", { name: "Winter" }),
     ).toBeVisible();
@@ -221,14 +287,14 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     ).toBeVisible();
   });
 
-  it("starts a new project in the window, ticked, and saves it with the size and fabric (AT-7.1)", async () => {
+  it("starts a new project in the window, ticked, and saves its size (AT-7.1)", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
     const dialog = await openAssign(user);
     await within(dialog).findByText("No projects yet. Start one below.");
 
     await user.click(within(dialog).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "  Linen dress ", fabric: "Washed linen, olive" });
+    await fillProject(user, { name: "  Linen dress " });
     await user.click(within(dialog).getByRole("button", { name: "Save project" }));
     expect(await within(dialog).findByRole("checkbox", { name: "Linen dress" })).toBeChecked();
     await user.type(within(dialog).getByLabelText("Size you are cutting"), "12");
@@ -236,21 +302,21 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
 
     const card = await within(projectsSection()).findByRole("listitem", { name: "Linen dress" });
     expect(within(card).getByText("12")).toBeVisible();
-    expect(within(card).getByText("Washed linen, olive")).toBeVisible();
+    expect(within(card).getByText("No materials recorded.")).toBeVisible();
     expect(fake.filed.map((f) => [f.pattern_id, f.size])).toEqual([[PATTERN, "12"]]);
   });
 
   it("keeps a second make of the same name as its own record (AT-7.2)", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
-    const first = seedOwnProject(owner.id, { name: "Summer dress", fabric: "Linen" });
+    const first = seedOwnProject(owner.id, { name: "Summer dress" });
     seedFiled(first.id, PATTERN, "12");
     const user = userEvent.setup();
     const dialog = await openAssign(user);
     await within(dialog).findByRole("checkbox", { name: "Summer dress" });
 
     await user.click(within(dialog).getByRole("button", { name: "New project" }));
-    await fillProject(user, { name: "Summer dress", fabric: "Silk crepe" });
+    await fillProject(user, { name: "Summer dress" });
     await user.click(within(dialog).getByRole("button", { name: "Save project" }));
     await waitFor(() => {
       expect(within(dialog).getAllByRole("checkbox", { name: "Summer dress" })).toHaveLength(2);
@@ -262,10 +328,11 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     const cards = await within(projectsSection()).findAllByRole("listitem", {
       name: "Summer dress",
     });
-    expect(cards.map((card) => within(card).getAllByRole("definition")[0]?.textContent)).toEqual([
-      "12",
-      "14",
-    ]);
+    const displayedSizes = cards.map((card) => within(card).getByText(/^(?:12|14)$/));
+    for (const size of displayedSizes) {
+      expect(size).toBeVisible();
+    }
+    expect(displayedSizes.map((size) => size.textContent)).toEqual(["12", "14"]);
   });
 
   it("asks for a name, tied to the name box, and starts nothing", async () => {
@@ -303,24 +370,17 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     expect(fake.filed).toEqual([]);
   });
 
-  it("refuses a fabric description that is too long, tied to the fabric box", async () => {
+  it("does not show the retired project-wide Fabric field", async () => {
     seedOwnPattern();
     const user = userEvent.setup();
     const dialog = await openAssign(user);
     await within(dialog).findByText("No projects yet. Start one below.");
 
     await user.click(within(dialog).getByRole("button", { name: "New project" }));
+    expect(within(dialog).queryByLabelText(/^Fabric description/)).not.toBeInTheDocument();
     await fillProject(user, { name: "Dress" });
-    await user.click(within(dialog).getByLabelText(/^Fabric description/));
-    await user.paste("x".repeat(1001));
     await user.click(within(dialog).getByRole("button", { name: "Save project" }));
-
-    const fabric = within(dialog).getByLabelText(/^Fabric description/);
-    expect(fabric).toHaveAccessibleDescription(
-      /Fabric descriptions must be 1,000 characters or fewer\./,
-    );
-    expect(fabric).toHaveFocus();
-    expect(fake.ownProjects).toEqual([]);
+    expect(await within(dialog).findByRole("checkbox", { name: "Dress" })).toBeChecked();
   });
 
   it("explains a project it could not be added to, and stays open", async () => {
@@ -365,7 +425,20 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
   });
 });
 
-describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)", () => {
+describe("Selected-project notes left and all other PDF notes right (AT-7.4 to AT-7.7)", () => {
+  it("keeps legacy PDF notes visible when there is no selected project", async () => {
+    seedOwnPattern();
+    seedNote(PATTERN, { body: "Old pattern note", project_id: null, origin_project_name: null });
+    const user = userEvent.setup();
+    await openProjects();
+    await editNotes(user);
+    const other = patternColumn();
+    expect(await within(other).findByText("Old pattern note")).toBeVisible();
+    expect(within(other).getByText("Created in: Project not recorded")).toBeVisible();
+    expect(within(other).queryByRole("button", { name: /Add.*note/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Select a project before adding new PDF notes/)).toBeVisible();
+  });
+
   it("shows the first project's notes on the left when the link names none", async () => {
     seedOwnPattern();
     const project = seedProject(PATTERN, { name: "Project One" });
@@ -378,8 +451,10 @@ describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)"
     expect(within(projectNotes).queryByText("For every make")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("For every make")).toBeVisible();
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
-    // One project: nothing to choose between.
-    expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
+    // One project: the picker remains visible for direct size editing.
+    expect(within(projectNotes).getByRole("combobox", { name: "Project" })).toHaveValue(
+      String(project.id),
+    );
   });
 
   it("saves a note for the project on the page she is reading (AT-7.5)", async () => {
@@ -408,26 +483,26 @@ describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)"
     ).toEqual([[project.id, 1, "Lengthened the hem 3 cm"]]);
   });
 
-  it("saves a pattern note while a project is shown, without giving it to the project (AT-7.4)", async () => {
+  it("requires a selected project for new PDF notes and labels their origin", async () => {
     seedOwnPattern();
     const project = seedProject(PATTERN, { name: "Project One" });
     const user = userEvent.setup();
     await openProjects(`/patterns/${String(PATTERN)}?project=${String(project.id)}`);
     await editNotes(user);
-    const patternNotes = patternColumn();
-    await within(patternNotes).findByText("No pattern notes on this page.");
-
-    await user.click(within(patternNotes).getByRole("button", { name: "Add a pattern note" }));
+    const other = patternColumn();
+    await within(other).findByText("No other PDF notes on this page.");
+    expect(within(other).queryByRole("button", { name: /Add.*note/ })).not.toBeInTheDocument();
+    const selected = await projectColumn("Project One");
+    await user.click(within(selected).getByRole("button", { name: "Add a note for Project One" }));
     await user.type(
-      within(patternNotes).getByLabelText("New pattern note for page 1"),
+      within(selected).getByLabelText("New note for Project One, page 1"),
       "Easier to do step 8 first",
     );
-    await user.click(within(patternNotes).getByRole("button", { name: "Save note" }));
-
-    expect(await within(patternNotes).findByText("Easier to do step 8 first")).toBeVisible();
-    expect(within(patternNotes).getByText("Note saved.")).toHaveFocus();
+    await user.click(within(selected).getByRole("button", { name: "Save note" }));
+    expect(await within(selected).findByText("Easier to do step 8 first")).toBeVisible();
+    expect(within(selected).getByText("Created in: Project One")).toBeVisible();
     expect(fake.notes.map(({ project_id, body }) => [project_id, body])).toEqual([
-      [null, "Easier to do step 8 first"],
+      [project.id, "Easier to do step 8 first"],
     ]);
   });
 
@@ -441,12 +516,9 @@ describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)"
 
     const twoNotes = await projectColumn("Project Two");
     expect(await within(twoNotes).findByText("No Project Two notes on this page.")).toBeVisible();
-    expect(screen.queryByText("One's note")).not.toBeInTheDocument();
-    expect(
-      within(twoNotes).getByText(
-        "1 more note on this page belongs to another project. Choose another project above to see them.",
-      ),
-    ).toBeVisible();
+    // The PDF's notes stay visible when a different project is selected.
+    expect(within(patternColumn()).getByText("One's note")).toBeVisible();
+    expect(within(patternColumn()).getByText("Created in: Project One")).toBeVisible();
 
     const picker = within(twoNotes).getByRole("combobox", { name: "Project" });
     expect(picker).toHaveDisplayValue("Project Two");
@@ -507,7 +579,9 @@ describe("Project notes left of the PDF, pattern notes right (AT-7.4 to AT-7.7)"
 
     const projectNotes = await projectColumn("Project");
     expect(
-      await within(projectNotes).findByText("This pattern isn’t in a project yet."),
+      await within(projectNotes).findByText(
+        "This pattern isn’t in a project yet. Select a project before adding new PDF notes.",
+      ),
     ).toBeVisible();
     await user.click(within(projectNotes).getByRole("button", { name: "Assign to project" }));
 

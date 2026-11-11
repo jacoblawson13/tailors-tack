@@ -117,6 +117,10 @@ class NoteNotFoundError(NotFoundError):
     code = "note_not_found"
 
 
+class NoteProjectRequiredError(BusinessRuleError):
+    code = "note_project_required"
+
+
 # --- Projects ---------------------------------------------------------------
 
 

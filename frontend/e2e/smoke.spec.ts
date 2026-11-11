@@ -1,3 +1,4 @@
+import { createNoteProject } from "./fixtures/noteProject";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
@@ -24,20 +25,23 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
   await test.step("sign up and land in an empty library", async () => {
     await page.getByRole("link", { name: "Create an account" }).click();
-    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Username").pressSequentially(username);
     await page.getByLabel("Email").fill(`${username}@example.com`);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
-    await expect(page.getByText(`Signed in as ${username}`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    const profileResponse = await page.request.get("/api/v1/users/me");
+    expect(profileResponse.ok()).toBeTruthy();
+    expect((await profileResponse.json()) as { username: string }).toMatchObject({ username });
   });
 
   await test.step("upload a PDF and see it in the library", async () => {
-    await page.getByRole("link", { name: "Add your first PDF" }).click();
+    await page.getByRole("link", { name: "Upload your first file" }).click();
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Designer (optional)").fill("Smoke Test Designs");
     await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
-    await page.getByRole("button", { name: "Upload PDF" }).click();
+    await page.getByRole("button", { name: "Upload" }).click();
 
     await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -84,6 +88,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
     // A new clip waits in the sidebar; she drags it onto the board.
     await page.getByRole("button", { name: "Clips" }).click();
+    await page.getByRole("button", { name: "Whiteboard" }).click();
     await expect(page.getByRole("button", { name: "Add Yardage to board" })).toBeVisible();
     const picture = page.getByTitle("Drag Yardage onto the board");
     await picture.scrollIntoViewIfNeeded();
@@ -119,6 +124,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
 
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
+    await page.getByRole("button", { name: "Whiteboard" }).click();
     await expect(spot).toHaveCSS("left", `${String(left + 200)}px`);
     await page.getByRole("button", { name: "My library" }).click();
     await page
@@ -130,12 +136,46 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
   await test.step("add a note to the page and find it in the sidebar after a reload", async () => {
     await page.getByRole("link", { name: title }).click();
 
-    await page.getByRole("button", { name: "PDF" }).click();
+    await page.getByRole("button", { name: "PDF", exact: true }).click();
+
+    // Switching to PDF must visibly select the PDF view.
+    await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    const libraryResponse = await page.request.get("/api/v1/patterns");
+    expect(libraryResponse.ok()).toBe(true);
+    const library = (await libraryResponse.json()) as { items: { id: number; title: string }[] };
+    const pattern = library.items.find((item) => item.title === title);
+    if (!pattern) throw new Error("Smoke-test pattern is missing from the library.");
+    await createNoteProject(page, pattern.id);
+
+    // Creating a project must not switch the reader back to Clips.
+    await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // The selected view must also be persisted before reloading.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (id) => localStorage.getItem(`pattern-clipper:pattern:${String(id)}:view`),
+          pattern.id,
+        ),
+      )
+      .toBe("pdf");
+
+    await page.reload();
+
     await page.getByRole("button", { name: "Edit notes" }).click();
-    const notes = page.getByRole("complementary", { name: "Pattern notes, page 1" });
-    await expect(notes.getByText("No pattern notes on this page.")).toBeVisible();
-    await notes.getByRole("button", { name: "Add a pattern note" }).click();
-    await notes.getByLabel("New pattern note for page 1").fill("Used a 1 cm seam allowance");
+    const notes = page.getByRole("complementary", { name: "Test sewing project notes, page 1" });
+    await expect(notes.getByText("No Test sewing project notes on this page.")).toBeVisible();
+    await notes.getByRole("button", { name: "Add a note for Test sewing project" }).click();
+    await notes
+      .getByLabel("New note for Test sewing project, page 1")
+      .fill("Used a 1 cm seam allowance");
     await notes.getByRole("button", { name: "Save note" }).click();
     await expect(notes.getByText("Note saved.")).toBeVisible();
 

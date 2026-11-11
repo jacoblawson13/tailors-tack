@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from app.api.v1.dependencies import ClipServiceDep, CurrentUser
 from app.models.clip import ClipSort
-from app.schemas.clip import ClipCreate, ClipRead, ClipRename, ClipTags
+from app.schemas.clip import ClipCreate, ClipDescription, ClipRead, ClipRename, ClipTags
 from app.schemas.common import ErrorResponse, Page
 
 router = APIRouter(
@@ -82,6 +82,20 @@ def rename_clip(
 ) -> ClipRead:
     """Change the title. An empty title makes the clip untitled."""
     return ClipRead.model_validate(service.rename(user, pattern_id, clip_id, changes.title))
+
+
+@router.patch("/{clip_id}/description")
+def update_clip_description(
+    pattern_id: int,
+    clip_id: int,
+    changes: ClipDescription,
+    user: CurrentUser,
+    service: ClipServiceDep,
+) -> ClipRead:
+    """Autosave PDF-owned clip text, preserving its title and rectangle."""
+    return ClipRead.model_validate(
+        service.update_description(user, pattern_id, clip_id, changes.description)
+    )
 
 
 @router.delete("/{clip_id}", status_code=status.HTTP_204_NO_CONTENT)

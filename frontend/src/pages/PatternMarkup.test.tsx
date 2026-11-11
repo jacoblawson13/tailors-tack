@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { http } from "msw";
+import { http, HttpResponse } from "msw";
 
 import { error, fake, liveStrokes, seedPatterns, seedStroke, seedUser } from "../test/handlers";
 import { placeOnScreen } from "../test/pointer";
@@ -187,6 +187,7 @@ describe("Drawing with the pen", () => {
     const user = userEvent.setup();
     await turnOnDrawing(user);
 
+    await user.click(screen.getByRole("button", { name: "Colours" }));
     fireEvent.input(screen.getByLabelText("Colour"), { target: { value: "#1e88e5" } });
     await stroke(user, surface(1), [
       [10, 10],
@@ -196,6 +197,221 @@ describe("Drawing with the pen", () => {
     await waitFor(() => {
       expect(liveStrokes(PATTERN).map((s) => s.color)).toEqual(["#1e88e5"]);
     });
+  });
+
+  it("opens the colour panel without changing the drawing toolbar height", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}`);
+    await user.click(await screen.findByRole("button", { name: "Draw" }));
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    expect(palette).toHaveClass("absolute", "top-full");
+    expect(screen.getByRole("button", { name: "Colours" }).closest(".sticky")).toHaveClass(
+      "z-[50]",
+    );
+    expect(screen.getByRole("slider", { name: "Pen thickness" })).toBeInTheDocument();
+  });
+
+  it("keeps the quick palette collapsed until requested, with labelled accessible swatches", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+
+    const toggle = screen.getByRole("button", { name: "Colours" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Use Blue pen" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Use Rose pen" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(toggle);
+    expect(screen.queryByRole("button", { name: "Use Blue pen" })).not.toBeInTheDocument();
+  });
+
+  it("accepts arbitrary hex colours without closing or moving the size control", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const size = screen.getByRole("group", { name: "Drawing size" });
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    const hex = screen.getByRole("textbox", { name: "Hex pen colour" });
+    await user.clear(hex);
+    await user.type(hex, "#12aBc4");
+    expect(screen.getByLabelText("Colour")).toHaveValue("#12abc4");
+    const palette = screen.getByRole("group", { name: "Quick pen colours" }).parentElement;
+    expect(palette).toHaveClass("absolute", "top-full");
+    expect(size.closest(".sticky")).toContainElement(palette);
+    await user.clear(hex);
+    await user.type(hex, "#12");
+    await user.tab();
+    expect(hex).toHaveValue("#12abc4");
+  });
+
+  it("samples the PDF canvas with the eyedropper without creating a stroke", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const canvas = screen.getByRole("figure", { name: "Page 1 of 3" }).querySelector("canvas");
+    if (!canvas) throw new Error("Expected the PDF page canvas");
+    canvas.width = 600;
+    canvas.height = 1200;
+    placeOnScreen(canvas, { left: 0, top: 0, width: 500, height: 1000 });
+    Object.defineProperty(canvas, "getContext", {
+      configurable: true,
+      value: () => ({ getImageData: () => ({ data: new Uint8ClampedArray([18, 52, 86, 255]) }) }),
+    });
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Pick from PDF" }));
+    const page = surface(1);
+    fireEvent.pointerDown(page, {
+      pointerId: 51,
+      pointerType: "mouse",
+      button: 0,
+      clientX: 200,
+      clientY: 400,
+    });
+    fireEvent.pointerUp(page, {
+      pointerId: 51,
+      pointerType: "mouse",
+      button: 0,
+      clientX: 200,
+      clientY: 400,
+    });
+    expect(screen.getByLabelText("Colour")).toHaveValue("#123456");
+    expect(liveStrokes(PATTERN)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    expect(screen.getByRole("button", { name: "Pick from PDF" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("samples after a stationary hold, canceling the unsaved dot", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const canvas = screen.getByRole("figure", { name: "Page 1 of 3" }).querySelector("canvas");
+    if (!canvas) throw new Error("Expected the PDF page canvas");
+    canvas.width = 500;
+    canvas.height = 1000;
+    placeOnScreen(canvas, { left: 0, top: 0, width: 500, height: 1000 });
+    Object.defineProperty(canvas, "getContext", {
+      configurable: true,
+      value: () => ({
+        getImageData: () => ({ data: new Uint8ClampedArray([170, 187, 204, 255]) }),
+      }),
+    });
+    const page = surface(1);
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(page, {
+        pointerId: 78,
+        pointerType: "mouse",
+        button: 0,
+        clientX: 100,
+        clientY: 200,
+      });
+      expect(drawingsOn(1)).toBeVisible();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(drawingsOn(1)).not.toBeInTheDocument();
+      fireEvent.pointerUp(page, {
+        pointerId: 78,
+        pointerType: "mouse",
+        button: 0,
+        clientX: 100,
+        clientY: 200,
+      });
+      expect(screen.getByLabelText("Colour")).toHaveValue("#aabbcc");
+      expect(liveStrokes(PATTERN)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps brush size steady while the colours panel floats outside the drawing rail", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+
+    const size = screen.getByRole("group", { name: "Drawing size" });
+    const toggle = screen.getByRole("button", { name: "Colours" });
+    const id = toggle.getAttribute("aria-controls");
+    expect(id).toBeTruthy();
+    const palette = document.getElementById(id ?? "");
+    expect(palette).not.toBeNull();
+
+    const drawingRail = screen.getByRole("toolbar", { name: "Drawing tools" });
+    expect(drawingRail).toContainElement(size);
+    expect(drawingRail).not.toContainElement(palette);
+    expect(palette).toHaveClass("absolute", "top-full");
+    expect(size.closest(".sticky")).toContainElement(palette);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(palette).toBeVisible();
+    expect(screen.getByRole("slider", { name: "Pen thickness" })).toBeVisible();
+    expect(drawingRail).toContainElement(size);
+    expect(drawingRail).not.toContainElement(palette);
+
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    expect(screen.getByRole("slider", { name: "Eraser size" })).toBeVisible();
+    expect(drawingRail).toContainElement(size);
+    expect(drawingRail).not.toContainElement(palette);
+  });
+
+  it("selects a quick colour for the next stroke and returns focus to the palette toggle", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+
+    await user.click(screen.getByRole("button", { name: "Colours" }));
+    await user.click(screen.getByRole("button", { name: "Use Green pen" }));
+    expect(screen.getByRole("button", { name: "Colours" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Colours" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await stroke(user, surface(1), [
+      [20, 40],
+      [50, 60],
+    ]);
+
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)[0]).toEqual(
+        expect.objectContaining({ color: "#43a047", width: 0.004 }),
+      );
+    });
+  });
+
+  it("saves arbitrary pen widths from the size slider without changing old strokes", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const slider = screen.getByRole("slider", { name: "Pen thickness" });
+    fireEvent.change(slider, { target: { value: "0.002" } });
+    await stroke(user, surface(1), [
+      [10, 20],
+      [30, 40],
+    ]);
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    });
+    fireEvent.change(slider, { target: { value: "0.008" } });
+    await stroke(user, surface(1), [
+      [40, 60],
+      [70, 90],
+    ]);
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(2);
+    });
+    expect(liveStrokes(PATTERN).map((s) => s.width)).toEqual([0.002, 0.008]);
+    expect(slider).toHaveValue("0.008");
   });
 
   it("ignores a second finger or a resting palm while a line is being drawn", async () => {
@@ -219,6 +435,351 @@ describe("Drawing with the pen", () => {
         ],
       ]);
     });
+  });
+
+  it("pinches to zoom with Draw still active, discarding the unfinished finger stroke", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const one = { identifier: 1, clientX: 100, clientY: 200 };
+    const two = { identifier: 2, clientX: 200, clientY: 200 };
+
+    try {
+      fireEvent.pointerDown(page, {
+        pointerId: 1,
+        pointerType: "touch",
+        clientX: 100,
+        clientY: 200,
+      });
+      expect(drawingsOn(1)).toBeVisible(); // Preview, not yet saved.
+      act(() => {
+        fireEvent.touchStart(page, { touches: [one] });
+        fireEvent.touchStart(page, { touches: [one, two] });
+      });
+      expect(drawingsOn(1)).not.toBeInTheDocument(); // A pinch discards the preview.
+      act(() => {
+        fireEvent.touchMove(page, {
+          touches: [one, { ...two, clientX: 300 }],
+        });
+      });
+      // The old canvas and page layout stay unchanged throughout the gesture.
+      // Zoom is committed and the PDF is rerendered only after fingers lift.
+      const stack = figure.parentElement as HTMLElement;
+      await waitFor(() => {
+        expect(stack.style.transform).toMatch(/^translate3d\(.+\) scale\(2\)$/);
+      });
+      expect(figure).toHaveStyle({ width: "100%" });
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("2");
+      expect(screen.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
+
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+        fireEvent.pointerUp(page, {
+          pointerId: 1,
+          pointerType: "touch",
+          clientX: 100,
+          clientY: 200,
+        });
+      });
+      expect(liveStrokes(PATTERN)).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "More" }));
+      expect(screen.getByText("200%")).toBeVisible();
+      expect(stack.style.transform).toBe("");
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("5");
+
+      // As soon as both fingers have lifted, an ordinary new stroke works again.
+      fireEvent.pointerDown(page, { pointerId: 3, pointerType: "touch", clientX: 50, clientY: 50 });
+      fireEvent.pointerUp(page, { pointerId: 3, pointerType: "touch", clientX: 100, clientY: 100 });
+      await waitFor(() => {
+        expect(liveStrokes(PATTERN)).toHaveLength(1);
+      });
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("pans the PDF with two fingers without changing the selected drawing tool", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const scrolling = screen.getByRole("region", { name: "PDF pages" });
+    scrolling.scrollLeft = 100;
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 120, clientY: 225 },
+            { identifier: 2, clientX: 220, clientY: 225 },
+          ],
+        });
+      });
+      // Moving the fingers updates a compositor transform, not scroll position.
+      await waitFor(() => {
+        expect((figure.parentElement as HTMLElement).style.transform).toContain("scale(1)");
+      });
+      expect(scrolling.scrollLeft).toBe(100);
+      expect(scrollSpy).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(scrolling.scrollLeft).toBe(80);
+      expect(scrollSpy).toHaveBeenCalledWith({ top: -25 });
+      expect(screen.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
+      expect(liveStrokes(PATTERN)).toEqual([]);
+    } finally {
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("allows panning and zooming together without resizing the PDF layout until release", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const viewport = screen.getByRole("region", { name: "PDF pages" });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const a = { identifier: 5, clientX: 100, clientY: 200 };
+    const b = { identifier: 9, clientX: 200, clientY: 200 };
+    try {
+      act(() => {
+        fireEvent.touchStart(page, { touches: [a, b] });
+        fireEvent.touchMove(page, {
+          touches: [
+            { ...b, clientX: 300, clientY: 240 },
+            { ...a, clientY: 240 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect((figure.parentElement as HTMLElement).style.transform).toMatch(
+          /^translate3d\(.+\) scale\(2\)$/,
+        );
+      });
+      expect(figure).toHaveStyle({ width: "100%" });
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("2");
+      // The browser is not asked to scroll or resize the PDF while pinching.
+      expect(scrollSpy).not.toHaveBeenCalled();
+      expect(viewport).toBeInTheDocument();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(figure).toHaveStyle({ width: "200%" });
+      expect((figure.parentElement as HTMLElement).style.transform).toBe("");
+      expect(liveStrokes(PATTERN)).toEqual([]);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("uses a stable origin across successive pinch frames instead of feeding transformed bounds back in", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const stack = figure.parentElement as HTMLElement;
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 230 },
+            { identifier: 2, clientX: 300, clientY: 230 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect(stack.style.transform).toContain("scale(2)");
+      });
+      const first = stack.style.transform;
+      act(() => {
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 110, clientY: 230 },
+            { identifier: 2, clientX: 310, clientY: 230 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect(stack.style.transform).not.toBe(first);
+      });
+      expect(stack.style.transform).toContain("scale(2)");
+      expect(scrollSpy).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(stack.style.transform).toBe("");
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("treats slight finger-spacing drift as scrolling rather than unintended zoom", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    placeOnScreen(figure, { left: 0, top: 0, width: 500, height: 1000 });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 120, clientY: 280 },
+            { identifier: 2, clientX: 222, clientY: 280 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect((figure.parentElement as HTMLElement).style.transform).toContain("scale(1)");
+      });
+      expect(scrollSpy).not.toHaveBeenCalled();
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(scrollSpy).toHaveBeenCalledWith({ top: -80 });
+      expect(figure).toHaveStyle({ width: "100%" });
+      expect(window.localStorage.getItem("pattern-clipper:pattern:2:zoom")).toBe("2");
+      expect(liveStrokes(PATTERN)).toEqual([]);
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("keeps the full horizontal scroll range available while pinching an already enlarged page", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    const figure = screen.getByRole("figure", { name: "Page 1 of 3" });
+    const stack = figure.parentElement as HTMLElement;
+    const frame = stack.parentElement as HTMLElement;
+    Object.defineProperty(stack, "scrollWidth", { configurable: true, value: 1200 });
+    placeOnScreen(stack, { left: 0, top: 0, width: 600, height: 1200 });
+    placeOnScreen(figure, { left: 0, top: 0, width: 600, height: 1200 });
+    const scrollSpy = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    try {
+      act(() => {
+        fireEvent.touchStart(page, {
+          touches: [
+            { identifier: 1, clientX: 100, clientY: 200 },
+            { identifier: 2, clientX: 200, clientY: 200 },
+          ],
+        });
+        fireEvent.touchMove(page, {
+          touches: [
+            { identifier: 1, clientX: 50, clientY: 200 },
+            { identifier: 2, clientX: 250, clientY: 200 },
+          ],
+        });
+      });
+      await waitFor(() => {
+        expect(stack.style.transform).toMatch(/^translate3d\(.+\) scale\(2\)$/);
+      });
+      // No spacer resize while the fingers move; the final PDF gets the full
+      // enlarged scroll area after the gesture commits.
+      expect(frame.style.width).toBe("");
+      expect(figure).toHaveStyle({ width: "100%" });
+      act(() => {
+        fireEvent.touchEnd(page, { touches: [] });
+      });
+      expect(frame.style.width).toBe("");
+      expect(figure).toHaveStyle({ width: "200%" });
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("does not resume one-finger drawing until the last finger has lifted", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    const page = surface(1);
+    act(() => {
+      fireEvent.touchStart(page, {
+        touches: [
+          { identifier: 1, clientX: 100, clientY: 200 },
+          { identifier: 2, clientX: 200, clientY: 200 },
+        ],
+      });
+      fireEvent.touchEnd(page, {
+        touches: [{ identifier: 1, clientX: 100, clientY: 200 }],
+      });
+    });
+    fireEvent.pointerDown(page, { pointerId: 3, pointerType: "touch", clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(page, { pointerId: 3, pointerType: "touch", clientX: 100, clientY: 100 });
+    expect(drawingsOn(1)).not.toBeInTheDocument();
+    act(() => {
+      fireEvent.touchEnd(page, { touches: [] });
+    });
+    fireEvent.pointerDown(page, { pointerId: 4, pointerType: "touch", clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(page, { pointerId: 4, pointerType: "touch", clientX: 100, clientY: 100 });
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    });
+  });
+
+  it("does not erase a saved stroke when a second finger turns touch erasing into a pinch", async () => {
+    seedOwnPattern();
+    const kept = seedStroke(PATTERN, {
+      points: [
+        [0.1, 0.1],
+        [0.9, 0.1],
+      ],
+    });
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await screen.findByRole("img", { name: "Drawings on page 1: 1 line" });
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    const page = surface(1, "Erase");
+    fireEvent.pointerDown(page, { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 100 });
+    act(() => {
+      fireEvent.touchStart(page, {
+        touches: [
+          { identifier: 1, clientX: 200, clientY: 100 },
+          { identifier: 2, clientX: 300, clientY: 100 },
+        ],
+      });
+      fireEvent.touchEnd(page, { touches: [] });
+    });
+    fireEvent.pointerUp(page, { pointerId: 1, pointerType: "touch", clientX: 200, clientY: 100 });
+    expect(liveStrokes(PATTERN).map((stroke) => stroke.id)).toEqual([kept.id]);
+    expect(fake.strokes.find((stroke) => stroke.id === kept.id)?.isDeleted).toBe(false);
+    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("includes an Apple Pencil's final pointer-up position in the saved line", async () => {
@@ -279,6 +840,90 @@ describe("Drawing with the pen", () => {
 });
 
 describe("Erasing", () => {
+  it("shows surviving fragments as the eraser moves, before committing on release", async () => {
+    seedOwnPattern();
+    const original = seedStroke(PATTERN, {
+      points: [
+        [0.1, 0.5],
+        [0.9, 0.5],
+      ],
+    });
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await screen.findByRole("img", { name: "Drawings on page 1: 1 line" });
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    const page = surface(1, "Erase");
+    fireEvent.pointerDown(page, {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      clientX: 250,
+      clientY: 500,
+    });
+
+    // Preview only: the saved stroke still exists until the mouse is released.
+    const drawing = screen.getByRole("img", { name: "Drawings on page 1: 2 lines" });
+    expect(drawing.querySelectorAll("polyline")).toHaveLength(2);
+    const rightEndBefore = drawing.querySelectorAll("polyline")[1]?.getAttribute("points");
+    expect(fake.strokes.find((s) => s.id === original.id)?.isDeleted).toBe(false);
+    expect(screen.getByTestId("eraser-brush-outline")).toBeInTheDocument();
+
+    fireEvent.pointerMove(page, {
+      pointerId: 1,
+      pointerType: "mouse",
+      clientX: 320,
+      clientY: 500,
+    });
+    expect(
+      screen.getByRole("img", { name: "Drawings on page 1: 2 lines" }).querySelectorAll("polyline"),
+    ).toHaveLength(2);
+    const rightEndAfter = screen
+      .getByRole("img", { name: "Drawings on page 1: 2 lines" })
+      .querySelectorAll("polyline")[1]
+      ?.getAttribute("points");
+    expect(rightEndAfter).not.toEqual(rightEndBefore);
+    expect(fake.strokes.find((s) => s.id === original.id)?.isDeleted).toBe(false);
+
+    fireEvent.pointerUp(page, {
+      pointerId: 1,
+      pointerType: "mouse",
+      clientX: 320,
+      clientY: 500,
+    });
+    await waitFor(() => {
+      expect(fake.strokes.find((s) => s.id === original.id)?.isDeleted).toBe(true);
+      expect(liveStrokes(PATTERN)).toHaveLength(2);
+    });
+  });
+
+  it("restores the complete line if an in-progress erase is cancelled", async () => {
+    seedOwnPattern();
+    const original = seedStroke(PATTERN, {
+      points: [
+        [0.1, 0.5],
+        [0.9, 0.5],
+      ],
+    });
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await screen.findByRole("img", { name: "Drawings on page 1: 1 line" });
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    const page = surface(1, "Erase");
+    fireEvent.pointerDown(page, {
+      pointerId: 3,
+      pointerType: "touch",
+      clientX: 250,
+      clientY: 500,
+    });
+    expect(screen.getByRole("img", { name: "Drawings on page 1: 2 lines" })).toBeVisible();
+    fireEvent.pointerCancel(page, { pointerId: 3, pointerType: "touch" });
+    expect(
+      screen.getByRole("img", { name: "Drawings on page 1: 1 line" }).querySelectorAll("polyline"),
+    ).toHaveLength(1);
+    expect(fake.strokes.find((s) => s.id === original.id)?.isDeleted).toBe(false);
+    expect(screen.queryByTestId("eraser-brush-outline")).not.toBeInTheDocument();
+  });
+
   it("erases a line she rubs over, and leaves the lines she misses", async () => {
     seedOwnPattern();
     // A line across the top of page 1, and one across the bottom.
@@ -306,9 +951,16 @@ describe("Erasing", () => {
       [300, 140],
     ]);
 
-    expect(await screen.findByRole("img", { name: "Drawings on page 1: 1 line" })).toBeVisible();
-    expect(liveStrokes(PATTERN).map((s) => s.id)).toEqual([bottom.id]);
-    expect(fake.strokes.find((s) => s.id === top.id)?.isDeleted).toBe(true);
+    await waitFor(() => {
+      expect(fake.strokes.find((s) => s.id === top.id)?.isDeleted).toBe(true);
+    });
+    const visible = liveStrokes(PATTERN);
+    expect(visible).toHaveLength(3);
+    expect(visible.some((line) => line.id === bottom.id)).toBe(true);
+    const pieces = visible.filter((line) => line.id !== bottom.id);
+    expect(pieces.every((line) => line.color === top.color && line.width === top.width)).toBe(true);
+    expect(pieces[0]?.points[0]).toEqual([0.1, 0.1]);
+    expect(pieces[1]?.points.at(-1)).toEqual([0.9, 0.1]);
   });
 
   it("catches a line a fast sweep crosses between two pointer reports", async () => {
@@ -331,9 +983,10 @@ describe("Erasing", () => {
     ]);
 
     await waitFor(() => {
-      expect(drawingsOn(1)).not.toBeInTheDocument();
+      expect(liveStrokes(PATTERN)).toHaveLength(2);
     });
-    expect(liveStrokes(PATTERN)).toEqual([]);
+    expect(liveStrokes(PATTERN)[0]?.points[0]).toEqual([0.1, 0.5]);
+    expect(liveStrokes(PATTERN)[1]?.points.at(-1)).toEqual([0.9, 0.5]);
   });
 
   it("puts the line back and says so when it couldn't be erased", async () => {
@@ -345,7 +998,7 @@ describe("Erasing", () => {
       ],
     });
     server.use(
-      http.delete(`${STROKES_URL}/:strokeId`, () =>
+      http.post(`${STROKES_URL}/batch`, () =>
         error(500, "internal_error", "Something went wrong on our side."),
       ),
     );
@@ -369,6 +1022,7 @@ describe("Erasing", () => {
     await turnOnDrawing(user);
 
     await user.click(screen.getByRole("button", { name: "Eraser" }));
+    await user.click(screen.getByRole("button", { name: "Colours" }));
     fireEvent.input(screen.getByLabelText("Colour"), { target: { value: "#000000" } });
 
     expect(screen.getByRole("button", { name: "Pen" })).toHaveAttribute("aria-pressed", "true");
@@ -417,16 +1071,70 @@ describe("Undo", () => {
     await user.click(screen.getByRole("button", { name: "Eraser" }));
     await stroke(user, surface(1, "Erase"), [[250, 500]]);
     await waitFor(() => {
-      expect(drawingsOn(1)).not.toBeInTheDocument();
+      expect(liveStrokes(PATTERN)).toHaveLength(4);
     });
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
-    });
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
 
     expect(await screen.findByRole("img", { name: "Drawings on page 1: 2 lines" })).toBeVisible();
     expect(liveStrokes(PATTERN)).toHaveLength(2);
+  });
+
+  it("redoes an undone stroke and clears Redo after a new edit", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await stroke(user, surface(1), [
+      [10, 10],
+      [60, 60],
+    ]);
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(0);
+    });
+    await user.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(0);
+    });
+    await stroke(user, surface(1), [
+      [20, 20],
+      [50, 50],
+    ]);
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    });
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+  });
+
+  it("uses the eraser's own size slider to trim a smaller area", async () => {
+    seedOwnPattern();
+    seedStroke(PATTERN, {
+      points: [
+        [0.1, 0.5],
+        [0.9, 0.5],
+      ],
+    });
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    const eraserSize = screen.getByRole("slider", { name: "Eraser size" });
+    fireEvent.change(eraserSize, { target: { value: "8" } });
+    await stroke(user, surface(1, "Erase"), [[250, 500]]);
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(2);
+    });
+    const [left, right] = liveStrokes(PATTERN);
+    expect(left?.points.at(-1)?.[0]).toBeCloseTo(0.49, 2);
+    expect(right?.points[0]?.[0]).toBeCloseTo(0.51, 2);
+    expect(eraserSize).toHaveValue("8");
   });
 
   it("says so when undo is refused, and keeps the step to try again", async () => {
@@ -449,6 +1157,179 @@ describe("Undo", () => {
       /^Undo didn’t work\. Stroke \d+ has not been erased\.$/,
     );
     expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+  });
+});
+
+describe("Serializing annotation edits", () => {
+  it("blocks a second stroke and Undo until the first save finishes", async () => {
+    seedOwnPattern();
+    let releaseSave!: () => void;
+    const holdSave = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    let requests = 0;
+    server.use(
+      http.post(STROKES_URL, async ({ params, request }) => {
+        requests += 1;
+        const body = (await request.json()) as {
+          page_number: number;
+          points: number[][];
+          color: string;
+          width: number;
+        };
+        await holdSave;
+        return HttpResponse.json(seedStroke(Number(params.id), body), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    try {
+      await stroke(user, surface(1), [
+        [50, 50],
+        [80, 80],
+      ]);
+      await waitFor(() => {
+        expect(requests).toBe(1);
+      });
+      expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+      // Starting a new line while the first request is pending must not issue
+      // a competing request or create a misleading local draft.
+      await stroke(user, surface(1), [
+        [120, 120],
+        [150, 150],
+      ]);
+      expect(requests).toBe(1);
+    } finally {
+      releaseSave();
+    }
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    });
+    expect(liveStrokes(PATTERN)).toHaveLength(1);
+    expect(requests).toBe(1);
+  });
+
+  it("blocks Undo and a second erase until partial erasing is saved", async () => {
+    seedOwnPattern();
+    seedStroke(PATTERN, {
+      points: [
+        [0.1, 0.5],
+        [0.9, 0.5],
+      ],
+    });
+    let releaseErase!: () => void;
+    const holdErase = new Promise<void>((resolve) => {
+      releaseErase = resolve;
+    });
+    let requests = 0;
+    server.use(
+      http.post(`${STROKES_URL}/batch`, async ({ params, request }) => {
+        requests += 1;
+        const body = (await request.json()) as {
+          erase_ids?: number[];
+          create?: { page_number: number; points: number[][]; color: string; width: number }[];
+        };
+        await holdErase;
+        for (const item of fake.strokes) {
+          if (body.erase_ids?.includes(item.id)) item.isDeleted = true;
+        }
+        const created = (body.create ?? []).map((newStroke) =>
+          seedStroke(Number(params.id), newStroke),
+        );
+        return HttpResponse.json({
+          erased_ids: body.erase_ids ?? [],
+          restored: [],
+          created,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await screen.findByRole("img", { name: "Drawings on page 1: 1 line" });
+    await user.click(screen.getByRole("button", { name: "Eraser" }));
+    try {
+      await stroke(user, surface(1, "Erase"), [[250, 500]]);
+      await waitFor(() => {
+        expect(requests).toBe(1);
+      });
+      expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+      await stroke(user, surface(1, "Erase"), [[300, 500]]);
+      expect(requests).toBe(1);
+    } finally {
+      releaseErase();
+    }
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    });
+    expect(requests).toBe(1);
+  });
+
+  it("blocks new drawing while Undo is pending, then keeps Redo consistent", async () => {
+    seedOwnPattern();
+    const user = userEvent.setup();
+    await turnOnDrawing(user);
+    await stroke(user, surface(1), [
+      [50, 50],
+      [80, 80],
+    ]);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    });
+    const drawn = liveStrokes(PATTERN)[0];
+    if (!drawn) throw new Error("Expected the first saved drawing.");
+    let releaseUndo!: () => void;
+    const holdUndo = new Promise<void>((resolve) => {
+      releaseUndo = resolve;
+    });
+    let requests = 0;
+    server.use(
+      http.post(`${STROKES_URL}/batch`, async ({ request }) => {
+        requests += 1;
+        const body = (await request.json()) as {
+          erase_ids?: number[];
+          restore_ids?: number[];
+        };
+        await holdUndo;
+        const erased = body.erase_ids ?? [];
+        const restored = body.restore_ids ?? [];
+        for (const item of fake.strokes) {
+          if (erased.includes(item.id)) item.isDeleted = true;
+          if (restored.includes(item.id)) item.isDeleted = false;
+        }
+        return HttpResponse.json({
+          erased_ids: erased,
+          restored: restored.includes(drawn.id) ? [drawn] : [],
+          created: [],
+        });
+      }),
+    );
+    try {
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      await waitFor(() => {
+        expect(requests).toBe(1);
+      });
+      expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+      await stroke(user, surface(1), [
+        [120, 120],
+        [150, 150],
+      ]);
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+    } finally {
+      releaseUndo();
+    }
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Redo" })).toBeEnabled();
+    });
+    expect(requests).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => {
+      expect(liveStrokes(PATTERN)).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    });
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
   });
 });
 

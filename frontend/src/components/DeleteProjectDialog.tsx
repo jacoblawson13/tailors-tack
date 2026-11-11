@@ -4,26 +4,25 @@ import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
-/** The sentence she sees after deleting a folder: what went, and what stayed. */
+/** The sentence she sees after deleting a folder, naming the PDFs that stay in her library. */
 export function deletedMessage(name: string, result: ProjectDeleteResult): string {
-  const list = (titles: string[]) => titles.map((t) => `“${t}”`).join(", ");
+  // “A”, “B” and “C”
+  const list = (titles: string[]) => {
+    const q = titles.map((t) => `“${t}”`);
+    const last = q.pop() ?? "";
+    return q.length ? `${q.join(", ")} and ${last}` : last;
+  };
   const parts = [`Deleted “${name}”${result.folder_count ? " and the folders inside it" : ""}.`];
-  if (result.trashed_patterns.length) {
-    parts.push(
-      `Your patterns in this folder have been moved to Recently Deleted: ${list(result.trashed_patterns)}.`,
-    );
-  }
-  if (result.kept_patterns.length) {
-    parts.push(
-      `${list(result.kept_patterns)} ${result.kept_patterns.length === 1 ? "stays" : "stay"} in your library, because ${result.kept_patterns.length === 1 ? "it is" : "they are"} in another project too.`,
-    );
+  const kept = result.kept_patterns;
+  if (kept.length) {
+    parts.push(`${list(kept)} ${kept.length === 1 ? "is" : "are"} still in your library.`);
   }
   return parts.join(" ");
 }
 
 /**
- * "Delete this folder?" Patterns only in this folder (or folders inside it) go to
- * Recently Deleted with it; patterns also in another project stay where they are.
+ * "Delete this folder?" The folder and the folders inside it go to Recently Deleted;
+ * the PDFs in them are never deleted with it and stay in her library (backlog item 11).
  */
 export function DeleteProjectDialog({
   project,
@@ -38,9 +37,8 @@ export function DeleteProjectDialog({
   return (
     <Dialog title={`Delete “${project.name}”?`} onClose={onClose} busy={remove.isPending}>
       <p className="mt-3">
-        The folder and any folders inside it go to Recently Deleted for 30 days. Patterns that are
-        only in this folder go to Recently Deleted too. Patterns that are also in another project
-        stay in your library.
+        The folder and any folders inside it go to Recently Deleted for 30 days. The PDFs in it are
+        not deleted: they stay in your library, with their clips, notes and drawings.
       </p>
       {remove.isError && <Alert>The project wasn’t deleted. {errorMessage(remove.error)}</Alert>}
       <div className="mt-5 flex flex-wrap gap-2">

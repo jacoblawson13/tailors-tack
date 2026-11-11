@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface MenuItem {
   label: string;
@@ -118,7 +119,9 @@ export function ActionMenu({
     options[next]?.focus();
   };
 
-  return (
+  // Hover transforms on project and library tiles make nested fixed menus jump.
+  // Keep the menu positioned relative to the viewport instead of the tile.
+  return createPortal(
     <ul
       ref={listRef}
       role="menu"
@@ -152,6 +155,7 @@ export function ActionMenu({
           </button>
         </li>
       ))}
-    </ul>
+    </ul>,
+    document.body,
   );
 }

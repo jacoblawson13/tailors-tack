@@ -125,6 +125,15 @@ class ClipService:
             raise ClipNotFoundError(f"Clip {clip_id} does not exist.")
         return clip
 
+    def update_description(
+        self, owner: User, pattern_id: int, clip_id: int, description: str
+    ) -> Clip:
+        """Persist unrestricted clip text without modifying its source geometry."""
+        clip = self.get(owner, pattern_id, clip_id)
+        clip.description = description
+        self._db.commit()
+        return clip
+
     def rename(self, owner: User, pattern_id: int, clip_id: int, title: str | None) -> Clip:
         """Only the title changes. The rectangle, and so the picture, never does (AT-3.7)."""
         clip = self.get(owner, pattern_id, clip_id)

@@ -1,4 +1,13 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
 import type { PdfRegion } from "../lib/pdf";
 import { validateClipTitle } from "../lib/validation";
@@ -20,6 +29,8 @@ interface ClipSelectorProps {
   /** The box on this page, if she has drawn one. */
   region: PdfRegion | null;
   hintId: string;
+  navigation: RefObject<{ active: boolean; version: number }>;
+  gestureVersion: number;
   /** A box placed or adjusted with the keyboard. */
   onSelect: (region: PdfRegion) => void;
   /** A box drawn by dragging. */
@@ -38,14 +49,26 @@ export function ClipSelector({
   pageNumber,
   region,
   hintId,
+  navigation,
+  gestureVersion,
   onSelect,
   onDrawn,
   onConfirm,
   onCancel,
 }: ClipSelectorProps) {
   const start = useRef<{ x: number; y: number } | null>(null);
+  const activePointer = useRef<number | null>(null);
+  const beganAtVersion = useRef(0);
   // The box while she is still dragging; it only counts once she lets go.
   const [draft, setDraft] = useState<PdfRegion | null>(null);
+
+  useLayoutEffect(() => {
+    if (activePointer.current !== null && beganAtVersion.current < gestureVersion) {
+      activePointer.current = null;
+      start.current = null;
+      setDraft(null);
+    }
+  }, [gestureVersion]);
 
   /** The pointer's position as fractions of the page, kept inside the page. */
   function pointAt(event: PointerEvent<HTMLDivElement>) {
@@ -116,19 +139,36 @@ export function ClipSelector({
       className="absolute inset-0 cursor-crosshair touch-none select-none [-webkit-touch-callout:none] focus-visible:outline-4 focus-visible:outline-thread"
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
+        if (activePointer.current !== null || navigation.current.active) return;
         if (event.pointerType === "mouse" && event.button !== 0) return;
         const point = pointAt(event);
         if (!point) return;
         event.currentTarget.setPointerCapture(event.pointerId);
+        activePointer.current = event.pointerId;
+        beganAtVersion.current = navigation.current.version;
         start.current = point;
         setDraft({ ...point, width: 0, height: 0 });
       }}
       onPointerMove={(event) => {
+        if (event.pointerId !== activePointer.current) return;
+        if (navigation.current.version !== beganAtVersion.current) {
+          activePointer.current = null;
+          start.current = null;
+          setDraft(null);
+          return;
+        }
         const point = pointAt(event);
         const box = point && boxTo(point);
         if (box) setDraft(box);
       }}
       onPointerUp={(event) => {
+        if (event.pointerId !== activePointer.current) return;
+        activePointer.current = null;
+        if (navigation.current.version !== beganAtVersion.current) {
+          start.current = null;
+          setDraft(null);
+          return;
+        }
         const point = pointAt(event);
         const box = point && boxTo(point);
         start.current = null;
@@ -136,6 +176,13 @@ export function ClipSelector({
         if (box && box.width >= MIN_SIZE && box.height >= MIN_SIZE) onDrawn(box);
       }}
       onPointerCancel={() => {
+        activePointer.current = null;
+        start.current = null;
+        setDraft(null);
+      }}
+      onLostPointerCapture={(event) => {
+        if (event.pointerId !== activePointer.current) return;
+        activePointer.current = null;
         start.current = null;
         setDraft(null);
       }}

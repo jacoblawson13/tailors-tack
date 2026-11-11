@@ -2,7 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { delay, http } from "msw";
 
-import { fake, seedClipOnBoard, seedNote, seedPatterns, seedUser } from "../test/handlers";
+import {
+  fake,
+  seedClipOnBoard,
+  seedNote,
+  seedPatterns,
+  seedProject,
+  seedUser,
+} from "../test/handlers";
 import { scrollMiddleTo } from "../test/intersectionObserver";
 import { renderRoute } from "../test/render";
 import { scrollIntoView } from "../test/scroll";
@@ -38,6 +45,7 @@ const anyOutline = (figure: HTMLElement) =>
 async function openBoard(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN)}`);
   await user.click(await screen.findByRole("button", { name: "Clips" }));
+  await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 }
 
 /** On the whiteboard: open a clip's options and press Show in PDF. */
@@ -109,6 +117,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
     expect(outlineOf(await page(2), "Collar")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     scrollIntoView.mockClear();
     await showClipInPdf(user, "Cuff, page 3");
 
@@ -165,6 +174,7 @@ describe("Show in PDF from a clip on the whiteboard", () => {
     expect(await screen.findByText("Page 2 of 3")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     scrollIntoView.mockClear();
     await user.click(screen.getByRole("button", { name: "PDF" }));
 
@@ -293,19 +303,20 @@ describe("Show in PDF from a note beside the PDF", () => {
     await user.click(screen.getByRole("button", { name: "Show in PDF, page 3" }));
 
     expect(scrollIntoView.mock.contexts).toContain(third);
-    expect(screen.getByRole("complementary", { name: "Pattern notes, page 3" })).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Other PDF notes, page 3" })).toBeVisible();
   });
 
   it("takes her back to the page of a note she's writing beside, by keyboard", async () => {
     seedOwnPatterns();
-    seedNote(PATTERN, { page_number: 3, body: "Ease the sleeve" });
+    const selected = seedProject(PATTERN, { name: "Dress project" });
+    seedNote(PATTERN, { page_number: 3, body: "Ease the sleeve", project_id: selected.id });
     const user = userEvent.setup();
     await openNotes(user);
     const third = await page(3);
     scrollMiddleTo(third);
     await screen.findByText("Ease the sleeve");
     // Writing a note keeps the sidebar on page 3 while she scrolls back to page 1.
-    await user.click(screen.getByRole("button", { name: "Add a pattern note" }));
+    await user.click(screen.getByRole("button", { name: "Add a note for Dress project" }));
     scrollMiddleTo(await page(1));
     expect(await screen.findByText(/^You’re reading page 1\./)).toBeVisible();
     scrollIntoView.mockClear();
@@ -321,7 +332,7 @@ describe("Show in PDF from a note beside the PDF", () => {
 
 // Team addition to item 8: after checking a clip's context, one tap back to the clips.
 describe("Back to clips", () => {
-  it("returns to the whiteboard with that clip open, in view and focused", async () => {
+  it("returns to the default list with that clip open, in view and focused", async () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     seedClipOnBoard(PATTERN, { title: "Cuff", page_number: 3 });
@@ -336,9 +347,10 @@ describe("Back to clips", () => {
     const cuff = await screen.findByRole("button", { name: "Cuff, page 3" });
     expect(cuff).toHaveFocus();
     expect(cuff).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("group", { name: "Options for Cuff" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Details for Cuff" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
     expect(scrollIntoView.mock.contexts).toContain(cuff);
-    expect(screen.queryByRole("group", { name: "Options for Collar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Details for Collar" })).not.toBeInTheDocument();
   });
 
   it("stays while she reads around the page, after the outline has gone", async () => {
@@ -379,7 +391,8 @@ describe("Back to clips", () => {
     await showClipInPdf(user, "Collar, page 2");
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    expect(screen.queryByRole("group", { name: "Options for Collar" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
+    expect(screen.queryByRole("group", { name: "Details for Collar" })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Collar, page 2" })).not.toHaveFocus();
     await user.click(screen.getByRole("button", { name: "PDF" }));
 

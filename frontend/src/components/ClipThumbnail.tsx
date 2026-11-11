@@ -7,7 +7,7 @@ import { useInView } from "../lib/useInView";
 import { ClipDrawings } from "./ClipDrawings";
 
 /** Load and draw only nearby snippets; never turn a library into full-page PDF images. */
-export function ClipThumbnail({ clip }: { clip: Clip }) {
+export function ClipThumbnail({ clip, compact = false }: { clip: Clip; compact?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useInView(canvas, "100% 0px");
   const file = usePatternFile(clip.pattern_id, near);
@@ -45,7 +45,13 @@ export function ClipThumbnail({ clip }: { clip: Clip }) {
     };
   }, [near, file.data, page, x, y, width, height]);
   return (
-    <div className="mb-3 max-h-56 overflow-auto rounded border border-ink/10 bg-ink/5">
+    <div
+      className={
+        compact
+          ? "flex h-24 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-wash/40"
+          : "mb-3 max-h-56 overflow-auto rounded border border-ink/10 bg-ink/5"
+      }
+    >
       <span className="relative inline-block max-w-full align-top">
         <canvas
           ref={canvas}
@@ -53,7 +59,7 @@ export function ClipThumbnail({ clip }: { clip: Clip }) {
           height={0}
           role="img"
           aria-label={`Preview of ${clip.title ?? "untitled clip"}`}
-          className="block max-w-full"
+          className={compact ? "block max-h-24 max-w-full" : "block max-w-full"}
         />
         <ClipDrawings clip={clip} shape={shape} />
       </span>

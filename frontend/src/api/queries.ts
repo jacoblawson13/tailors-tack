@@ -2,6 +2,7 @@
  * Every server read and write the UI makes, as TanStack Query hooks.
  * Components never call fetch or the API client directly.
  */
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
@@ -13,6 +14,7 @@ import {
   getOfflineUser,
   listOfflinePatterns,
   offlineWriteGeneration,
+  pruneOfflinePatterns,
   rememberOfflineUser,
   revokeOfflineWrites,
   saveOfflinePattern,
@@ -302,6 +304,29 @@ function useRefreshPatterns() {
   };
 }
 
+/** Create independent PDF files and refresh every affected library/project view. */
+export function useSplitPattern(patternId: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      mode: "keep" | "replace";
+      split_after?: number[];
+      ranges?: { start: number; end: number }[];
+    }) =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/split", {
+          params: { path: { pattern_id: patternId } },
+          body: input,
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.patterns });
+      void client.invalidateQueries({ queryKey: queryKeys.myProjects });
+      void client.invalidateQueries({ queryKey: queryKeys.topProjects });
+    },
+  });
+}
+
 /** Move a pattern to Recently Deleted. */
 export function useDeletePattern() {
   const refresh = useRefreshPatterns();
@@ -456,6 +481,44 @@ export function usePatternFile(id: number, enabled = true) {
   });
 }
 
+/** Fetch a complete read-only snapshot, even when notes and project lists span many pages. */
+async function fetchSnapshotDetails(
+  patternId: number,
+  signal?: AbortSignal,
+): Promise<{ notes: Note[]; projects: Project[] }> {
+  const notes: Note[] = [];
+  for (let page = 1; ; page += 1) {
+    const response = unwrap(
+      await api.GET("/api/v1/patterns/{pattern_id}/notes", {
+        params: {
+          path: { pattern_id: patternId },
+          query: { page, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
+        },
+        signal,
+      }),
+    );
+    notes.push(...response.items);
+    if (notes.length >= response.total) break;
+    if (response.items.length === 0) throw new Error("Incomplete notes list.");
+  }
+  const projects: Project[] = [];
+  for (let page = 1; ; page += 1) {
+    const response = unwrap(
+      await api.GET("/api/v1/patterns/{pattern_id}/projects", {
+        params: {
+          path: { pattern_id: patternId },
+          query: { page, page_size: PROJECTS_PAGE_SIZE, sort: "created_at" },
+        },
+        signal,
+      }),
+    );
+    projects.push(...response.items);
+    if (projects.length >= response.total) break;
+    if (response.items.length === 0) throw new Error("Incomplete projects list.");
+  }
+  return { notes, projects };
+}
+
 /** Complete read-only snapshot of notes; used to make every page available offline. */
 export function useOfflineCopy(
   patternId: number,
@@ -477,36 +540,7 @@ export function useOfflineCopy(
         return cached.savedAt;
       }
       const generation = offlineWriteGeneration();
-      const notes: Note[] = [];
-      // page_number omitted intentionally: gather notes from ALL pages, not the open page.
-      for (let page = 1; ; page += 1) {
-        const response = unwrap(
-          await api.GET("/api/v1/patterns/{pattern_id}/notes", {
-            params: {
-              path: { pattern_id: patternId },
-              query: { page, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
-            },
-          }),
-        );
-        notes.push(...response.items);
-        if (notes.length >= response.total) break;
-        if (response.items.length === 0) throw new Error("Incomplete notes list.");
-      }
-      // Project names go with the notes, so a project's notes still say whose they are.
-      const projects: Project[] = [];
-      for (let page = 1; ; page += 1) {
-        const response = unwrap(
-          await api.GET("/api/v1/patterns/{pattern_id}/projects", {
-            params: {
-              path: { pattern_id: patternId },
-              query: { page, page_size: PROJECTS_PAGE_SIZE, sort: "created_at" },
-            },
-          }),
-        );
-        projects.push(...response.items);
-        if (projects.length >= response.total) break;
-        if (response.items.length === 0) throw new Error("Incomplete projects list.");
-      }
+      const { notes, projects } = await fetchSnapshotDetails(patternId);
       await saveOfflinePattern(owner.id, pattern, pdf, notes, projects, generation);
       return new Date().toISOString();
     },
@@ -722,6 +756,31 @@ export function useRenameClip(patternId: number) {
   });
 }
 
+/** Save description text on the original PDF's clip. */
+export function useUpdateClipDescription(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      clipId,
+      description,
+    }: {
+      clipId: number;
+      description: string;
+    }): Promise<Clip> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/clips/{clip_id}/description", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+          body: { description },
+        }),
+      ),
+    onSuccess: (clip) => {
+      queryClient.setQueryData(queryKeys.clip(patternId, clip.id), clip);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+      void queryClient.invalidateQueries({ queryKey: ["patterns", "library-clips"] });
+    },
+  });
+}
+
 export function useDeleteClip(patternId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -864,7 +923,6 @@ export function useProjectPatterns(projectId: number) {
 
 export interface OwnProjectInput {
   name: string;
-  fabric: string;
   /** The folder to start it in; null or left out for the top level. */
   parentId?: number | null;
 }
@@ -888,12 +946,12 @@ export function useCreateOwnProject() {
 function useRefreshProjects() {
   const queryClient = useQueryClient();
   return () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.myProjects });
+    void queryClient.invalidateQueries({ queryKey: ["projects"] });
+    void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
     void queryClient.invalidateQueries({
       queryKey: queryKeys.patterns,
       predicate: (query) => query.queryKey[2] === "projects",
     });
-    void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
   };
 }
 
@@ -939,7 +997,7 @@ export function useSubfolders(projectId: number) {
   });
 }
 
-/** Rename a project or change its fabric. */
+/** Rename a project. */
 export function useUpdateProject() {
   const refresh = useRefreshProjects();
   return useMutation({
@@ -949,7 +1007,6 @@ export function useUpdateProject() {
     }: {
       projectId: number;
       name?: string;
-      fabric?: string;
     }): Promise<ProjectDetail> =>
       unwrap(
         await api.PATCH("/api/v1/projects/{project_id}", {
@@ -978,6 +1035,31 @@ export function useUpdateFiledSize() {
         await api.PATCH("/api/v1/projects/{project_id}/patterns/{pattern_id}", {
           params: { path: { project_id: projectId, pattern_id: patternId } },
           body: { size },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Save the ordered materials and free-text notes for this pattern in this project. */
+export function useUpdateFiledMaterials() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      patternId,
+      materialNotes,
+      materials,
+    }: {
+      projectId: number;
+      patternId: number;
+      materialNotes: string;
+      materials: { name: string; quantity: string | null; unit: string | null }[];
+    }): Promise<FiledPattern> =>
+      unwrap(
+        await api.PUT("/api/v1/projects/{project_id}/patterns/{pattern_id}/materials", {
+          params: { path: { project_id: projectId, pattern_id: patternId } },
+          body: { material_notes: materialNotes, materials },
         }),
       ),
     onSuccess: refresh,
@@ -1044,8 +1126,8 @@ export function useUnfilePattern() {
 }
 
 /**
- * Delete a folder and the folders inside it. Patterns in no other project go to
- * Recently Deleted with it, so the library changes too.
+ * Delete a folder and the folders inside it. Its PDFs stay in her library, but
+ * their lists of projects change, so the library is refreshed too.
  */
 export function useDeleteProject() {
   const refresh = useRefreshProjects();
@@ -1191,12 +1273,12 @@ export function useCreateNote(patternId: number) {
     mutationFn: async ({
       pageNumber,
       body,
-      projectId = null,
+      projectId,
     }: {
       pageNumber: number;
       body: string;
-      /** Null for a note about the pattern; a project's id for a note about that make. */
-      projectId?: number | null;
+      /** Required originating project. The note stays PDF-owned. */
+      projectId: number;
     }): Promise<Note> =>
       unwrap(
         await api.POST("/api/v1/patterns/{pattern_id}/notes", {
@@ -1299,6 +1381,50 @@ function useStrokeCache(patternId: number) {
       );
     },
   };
+}
+
+/** Atomically replace erased portions with surviving fragments; also powers Undo/Redo. */
+export function useBatchEditStrokes(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (edit: {
+      erase_ids?: number[];
+      restore_ids?: number[];
+      create?: StrokeCreate[];
+    }) =>
+      unwrap(
+        await api.POST("/api/v1/patterns/{pattern_id}/strokes/batch", {
+          params: { path: { pattern_id: patternId } },
+          body: edit,
+        }),
+      ),
+    onSuccess: ({ erased_ids, restored, created }) => {
+      const erased = new Set(erased_ids);
+      for (const [key, strokes] of queryClient.getQueriesData<Stroke[]>({
+        queryKey: ["patterns", patternId, "strokes"],
+      })) {
+        if (!strokes) continue;
+        const pageNumber = (key[3] as { pageNumber?: number } | undefined)?.pageNumber;
+        if (pageNumber === undefined) continue;
+        const next = [
+          ...strokes.filter((stroke) => !erased.has(stroke.id)),
+          ...restored.filter((stroke) => stroke.page_number === pageNumber),
+          ...created.filter((stroke) => stroke.page_number === pageNumber),
+        ];
+        queryClient.setQueryData<Stroke[]>(
+          key,
+          next
+            .filter((stroke, index) => next.findIndex((item) => item.id === stroke.id) === index)
+            .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id),
+        );
+      }
+      // Ensure empty or offscreen pages are eventually refreshed too.
+      void queryClient.invalidateQueries({
+        queryKey: ["patterns", patternId, "strokes"],
+        refetchType: "inactive",
+      });
+    },
+  });
 }
 
 export function useDrawStroke(patternId: number) {
@@ -1474,4 +1600,145 @@ export function useRemoveFromBoard(patternId: number, whiteboardId: number) {
       void queryClient.invalidateQueries({ queryKey: key });
     },
   });
+}
+
+export type LibrarySyncStatus =
+  | { state: "idle" }
+  | { state: "syncing"; completed: number; total: number }
+  | { state: "ready"; total: number }
+  | { state: "partial"; completed: number; total: number };
+
+/** Only the library shell starts this; PDF reader route always takes priority. */
+export function useAutomaticOfflineLibrary(
+  userId: number | undefined,
+  canRun: boolean,
+  navigationKey: string = "",
+): LibrarySyncStatus {
+  const [status, setStatus] = useState<LibrarySyncStatus>({ state: "idle" });
+  useEffect(() => {
+    if (!canRun || userId === undefined || typeof indexedDB === "undefined") return;
+    const controller = new AbortController();
+    const generation = offlineWriteGeneration();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+
+    async function yieldToReader(): Promise<void> {
+      if (document.visibilityState === "hidden") {
+        await new Promise<void>((resolve) => {
+          const wake = () => {
+            document.removeEventListener("visibilitychange", wake);
+            controller.signal.removeEventListener("abort", wake);
+            resolve();
+          };
+          document.addEventListener("visibilitychange", wake, { once: true });
+          controller.signal.addEventListener("abort", wake, { once: true });
+        });
+      }
+      await new Promise<void>((resolve) => {
+        if (typeof window.requestIdleCallback === "function") {
+          window.requestIdleCallback(
+            () => {
+              resolve();
+            },
+            { timeout: 600 },
+          );
+        } else {
+          window.setTimeout(resolve, 250);
+        }
+      });
+      if (cancelled || controller.signal.aborted || generation !== offlineWriteGeneration()) {
+        throw new DOMException("Sync cancelled", "AbortError");
+      }
+    }
+
+    async function syncOnce(): Promise<void> {
+      if (userId === undefined) return;
+      await yieldToReader();
+      // Do not accept an offline/provisional identity as proof of authorization.
+      const verified = unwrap(await api.GET("/api/v1/users/me", { signal: controller.signal }));
+      if (verified.id !== userId) return;
+
+      const all: Pattern[] = [];
+      for (let page = 1; ; page += 1) {
+        const response = unwrap(
+          await api.GET("/api/v1/patterns", {
+            params: { query: { page, page_size: 100, sort: "-created_at" } },
+            signal: controller.signal,
+          }),
+        );
+        all.push(...response.items);
+        if (all.length >= response.total) break;
+        if (!response.items.length) throw new Error("Incomplete library listing.");
+        await yieldToReader();
+      }
+      // Prune only after fetching the *entire* authorized catalog successfully.
+      await pruneOfflinePatterns(userId, new Set(all.map((pattern) => pattern.id)), generation);
+      let completed = 0;
+      setStatus({ state: "syncing", completed, total: all.length });
+      for (const pattern of all) {
+        await yieldToReader();
+        const cached = await getOfflinePattern(userId, pattern.id);
+        // Files are immutable in today's upload API. A server change of file_key
+        // changes file_revision; metadata-only edits don't redownload the PDF.
+        const matchingPdf = Boolean(
+          cached &&
+          pattern.file_revision &&
+          cached.fileRevision === pattern.file_revision &&
+          cached.pdf.size === pattern.file_size_bytes,
+        );
+        let pdf: Blob;
+        try {
+          pdf =
+            matchingPdf && cached
+              ? cached.pdf
+              : unwrap(
+                  await api.GET("/api/v1/patterns/{pattern_id}/file", {
+                    params: { path: { pattern_id: pattern.id } },
+                    parseAs: "blob",
+                    signal: controller.signal,
+                  }),
+                );
+          if (pdf.size !== pattern.file_size_bytes) throw new Error("Incomplete PDF download.");
+          await yieldToReader();
+          const { notes, projects } = await fetchSnapshotDetails(pattern.id, controller.signal);
+          if (generation !== offlineWriteGeneration() || cancelled) return;
+          await saveOfflinePattern(userId, pattern, pdf, notes, projects, generation);
+          completed += 1;
+        } catch (error) {
+          if (controller.signal.aborted || cancelled) return;
+          // QuotaExceededError, server errors and individual PDFs leave the old
+          // full snapshots intact; never claim that the library is ready.
+          if (error instanceof ApiError && [401, 403].includes(error.status)) return;
+        }
+        setStatus({ state: "syncing", completed, total: all.length });
+      }
+      setStatus(
+        completed === all.length
+          ? { state: "ready", total: all.length }
+          : { state: "partial", completed, total: all.length },
+      );
+    }
+
+    function schedule(delay: number): void {
+      timeout = setTimeout(() => {
+        if (cancelled || !navigator.onLine) return;
+        void syncOnce()
+          .catch(() => {
+            if (!cancelled && !controller.signal.aborted) {
+              setStatus({ state: "partial", completed: 0, total: 0 });
+            }
+          })
+          .finally(() => {
+            if (!cancelled && !controller.signal.aborted) schedule(5 * 60 * 1000);
+          });
+      }, delay);
+    }
+    schedule(1200);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (timeout !== undefined) clearTimeout(timeout);
+    };
+  }, [userId, canRun, navigationKey]);
+  return canRun ? status : { state: "idle" };
 }

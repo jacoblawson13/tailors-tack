@@ -56,6 +56,12 @@ class ClipRename(BaseModel):
     title: Annotated[ClipTitle, Field(examples=["Yardage"])] = None
 
 
+class ClipDescription(BaseModel):
+    """Arbitrary free text, no application-imposed character limit."""
+
+    description: str
+
+
 class ClipTags(BaseModel):
     tags: DesignerTags
 
@@ -80,6 +86,7 @@ class ClipRead(BaseModel):
     width: float
     height: float
     title: str | None
+    description: str
     tags: list[str]
     strokes_snapshot: list[SnapshotLineRead]
     created_at: datetime

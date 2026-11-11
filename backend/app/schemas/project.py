@@ -5,7 +5,6 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 
 from app.models.pattern import PatternKind
 from app.models.project import (
-    PROJECT_FABRIC_MAX_LENGTH,
     PROJECT_NAME_MAX_LENGTH,
     PROJECT_SIZE_MAX_LENGTH,
     Project,
@@ -26,29 +25,24 @@ ProjectSize = Annotated[
     StringConstraints(strip_whitespace=True, max_length=PROJECT_SIZE_MAX_LENGTH),
     AfterValidator(_blank_to_none),
 ]
-ProjectFabric = Annotated[
-    str | None,
-    StringConstraints(strip_whitespace=True, max_length=PROJECT_FABRIC_MAX_LENGTH),
-    AfterValidator(_blank_to_none),
-]
 
 
 ParentId = Annotated[int | None, Field(ge=1, description="The folder it sits in; null for none.")]
 
 
 class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     """A new project on its own. Patterns are filed under it afterwards, each with a size."""
 
     name: Annotated[ProjectName, Field(examples=["Linen summer dress"])]
-    fabric: Annotated[ProjectFabric, Field(examples=["Mid-weight washed linen, olive"])] = None
     parent_id: ParentId = None
 
 
 class ProjectUpdate(BaseModel):
-    """Rename a project or change its fabric. A field left out stays as it was."""
+    model_config = ConfigDict(extra="forbid")
+    """Rename a project."""
 
     name: Annotated[ProjectName | None, Field(examples=["Linen summer dress"])] = None
-    fabric: Annotated[ProjectFabric, Field(examples=["Mid-weight washed linen, olive"])] = None
 
 
 class ProjectMove(BaseModel):
@@ -62,7 +56,6 @@ class ProjectRead(BaseModel):
 
     id: int
     name: str
-    fabric: str | None
     parent_id: int | None
     # Patterns in her library (not Recently Deleted) and folders directly inside.
     pattern_count: int
@@ -77,7 +70,6 @@ class ProjectRead(BaseModel):
         return cls(
             id=project.id,
             name=project.name,
-            fabric=project.fabric,
             parent_id=project.parent_id,
             pattern_count=pattern_count,
             folder_count=folder_count,
@@ -109,15 +101,34 @@ class PatternFile(BaseModel):
     size: Annotated[ProjectSize, Field(examples=["12, graded to 14 at the hip"])] = None
 
 
+class MaterialInput(BaseModel):
+    """One ordered line of a pattern's materials list."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    quantity: str | None = None
+    unit: str | None = None
+
+
+class MaterialRead(MaterialInput):
+    id: int
+    position: int
+
+
+class FiledMaterialsUpdate(BaseModel):
+    """Atomic replacement of notes and ordered materials for one filing."""
+
+    material_notes: str = ""
+    materials: list[MaterialInput] = Field(default_factory=list)
+
+
 class ProjectDeleteRead(BaseModel):
     """What deleting a folder did, for the message she sees."""
 
     project_id: int
     # Folders inside it that went to Recently Deleted with it.
     folder_count: int
-    # Titles of patterns in no other project, now in Recently Deleted.
-    trashed_patterns: list[str]
-    # Titles of patterns also in another project, which stay in her library.
+    # Titles of the patterns that were in it. Deleting a folder never deletes a
+    # pattern: they all stay in her library.
     kept_patterns: list[str]
 
 
@@ -144,6 +155,8 @@ class FiledPatternRead(BaseModel):
     # Her own name for an "other" PDF, or null.
     pattern_kind_name: str | None
     size: str | None
+    material_notes: str
+    materials: list[MaterialRead]
     # When the pattern was filed under the project.
     created_at: datetime
 
@@ -156,16 +169,27 @@ class FiledPatternRead(BaseModel):
             pattern_kind=filed.pattern.kind,
             pattern_kind_name=filed.pattern.kind_name,
             size=filed.size,
+            material_notes=filed.material_notes,
+            materials=[
+                MaterialRead(
+                    id=m.id,
+                    name=m.name,
+                    quantity=m.quantity,
+                    unit=m.unit,
+                    position=m.position,
+                )
+                for m in filed.materials
+            ],
             created_at=filed.created_at,
         )
 
 
 class PatternProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     """Start a project from a pattern's page: a new project holding that pattern."""
 
     name: Annotated[ProjectName, Field(examples=["Linen summer dress"])]
     size: Annotated[ProjectSize, Field(examples=["12, graded to 14 at the hip"])] = None
-    fabric: Annotated[ProjectFabric, Field(examples=["Mid-weight washed linen, olive"])] = None
 
 
 class PatternProjectRead(BaseModel):
@@ -175,7 +199,8 @@ class PatternProjectRead(BaseModel):
     pattern_id: int
     name: str
     size: str | None
-    fabric: str | None
+    material_notes: str
+    materials: list[MaterialRead]
     created_at: datetime
 
     @classmethod
@@ -185,6 +210,16 @@ class PatternProjectRead(BaseModel):
             pattern_id=filed.pattern_id,
             name=filed.project.name,
             size=filed.size,
-            fabric=filed.project.fabric,
+            material_notes=filed.material_notes,
+            materials=[
+                MaterialRead(
+                    id=m.id,
+                    name=m.name,
+                    quantity=m.quantity,
+                    unit=m.unit,
+                    position=m.position,
+                )
+                for m in filed.materials
+            ],
             created_at=filed.project.created_at,
         )

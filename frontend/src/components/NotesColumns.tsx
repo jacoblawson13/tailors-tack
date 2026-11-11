@@ -16,6 +16,7 @@ import { Alert } from "./Alert";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { ConfirmPanel } from "./ConfirmPanel";
+import { EditSizeDialog } from "./EditSizeDialog";
 import { FieldError, fieldClasses } from "./TextField";
 
 /** What she is doing in the notes. Every step but browsing belongs to one page. */
@@ -40,28 +41,17 @@ type Tab = "project" | "pattern";
 const BROWSING: Mode = { kind: "browsing" };
 
 /**
- * Typed notes for the page she is reading, always on show (Jacob, 2026-10-29).
- * On a wide screen the project's notes sit to the left of the PDF and the
- * pattern's own notes to the right; a narrow one shows them one at a time in a
- * sheet along the bottom. They are read-only until she turns on Edit notes,
- * which adds the Add, Edit and Delete buttons.
- *
- * A note is about the pattern, or about one project (backlog item 7). The left
- * column shows one project's: the one in the link (`?project=`, set when she
- * opens the pattern from a project folder), or else the first project the
- * pattern is in. Another project's notes are never shown as this one's.
- *
- * While she writes, edits or deletes a note, both columns stay on that note's
- * page even if she scrolls on, so the lists never change under her.
- *
- * The wrapper is `display: contents` on a wide screen, so the two columns are
- * cells of the viewer's grid on either side of the pages.
+ * Preserve two PDF-note columns: selected-project-origin notes on the left;
+ * all other project origins and legacy notes on the right. Switching projects
+ * only changes which column a note occupies, never its visibility or owner.
+ * New notes require a selected project. Existing notes remain readable offline.
  */
 export function NotesColumns({
   patternId,
   currentPage,
   editing,
   sheetHidden,
+  wideHidden,
   onSheetHiddenChange,
   onShowPage,
 }: {
@@ -71,6 +61,8 @@ export function NotesColumns({
   editing: boolean;
   /** Narrow screens: she folded the sheet down to its tab bar. */
   sheetHidden: boolean;
+  /** Wide screens only: hide both columns without affecting the mobile sheet. */
+  wideHidden: boolean;
   onSheetHiddenChange: (hidden: boolean) => void;
   /** Bring a note's page into view in the PDF (backlog item 8). */
   onShowPage: (pageNumber: number) => void;
@@ -84,6 +76,8 @@ export function NotesColumns({
     null,
   );
   const [assigning, setAssigning] = useState(false);
+  const [sizeProjectId, setSizeProjectId] = useState<number | null>(null);
+  const [sizeMessage, setSizeMessage] = useState("");
   const [chosenTab, setChosenTab] = useState<Tab | null>(null);
   // Turning Edit notes off (or going offline) drops a half-finished step.
   const [couldEdit, setCouldEdit] = useState(canEdit);
@@ -129,7 +123,7 @@ export function NotesColumns({
   }
 
   function finish(projectId: number | null, text: string) {
-    const scope: Tab = projectId === null ? "pattern" : "project";
+    const scope: Tab = project && projectId === project.id ? "project" : "pattern";
     setMessage({ pageNumber: shownPage, scope, text });
     focusNext.current = { to: "message", scope };
     setMode(BROWSING);
@@ -159,10 +153,11 @@ export function NotesColumns({
   const pageLabel = String(shownPage);
   const patternSection: NoteSection = {
     projectId: null,
-    notes: items.filter((note) => note.project_id === null),
-    empty: "No pattern notes on this page.",
-    addLabel: "Add a pattern note",
-    formLabel: `New pattern note for page ${pageLabel}`,
+    notes: items.filter((note) => !project || note.project_id !== project.id),
+    empty: "No other PDF notes on this page.",
+    addLabel: "",
+    formLabel: "",
+    allowAdd: false,
   };
   const projectSection: NoteSection | null = project && {
     projectId: project.id,
@@ -170,16 +165,15 @@ export function NotesColumns({
     empty: `No ${project.name} notes on this page.`,
     addLabel: `Add a note for ${project.name}`,
     formLabel: `New note for ${project.name}, page ${pageLabel}`,
+    allowAdd: true,
   };
-  const otherProjectsCount =
-    items.length - patternSection.notes.length - (projectSection?.notes.length ?? 0);
 
   const tab: Tab = chosenTab ?? (project ? "project" : "pattern");
   // Turning on Edit notes always unfolds the sheet: there would be nothing to edit.
   const folded = sheetHidden && !canEdit;
   // Narrow screens only (`max-lg:`): the list not chosen, or both while folded, hide.
   const narrowHidden = (scope: Tab) => (folded || tab !== scope ? "max-lg:hidden" : "");
-  const columnClasses = `overflow-y-auto px-4 pb-4 ${canEdit ? "max-h-[45dvh]" : "max-h-[30dvh]"} lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+1rem)] lg:row-start-1 lg:mt-4 lg:max-h-[calc(100dvh-var(--app-header-height)-var(--pdf-toolbar-height)-2rem)] lg:rounded-md lg:border lg:bg-surface lg:p-3`;
+  const columnClasses = `min-w-0 overflow-y-auto px-2.5 pb-2.5 ${canEdit ? "max-h-[32dvh]" : "max-h-[19dvh]"} lg:sticky lg:top-[calc(var(--app-header-height)+var(--pdf-toolbar-height)+0.5rem)] lg:row-start-1 lg:mt-4 lg:max-h-[72dvh] lg:rounded-2xl lg:border lg:border-line lg:bg-white/95 lg:p-3 lg:shadow-[0_4px_18px_rgb(7_70_106/0.06)] ${wideHidden ? "lg:hidden" : ""}`;
 
   const sectionProps = {
     loaded: notes.isSuccess,
@@ -220,7 +214,11 @@ export function NotesColumns({
   const busyProjectId =
     mode.kind === "adding" ? mode.projectId : busyNote ? busyNote.project_id : undefined;
   const busyScope: Tab | null =
-    busyProjectId === undefined ? null : busyProjectId === null ? "pattern" : "project";
+    busyProjectId === undefined
+      ? null
+      : project && busyProjectId === project.id
+        ? "project"
+        : "pattern";
 
   function stillOnPage(scope: Tab) {
     return (
@@ -234,13 +232,13 @@ export function NotesColumns({
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[45] border-t border-ink/20 bg-paper shadow-lg lg:contents">
+    <div className="fixed inset-x-0 bottom-0 z-[45] rounded-t-2xl border-t border-line bg-white/95 shadow-[0_-8px_32px_rgb(7_70_106/0.10)] backdrop-blur-sm lg:contents">
       {/* Narrow screens: choose which list the sheet shows, or fold it away. */}
       <div className="flex items-center gap-1 px-2 py-1 lg:hidden">
         <div role="group" aria-label="Notes to show" className="flex min-w-0 gap-1">
           {(["project", "pattern"] as const).map((scope) => {
             const pressed = !folded && tab === scope;
-            const name = scope === "pattern" ? "Pattern" : (project?.name ?? "Project");
+            const name = scope === "pattern" ? "Other PDF notes" : (project?.name ?? "Project");
             const count =
               scope === "pattern" ? patternSection.notes.length : projectSection?.notes.length;
             return (
@@ -283,27 +281,55 @@ export function NotesColumns({
       <aside
         id={projectColumnId}
         aria-label={`${project ? `${project.name} notes` : "Project notes"}, page ${pageLabel}`}
-        // A thick top edge and the word "Project" in the heading mark it, not colour alone.
-        className={`${narrowHidden("project")} ${columnClasses} lg:col-start-1 lg:border-t-4 lg:border-ink/20 lg:border-t-sky`}
+        // Distinct headings identify each panel even without their accent colours.
+        className={`${narrowHidden("project")} ${columnClasses} lg:col-start-1`}
       >
-        <h2 className="text-base font-semibold break-words lg:text-lg">
-          {project ? `${project.name} notes` : "Project notes"}
-        </h2>
-        {projectList.length > 1 && project && (
-          <ProjectPicker
-            projects={projectList}
-            selectedId={project.id}
-            onSelect={(projectId) => {
-              selectProject(projectId);
-            }}
-          />
+        <div className="mb-2 flex items-center gap-2 border-b border-line/70 pb-2">
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-sky" />
+          <h2 className="min-w-0 text-sm font-semibold break-words">
+            {project ? `${project.name} notes` : "Project notes"}
+          </h2>
+        </div>
+        {project && (
+          <>
+            <ProjectPicker
+              projects={projectList}
+              selectedId={project.id}
+              onSelect={(projectId) => {
+                selectProject(projectId);
+                setSizeMessage("");
+              }}
+            />
+            <div className="mt-2 rounded-lg border border-line bg-wash/30 p-2 text-sm">
+              <p>
+                Selected size: <strong>{project.size ?? "Not recorded"}</strong>
+              </p>
+              {online && (
+                <Button
+                  variant="secondary"
+                  className="mt-2 !min-h-9 !px-2 text-xs"
+                  onClick={() => {
+                    setSizeMessage("");
+                    setSizeProjectId(project.id);
+                  }}
+                >
+                  Change selected size
+                </Button>
+              )}
+              {sizeMessage && (
+                <p role="status" className="mt-2">
+                  {sizeMessage}
+                </p>
+              )}
+            </div>
+          </>
         )}
         <p className="text-sm text-muted">
-          {project ? `Only for this project · page ${pageLabel}` : `Page ${pageLabel}`}
+          {project ? `Created in this project · page ${pageLabel}` : `Page ${pageLabel}`}
         </p>
         {stillOnPage("project")}
         {statusLine("project")}
-        <div className="mt-3">
+        <div className="mt-2">
           {projects.isPending ? (
             <p className="text-muted">Loading projects…</p>
           ) : projects.isError ? (
@@ -320,12 +346,27 @@ export function NotesColumns({
           ) : projectSection ? (
             <>
               {notes.isPending && <p className="text-muted">Loading notes…</p>}
-              {notes.isError && <p className="text-muted">These notes couldn’t be loaded.</p>}
+              {notes.isError && (
+                <div role="alert" className="space-y-3">
+                  <p>
+                    We couldn’t load the notes for page {shownPage}. {errorMessage(notes.error)}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    disabled={notes.isRefetching}
+                    onClick={() => void notes.refetch()}
+                  >
+                    {notes.isRefetching ? "Trying again…" : "Try again"}
+                  </Button>
+                </div>
+              )}
               <NoteSectionView section={projectSection} {...sectionProps} />
             </>
           ) : (
             <div className="space-y-3">
-              <p className="text-muted">This pattern isn’t in a project yet.</p>
+              <p className="text-muted">
+                This pattern isn’t in a project yet. Select a project before adding new PDF notes.
+              </p>
               {online && (
                 <Button
                   variant="secondary"
@@ -339,26 +380,27 @@ export function NotesColumns({
             </div>
           )}
         </div>
-        {notes.data && otherProjectsCount > 0 && (
-          <p className="mt-3 text-sm text-muted">
-            {otherProjectsCount === 1
-              ? "1 more note on this page belongs to another project."
-              : `${String(otherProjectsCount)} more notes on this page belong to other projects.`}
-            {projectList.length > 1 && " Choose another project above to see them."}
+        {notes.data && notes.data.total > notes.data.items.length && (
+          <p className="mt-2 text-sm text-muted">
+            Showing the first {notes.data.items.length} of {notes.data.total} notes on this page.
           </p>
         )}
+        {!online && <p className="mt-4 text-sm text-muted">Notes are read-only while offline.</p>}
       </aside>
 
       <aside
         id={patternColumnId}
-        aria-label={`Pattern notes, page ${pageLabel}`}
-        className={`${narrowHidden("pattern")} ${columnClasses} lg:col-start-3 lg:border-ink/20`}
+        aria-label={`Other PDF notes, page ${pageLabel}`}
+        className={`${narrowHidden("pattern")} ${columnClasses} lg:col-start-3`}
       >
-        <h2 className="text-base font-semibold lg:text-lg">Pattern notes</h2>
-        <p className="text-sm text-muted">Every time you make it · page {pageLabel}</p>
+        <div className="mb-2 flex items-center gap-2 border-b border-line/70 pb-2">
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-coral" />
+          <h2 className="text-sm font-semibold">Other PDF notes</h2>
+        </div>
+        <p className="text-sm text-muted">Other projects and legacy notes · page {pageLabel}</p>
         {stillOnPage("pattern")}
         {statusLine("pattern")}
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-2">
           {notes.isPending ? (
             <p role="status" className="text-muted">
               Loading notes…
@@ -377,7 +419,7 @@ export function NotesColumns({
               </Button>
             </div>
           ) : null}
-          {/* Add stays available while a page's notes load, as before projects existed. */}
+          {/* Other-origin and legacy notes are readable, but creation needs a project. */}
           <NoteSectionView section={patternSection} {...sectionProps} />
         </div>
         {notes.data && notes.data.total > notes.data.items.length && (
@@ -388,6 +430,22 @@ export function NotesColumns({
         {!online && <p className="mt-4 text-sm text-muted">Notes are read-only while offline.</p>}
       </aside>
 
+      {sizeProjectId !== null && projectList.find((p) => p.id === sizeProjectId) && (
+        <EditSizeDialog
+          projectId={sizeProjectId}
+          projectName={projectList.find((p) => p.id === sizeProjectId)?.name ?? "Project"}
+          patternId={patternId}
+          patternTitle={pattern.data?.title ?? "this pattern"}
+          size={projectList.find((p) => p.id === sizeProjectId)?.size ?? null}
+          onClose={() => {
+            setSizeProjectId(null);
+          }}
+          onSaved={(message) => {
+            setSizeProjectId(null);
+            setSizeMessage(message);
+          }}
+        />
+      )}
       {assigning && (
         <AssignProjectsDialog
           patternId={patternId}
@@ -447,6 +505,7 @@ interface NoteSection {
   empty: string;
   addLabel: string;
   formLabel: string;
+  allowAdd: boolean;
 }
 
 /** One list of notes, with its Add button: the pattern's notes, or one project's. */
@@ -495,8 +554,11 @@ function NoteSectionView({
           {section.notes.map((note) => (
             <li
               key={note.id}
-              className={`rounded-md border border-ink/20 bg-white ${canEdit ? "p-3" : "px-3 py-2"}`}
+              className={`rounded-xl border border-line/80 bg-paper/70 transition-colors hover:bg-white ${canEdit ? "p-2.5" : "px-2.5 py-2"}`}
             >
+              <p className="mb-1 text-xs font-semibold text-muted">
+                Created in: {note.origin_project_name ?? "Project not recorded"}
+              </p>
               {canEdit && mode.kind === "editing" && mode.noteId === note.id ? (
                 <NoteForm
                   label={`Edit note on page ${String(note.page_number)}`}
@@ -568,7 +630,7 @@ function NoteSectionView({
           ))}
         </ul>
       )}
-      {canEdit && (
+      {canEdit && section.allowAdd && (
         <div className="mt-3">
           {mode.kind === "adding" && mode.projectId === section.projectId ? (
             <NoteForm
@@ -583,6 +645,7 @@ function NoteSectionView({
                   : undefined
               }
               onSave={(body) => {
+                if (section.projectId === null) return;
                 createNote.mutate(
                   { pageNumber: mode.pageNumber, body, projectId: section.projectId },
                   {
@@ -666,16 +729,28 @@ function NoteItem({
         {/* The note's text describes each button, so a screen reader knows which note. */}
         <Button
           variant="secondary"
+          className="lg:!min-h-9 lg:!px-2 lg:text-xs"
           aria-label={showInPdfLabel}
           aria-describedby={textId}
           onClick={onShowPage}
         >
           Show in PDF
         </Button>
-        <Button ref={editRef} variant="secondary" aria-describedby={textId} onClick={onEdit}>
+        <Button
+          ref={editRef}
+          variant="secondary"
+          className="lg:!min-h-9 lg:!px-2 lg:text-xs"
+          aria-describedby={textId}
+          onClick={onEdit}
+        >
           Edit
         </Button>
-        <Button variant="secondary" aria-describedby={textId} onClick={onDelete}>
+        <Button
+          variant="secondary"
+          className="lg:!min-h-9 lg:!px-2 lg:text-xs"
+          aria-describedby={textId}
+          onClick={onDelete}
+        >
           Delete
         </Button>
       </div>

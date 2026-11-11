@@ -22,7 +22,7 @@ export function ProjectsShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex gap-8">
+    <div className="flex min-w-0 gap-3 xl:gap-4">
       <ProjectsSidebar onDrop={(item, target) => void folders.drop(item, target)} />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -30,7 +30,7 @@ export function ProjectsShell({
 }
 
 type Open =
-  | { kind: "rename"; project: Pick<OwnProject, "id" | "name" | "fabric"> }
+  | { kind: "rename"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-folder"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "delete"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-pattern"; patternId: number; title: string; fromProjectId: number }

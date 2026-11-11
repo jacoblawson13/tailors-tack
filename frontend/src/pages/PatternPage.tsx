@@ -9,6 +9,7 @@ import { type BlockerFunction, Link, useBlocker, useNavigate, useParams } from "
 import { ApiError, errorMessage, type Pattern as PatternData } from "../api/client";
 import {
   saveReadingPositionForBrowserExit,
+  useCurrentUser,
   useDesignerTags,
   useOfflineCopy,
   useUpdateDesignerTags,
@@ -17,9 +18,12 @@ import {
   useSaveReadingPosition,
 } from "../api/queries";
 import { Button } from "../components/Button";
+import { Dialog } from "../components/Dialog";
+import { clearOpenAtStart, markOpenAtStart, shouldOpenAtStart } from "../lib/readerExit";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { ProjectsPanel } from "../components/ProjectsPanel";
+import { SplitPdfDialog } from "../components/SplitPdfDialog";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
@@ -37,6 +41,8 @@ export function PatternPage() {
 
 function Pattern({ id }: { id: number }) {
   const online = useOnlineStatus();
+  const { data: user } = useCurrentUser();
+  const ownerId = user?.id;
   const pattern = usePattern(id);
   const file = usePatternFile(id);
   const offlineCopy = useOfflineCopy(id, pattern.data, file.data);
@@ -48,13 +54,16 @@ function Pattern({ id }: { id: number }) {
   const [currentPage, setCurrentPage] = useState<number | null>(null);
   const registerSignOutHandler = useRegisterSignOutHandler();
   const signOutSaveInFlight = useRef(false);
+  // A deliberate Save or Leave must not be overwritten by a pagehide request.
+  const explicitExitPending = useRef(false);
   const [savingOnSignOut, setSavingOnSignOut] = useState(false);
   const [signOutSaveError, setSignOutSaveError] = useState<string | null>(null);
   // Set only after an ordinary navigation is confirmed.
   const leavingRef = useRef(false);
   const viewerShown = pattern.isSuccess && file.isSuccess;
-  const savedPage = pattern.data?.last_viewed_page ?? 1;
+  const savedPage = shouldOpenAtStart(ownerId, id) ? 1 : (pattern.data?.last_viewed_page ?? 1);
   const [editing, setEditing] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState("");
   const detailsSavedRef = useRef<HTMLParagraphElement>(null);
   // The window has closed, so focus moves to the line saying what was saved.
@@ -90,6 +99,7 @@ function Pattern({ id }: { id: number }) {
         onSuccess: () => {
           signOutSaveInFlight.current = false;
           setSavingOnSignOut(false);
+          clearOpenAtStart(ownerId, id);
           continueSignOut();
         },
         onError: (error: unknown) => {
@@ -104,10 +114,44 @@ function Pattern({ id }: { id: number }) {
     return () => {
       registerSignOutHandler(null);
     };
-  }, [registerSignOutHandler, viewerShown, pageShown, savePosition]);
+  }, [registerSignOutHandler, viewerShown, pageShown, savePosition, ownerId, id]);
 
   function leave() {
     if (blocker.state === "blocked") blocker.proceed();
+  }
+
+  function saveAndLeave() {
+    explicitExitPending.current = true;
+    saveReadingPosition.mutate(pageShown, {
+      onSuccess: () => {
+        clearOpenAtStart(ownerId, id);
+        leave();
+      },
+      onError: () => {
+        explicitExitPending.current = false;
+      },
+    });
+  }
+
+  function discardAndLeave() {
+    if (!online) {
+      // Offline copies can reopen without a network, so keep this choice locally.
+      markOpenAtStart(ownerId, id);
+      leave();
+      return;
+    }
+    // Explicit Leave means start from the beginning next time, even if a
+    // previous session had saved page 2 or 3. Wait for the reset to succeed.
+    explicitExitPending.current = true;
+    saveReadingPosition.mutate(1, {
+      onSuccess: () => {
+        clearOpenAtStart(ownerId, id);
+        leave();
+      },
+      onError: () => {
+        explicitExitPending.current = false;
+      },
+    });
   }
 
   function keepReading() {
@@ -123,7 +167,7 @@ function Pattern({ id }: { id: number }) {
     if (!viewerShown) return;
 
     const saveForBrowserExit = () => {
-      saveReadingPositionForBrowserExit(id, pageShown);
+      if (!explicitExitPending.current) saveReadingPositionForBrowserExit(id, pageShown);
     };
     const saveWhenHidden = () => {
       if (document.visibilityState === "hidden") saveForBrowserExit();
@@ -180,15 +224,35 @@ function Pattern({ id }: { id: number }) {
           </p>
         </div>
         {online && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setDetailsSaved("");
-              setEditing(true);
-            }}
-          >
-            Edit details
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={!file.isSuccess}
+              onClick={() => {
+                window.open(`/api/v1/patterns/${String(id)}/file`, "_blank", "noopener");
+              }}
+            >
+              Print PDF
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!file.isSuccess}
+              onClick={() => {
+                setSplitting(true);
+              }}
+            >
+              Split PDF
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDetailsSaved("");
+                setEditing(true);
+              }}
+            >
+              Edit details
+            </Button>
+          </div>
         )}
       </div>
       <p
@@ -199,6 +263,16 @@ function Pattern({ id }: { id: number }) {
       >
         {detailsSaved}
       </p>
+      {splitting && file.data && (
+        <SplitPdfDialog
+          patternId={id}
+          title={pattern.data.title}
+          file={file.data}
+          onClose={() => {
+            setSplitting(false);
+          }}
+        />
+      )}
       {editing && (
         <EditPatternDialog
           pattern={pattern.data}
@@ -238,9 +312,11 @@ function Pattern({ id }: { id: number }) {
           Could not save this pattern for offline reading. It remains readable while open.
         </p>
       )}
-      {online && <DesignerTagsEditor pattern={pattern.data} />}
-      <ProjectsPanel patternId={id} title={pattern.data.title} />
-      <div className="mt-6">
+      <div className="min-w-0 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3">
+        {online && <DesignerTagsEditor pattern={pattern.data} />}
+        <ProjectsPanel patternId={id} title={pattern.data.title} />
+      </div>
+      <div className="mt-4">
         {file.isPending ? (
           <p role="status" className="text-muted">
             Downloading the PDF…
@@ -262,53 +338,56 @@ function Pattern({ id }: { id: number }) {
         )}
       </div>
       {blocker.state === "blocked" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="save-place-heading"
-            className="w-full max-w-md rounded-md bg-paper p-6 shadow-lg"
-          >
-            <h2 id="save-place-heading" className="text-xl font-semibold">
-              Save your place?
-            </h2>
-
-            <p className="mt-2">
-              You’re on page {pageShown}. Save this page so the pattern opens here next time?
-            </p>
-
-            {saveReadingPosition.isError && (
-              <p role="alert" className="mt-3">
-                We couldn’t save your place. {errorMessage(saveReadingPosition.error)}
+        <Dialog title="Save your place?" onClose={keepReading} busy={saveReadingPosition.isPending}>
+          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-sky/35 bg-wash/70 p-4">
+            <span
+              aria-hidden="true"
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white text-xl shadow-sm"
+            >
+              ↗
+            </span>
+            <div className="min-w-0">
+              <p className="font-semibold text-ink">Reading page {pageShown}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                {online
+                  ? "Save & leave to reopen on this page. Choose Leave to start from page 1 next time."
+                  : "You’re offline. Leaving will reopen this PDF at page 1 on this device."}
               </p>
-            )}
-
-            <div className="mt-5 flex flex-wrap gap-2">
-              {online && (
-                <Button
-                  disabled={saveReadingPosition.isPending}
-                  onClick={() => {
-                    saveReadingPosition.mutate(pageShown, { onSuccess: leave });
-                  }}
-                >
-                  {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
-                </Button>
-              )}
-
-              <Button variant="secondary" disabled={saveReadingPosition.isPending} onClick={leave}>
-                Leave
-              </Button>
-
-              <Button
-                variant="secondary"
-                disabled={saveReadingPosition.isPending}
-                onClick={keepReading}
-              >
-                Keep reading
-              </Button>
             </div>
           </div>
-        </div>
+
+          {saveReadingPosition.isError && (
+            <p
+              role="alert"
+              className="mt-4 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
+            >
+              We couldn’t update your reading position. {errorMessage(saveReadingPosition.error)}
+            </p>
+          )}
+
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {online && (
+              <Button disabled={saveReadingPosition.isPending} onClick={saveAndLeave}>
+                {saveReadingPosition.isPending ? "Saving…" : "Save & leave"}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={saveReadingPosition.isPending}
+              onClick={discardAndLeave}
+            >
+              Leave
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={saveReadingPosition.isPending}
+              onClick={keepReading}
+              className="sm:ml-auto !border-transparent"
+            >
+              Keep reading
+            </Button>
+          </div>
+        </Dialog>
       )}
     </article>
   );
@@ -358,7 +437,7 @@ function DesignerTagsEditor({ pattern }: { pattern: PatternData }) {
       title="Designer Tags"
       storageKey="tailors-tack:pattern-designer-tags-open"
       defaultOpen
-      className="mt-4 max-w-4xl"
+      className="mt-3 min-w-0"
       summary={pattern.designer_tags.length > 0 ? pattern.designer_tags.join(", ") : "None yet"}
     >
       <div className="mt-3 max-w-2xl space-y-3">

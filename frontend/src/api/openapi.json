@@ -157,11 +157,29 @@
         "title": "ClipCreate",
         "type": "object"
       },
+      "ClipDescription": {
+        "description": "Arbitrary free text, no application-imposed character limit.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "ClipDescription",
+        "type": "object"
+      },
       "ClipRead": {
         "properties": {
           "created_at": {
             "format": "date-time",
             "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
             "type": "string"
           },
           "height": {
@@ -227,6 +245,7 @@
           "width",
           "height",
           "title",
+          "description",
           "tags",
           "strokes_snapshot",
           "created_at"
@@ -322,6 +341,25 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FiledMaterialsUpdate": {
+        "description": "Atomic replacement of notes and ordered materials for one filing.",
+        "properties": {
+          "material_notes": {
+            "default": "",
+            "title": "Material Notes",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialInput"
+            },
+            "title": "Materials",
+            "type": "array"
+          }
+        },
+        "title": "FiledMaterialsUpdate",
+        "type": "object"
+      },
       "FiledPatternMove": {
         "description": "Move a pattern from this project to another of hers, keeping its size.",
         "properties": {
@@ -344,6 +382,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "material_notes": {
+            "title": "Material Notes",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialRead"
+            },
+            "title": "Materials",
+            "type": "array"
           },
           "pattern_id": {
             "title": "Pattern Id",
@@ -390,6 +439,8 @@
           "pattern_kind",
           "pattern_kind_name",
           "size",
+          "material_notes",
+          "materials",
           "created_at"
         ],
         "title": "FiledPatternRead",
@@ -454,6 +505,89 @@
         "title": "KindNameRead",
         "type": "object"
       },
+      "MaterialInput": {
+        "description": "One ordered line of a pattern's materials list.",
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "MaterialInput",
+        "type": "object"
+      },
+      "MaterialRead": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "position"
+        ],
+        "title": "MaterialRead",
+        "type": "object"
+      },
       "NoteCreate": {
         "properties": {
           "body": {
@@ -474,24 +608,18 @@
             "type": "integer"
           },
           "project_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "examples": [
-              null
+              1
             ],
-            "title": "Project Id"
+            "minimum": 1.0,
+            "title": "Project Id",
+            "type": "integer"
           }
         },
         "required": [
           "page_number",
-          "body"
+          "body",
+          "project_id"
         ],
         "title": "NoteCreate",
         "type": "object"
@@ -530,6 +658,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "origin_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Project Name"
+          },
           "page_number": {
             "title": "Page Number",
             "type": "integer"
@@ -554,6 +693,7 @@
           "id",
           "pattern_id",
           "project_id",
+          "origin_project_name",
           "page_number",
           "body",
           "created_at"
@@ -571,6 +711,26 @@
         ],
         "title": "NoteSort",
         "type": "string"
+      },
+      "PageRange": {
+        "properties": {
+          "end": {
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "minimum": 1.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PageRange",
+        "type": "object"
       },
       "Page_ClipRead_": {
         "properties": {
@@ -941,23 +1101,8 @@
         "type": "string"
       },
       "PatternProjectCreate": {
-        "description": "Start a project from a pattern's page: a new project holding that pattern.",
+        "additionalProperties": false,
         "properties": {
-          "fabric": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Mid-weight washed linen, olive"
-            ],
-            "title": "Fabric"
-          },
           "name": {
             "examples": [
               "Linen summer dress"
@@ -997,20 +1142,20 @@
             "title": "Created At",
             "type": "string"
           },
-          "fabric": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fabric"
-          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "material_notes": {
+            "title": "Material Notes",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialRead"
+            },
+            "title": "Materials",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -1037,7 +1182,8 @@
           "pattern_id",
           "name",
           "size",
-          "fabric",
+          "material_notes",
+          "materials",
           "created_at"
         ],
         "title": "PatternProjectRead",
@@ -1079,6 +1225,17 @@
             },
             "title": "Designer Tags",
             "type": "array"
+          },
+          "file_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Revision"
           },
           "file_size_bytes": {
             "title": "File Size Bytes",
@@ -1253,23 +1410,8 @@
         "type": "object"
       },
       "ProjectCreate": {
-        "description": "A new project on its own. Patterns are filed under it afterwards, each with a size.",
+        "additionalProperties": false,
         "properties": {
-          "fabric": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Mid-weight washed linen, olive"
-            ],
-            "title": "Fabric"
-          },
           "name": {
             "examples": [
               "Linen summer dress"
@@ -1335,19 +1477,11 @@
           "project_id": {
             "title": "Project Id",
             "type": "integer"
-          },
-          "trashed_patterns": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Trashed Patterns",
-            "type": "array"
           }
         },
         "required": [
           "project_id",
           "folder_count",
-          "trashed_patterns",
           "kept_patterns"
         ],
         "title": "ProjectDeleteRead",
@@ -1372,17 +1506,6 @@
               }
             ],
             "title": "Deleted At"
-          },
-          "fabric": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fabric"
           },
           "folder_count": {
             "title": "Folder Count",
@@ -1434,7 +1557,6 @@
         "required": [
           "id",
           "name",
-          "fabric",
           "parent_id",
           "pattern_count",
           "folder_count",
@@ -1500,17 +1622,6 @@
             ],
             "title": "Deleted At"
           },
-          "fabric": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fabric"
-          },
           "folder_count": {
             "title": "Folder Count",
             "type": "integer"
@@ -1554,7 +1665,6 @@
         "required": [
           "id",
           "name",
-          "fabric",
           "parent_id",
           "pattern_count",
           "folder_count",
@@ -1579,23 +1689,8 @@
         "type": "string"
       },
       "ProjectUpdate": {
-        "description": "Rename a project or change its fabric. A field left out stays as it was.",
+        "additionalProperties": false,
         "properties": {
-          "fabric": {
-            "anyOf": [
-              {
-                "maxLength": 1000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": [
-              "Mid-weight washed linen, olive"
-            ],
-            "title": "Fabric"
-          },
           "name": {
             "anyOf": [
               {
@@ -1736,6 +1831,165 @@
           "width"
         ],
         "title": "SnapshotLineRead",
+        "type": "object"
+      },
+      "SplitOutput": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "start",
+          "end"
+        ],
+        "title": "SplitOutput",
+        "type": "object"
+      },
+      "SplitRequest": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "keep",
+              "replace"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "ranges": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PageRange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranges"
+          },
+          "split_after": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split After"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "SplitRequest",
+        "type": "object"
+      },
+      "SplitResult": {
+        "properties": {
+          "original_replaced": {
+            "title": "Original Replaced",
+            "type": "boolean"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/SplitOutput"
+            },
+            "title": "Outputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outputs",
+          "original_replaced"
+        ],
+        "title": "SplitResult",
+        "type": "object"
+      },
+      "StrokeBatchEdit": {
+        "description": "One atomic drawing edit. Undo and redo use the same contract.",
+        "properties": {
+          "create": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeCreate"
+            },
+            "maxItems": 100,
+            "title": "Create",
+            "type": "array"
+          },
+          "erase_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Erase Ids",
+            "type": "array"
+          },
+          "restore_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Restore Ids",
+            "type": "array"
+          }
+        },
+        "title": "StrokeBatchEdit",
+        "type": "object"
+      },
+      "StrokeBatchResult": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeRead"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "erased_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Erased Ids",
+            "type": "array"
+          },
+          "restored": {
+            "items": {
+              "$ref": "#/components/schemas/StrokeRead"
+            },
+            "title": "Restored",
+            "type": "array"
+          }
+        },
+        "required": [
+          "erased_ids",
+          "restored",
+          "created"
+        ],
+        "title": "StrokeBatchResult",
         "type": "object"
       },
       "StrokeCreate": {
@@ -3180,6 +3434,88 @@
         ]
       }
     },
+    "/api/v1/patterns/{pattern_id}/clips/{clip_id}/description": {
+      "patch": {
+        "description": "Autosave PDF-owned clip text, preserving its title and rectangle.",
+        "operationId": "update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "title": "Clip Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipDescription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or clip in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Update Clip Description",
+        "tags": [
+          "clips"
+        ]
+      }
+    },
     "/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags": {
       "put": {
         "description": "Replace a clip's tags. An empty list removes all its tags.",
@@ -3912,7 +4248,7 @@
             }
           },
           {
-            "description": "Search name, size and fabric.",
+            "description": "Search name and size.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -3926,7 +4262,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search name, size and fabric.",
+              "description": "Search name and size.",
               "title": "Q"
             }
           },
@@ -4011,7 +4347,7 @@
         ]
       },
       "post": {
-        "description": "Start a project holding this pattern: a name, this pattern's size and the fabric.",
+        "description": "Start a project holding this pattern, with an independent size.",
         "operationId": "create_project_for_pattern_api_v1_patterns__pattern_id__projects_post",
         "parameters": [
           {
@@ -4316,6 +4652,59 @@
         ]
       }
     },
+    "/api/v1/patterns/{pattern_id}/split": {
+      "post": {
+        "description": "Create independent PDFs; replace originals only after a complete successful copy.",
+        "operationId": "split_pattern_api_v1_patterns__pattern_id__split_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Split Pattern",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
     "/api/v1/patterns/{pattern_id}/strokes": {
       "get": {
         "description": "This pattern's lines, in drawing order by default. Never another pattern's.",
@@ -4496,6 +4885,89 @@
           }
         },
         "summary": "Create Stroke",
+        "tags": [
+          "strokes"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/strokes/batch": {
+      "post": {
+        "description": "Change several strokes together. Supports partial eraser and atomic undo/redo.",
+        "operationId": "batch_edit_strokes_api_v1_patterns__pattern_id__strokes_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrokeBatchEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrokeBatchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or line in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid stroke state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Batch Edit Strokes",
         "tags": [
           "strokes"
         ]
@@ -5091,7 +5563,7 @@
         "operationId": "list_projects_api_v1_projects_get",
         "parameters": [
           {
-            "description": "Search name and fabric.",
+            "description": "Search project names.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -5105,7 +5577,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search name and fabric.",
+              "description": "Search project names.",
               "title": "Q"
             }
           },
@@ -5337,7 +5809,7 @@
         ]
       },
       "patch": {
-        "description": "Rename a project or change its fabric. Fields left out stay as they were.",
+        "description": "Rename a project.",
         "operationId": "update_project_api_v1_projects__project_id__patch",
         "parameters": [
           {
@@ -5410,7 +5882,7 @@
     },
     "/api/v1/projects/{project_id}/delete": {
       "post": {
-        "description": "Move a folder, and the folders inside it, to Recently Deleted for 30 days.\n\nIts patterns go to Recently Deleted too, unless they are also in another\nproject; those stay in her library. The answer lists which went and which stayed.",
+        "description": "Move a folder, and the folders inside it, to Recently Deleted for 30 days.\n\nIts patterns are not deleted: they stay in her library, and in any other\nproject they are in. The answer lists them.",
         "operationId": "delete_project_api_v1_projects__project_id__delete_post",
         "parameters": [
           {
@@ -5963,6 +6435,88 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/patterns/{pattern_id}/materials": {
+      "put": {
+        "description": "Replace the ordered materials and notes for this PDF in this project.",
+        "operationId": "replace_filed_materials_api_v1_projects__project_id__patterns__pattern_id__materials_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiledMaterialsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiledPatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Replace Filed Materials",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
       "post": {
         "description": "Move a pattern from this project to another, keeping its size there.",
@@ -6070,7 +6624,7 @@
             }
           },
           {
-            "description": "Search name and fabric.",
+            "description": "Search project names.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -6084,7 +6638,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search name and fabric.",
+              "description": "Search project names.",
               "title": "Q"
             }
           },

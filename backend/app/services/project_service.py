@@ -22,7 +22,13 @@ from app.core.errors import (
     ProjectNotFoundError,
 )
 from app.models.pattern import RECENTLY_DELETED_FOR
-from app.models.project import Project, ProjectPattern, ProjectPatternSort, ProjectSort
+from app.models.project import (
+    Project,
+    ProjectMaterial,
+    ProjectPattern,
+    ProjectPatternSort,
+    ProjectSort,
+)
 from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.pattern_repository import PatternRepository
@@ -41,9 +47,7 @@ class DeleteResult:
     project: Project
     # Folders inside it that went to Recently Deleted with it.
     folders: int
-    # Patterns in no other project, now in Recently Deleted.
-    trashed: list[str] = field(default_factory=list)
-    # Patterns also in another project, which stay in her library.
+    # Titles of the patterns that were in them. They all stay in her library.
     kept: list[str] = field(default_factory=list)
 
 
@@ -65,16 +69,12 @@ class ProjectService:
 
     # --- Projects ------------------------------------------------------------------
 
-    def create(
-        self, owner: User, *, name: str, fabric: str | None, parent_id: int | None = None
-    ) -> Project:
+    def create(self, owner: User, *, name: str, parent_id: int | None = None) -> Project:
         """Any number of projects, even with the same name (AT-7.2), at the top level
         or inside one of her folders."""
         if parent_id is not None:
             self.get(owner, parent_id)
-        project = self._projects.add(
-            Project(owner_id=owner.id, name=name, fabric=fabric, parent_id=parent_id)
-        )
+        project = self._projects.add(Project(owner_id=owner.id, name=name, parent_id=parent_id))
         self._db.commit()
         return project
 
@@ -127,15 +127,11 @@ class ProjectService:
         project_id: int,
         *,
         name: str | None,
-        fabric: str | None,
-        fabric_set: bool,
     ) -> Project:
-        """Rename a project or change its fabric. A field left out stays as it was."""
+        """Rename a project."""
         project = self.get(owner, project_id)
         if name is not None:
             project.name = name
-        if fabric_set:
-            project.fabric = fabric
         self._db.commit()
         return project
 
@@ -170,9 +166,23 @@ class ProjectService:
             raise PatternAlreadyInProjectError(
                 f"Pattern {pattern_id} is already in project {project_id}."
             )
-        filed = self._projects.file(
-            ProjectPattern(project_id=project_id, pattern_id=pattern_id, size=size)
-        )
+        existing = self._projects.get_any_filing(project_id, pattern_id)
+        if existing is not None:
+            # Refiling restores the original size, materials, and notes exactly.
+            existing.active = True
+            filed = existing
+        else:
+            project = self.get(owner, project_id)
+            filed = self._projects.file(
+                ProjectPattern(
+                    project_id=project_id,
+                    pattern_id=pattern_id,
+                    size=size,
+                    material_notes=project.legacy_fabric_pending or "",
+                )
+            )
+            # One-time conversion for a previously empty legacy project.
+            project.legacy_fabric_pending = None
         self._db.commit()
         return filed
 
@@ -195,36 +205,51 @@ class ProjectService:
     def unfile_pattern(self, owner: User, project_id: int, pattern_id: int) -> None:
         """Take a pattern out of a project. The pattern itself is untouched.
 
-        That project's notes on the pattern are kept but stop showing, and come back
-        if the pattern is filed under the project again.
+        Its project-origin notes remain with the PDF and are visible across projects.
+        Its size and materials stay attached to this inactive filing.
         """
         self._projects.unfile(self.get_filed(owner, project_id, pattern_id))
         self._db.commit()
 
-    # --- Deleting a folder (Jacob's rule, 2026-10-28) --------------------------------
+    def update_materials(
+        self,
+        owner: User,
+        project_id: int,
+        pattern_id: int,
+        *,
+        material_notes: str,
+        materials: builtins.list[tuple[str, str | None, str | None]],
+    ) -> ProjectPattern:
+        """Atomically replace a pattern's materials while retaining its size."""
+        filed = self.get_filed(owner, project_id, pattern_id)
+        filed.material_notes = material_notes
+        filed.materials.clear()
+        for index, (name, quantity, unit) in enumerate(materials):
+            filed.materials.append(
+                ProjectMaterial(name=name, quantity=quantity, unit=unit, position=index)
+            )
+        self._db.commit()
+        return filed
+
+    # --- Deleting a folder (backlog item 11) -----------------------------------------
 
     def delete(self, owner: User, project_id: int) -> DeleteResult:
         """Move a folder and every folder inside it to Recently Deleted.
 
-        Each pattern in them goes to Recently Deleted too, unless it is also in a
-        project outside them; then it stays in her library and in that project.
+        Its patterns are never deleted with it: each one stays in her library, with
+        its clips, notes and drawings, and in any other project it is filed under.
+        The links to the deleted folders are kept, so restoring a folder puts its
+        patterns back in it.
         """
         project = self.get(owner, project_id)
         inside = self._projects.inside(owner.id, project.id, deleted_at=None)
         going = [project, *inside]
-        ids = [p.id for p in going]
+        kept = [p.title for p in self._projects.patterns_in(owner.id, [p.id for p in going])]
         now = utc_now()
-        result = DeleteResult(project=project, folders=len(inside))
-        for pattern in self._projects.patterns_in(owner.id, ids):
-            if self._projects.filed_elsewhere(pattern.id, ids):
-                result.kept.append(pattern.title)
-            else:
-                pattern.deleted_at = now
-                result.trashed.append(pattern.title)
         for folder in going:
             folder.deleted_at = now
         self._db.commit()
-        return result
+        return DeleteResult(project=project, folders=len(inside), kept=kept)
 
     def list_deleted(
         self, owner: User, *, sort: ProjectSort, page: int, page_size: int
@@ -243,8 +268,8 @@ class ProjectService:
         """Bring a deleted folder back, with the folders that were deleted with it.
 
         If the folder it was in is still deleted, it comes back at the top level.
-        Patterns that went to Recently Deleted with it are restored one by one from
-        there, and show in the folder again when they are.
+        Its patterns never left her library, so they show in it again at once (a
+        pattern she has since moved to Recently Deleted herself shows once restored).
         """
         if self._projects.get_for_owner(owner.id, project_id) is not None:
             raise ProjectNotDeletedError(
@@ -268,8 +293,8 @@ class ProjectService:
     def remove_expired(self, *, now: datetime | None = None) -> int:
         """The daily clean-up: remove every user's folders whose 30 days are up.
 
-        Their links to patterns and their project notes go with them; the patterns
-        do not. Returns how many were removed.
+        The patterns and their PDF notes survive; the folder's material planning
+        data is deleted with its expired associations. Returns how many were removed.
         """
         removed = self._projects.delete_expired(cutoff=_cutoff(now or utc_now()))
         self._db.commit()
@@ -288,9 +313,21 @@ class ProjectService:
             raise PatternAlreadyInProjectError(
                 f"Pattern {pattern_id} is already in project {to_project_id}."
             )
-        moved = self._projects.file(
-            ProjectPattern(project_id=to_project_id, pattern_id=pattern_id, size=filed.size)
-        )
+        destination = self._projects.get_any_filing(to_project_id, pattern_id)
+        if destination is not None:
+            destination.active = True
+            moved = destination
+        else:
+            target = self.get(owner, to_project_id)
+            moved = self._projects.file(
+                ProjectPattern(
+                    project_id=to_project_id,
+                    pattern_id=pattern_id,
+                    size=filed.size,
+                    material_notes=target.legacy_fabric_pending or "",
+                )
+            )
+            target.legacy_fabric_pending = None
         self._projects.unfile(filed)
         self._db.commit()
         return moved
@@ -319,11 +356,10 @@ class ProjectService:
         *,
         name: str,
         size: str | None,
-        fabric: str | None,
     ) -> ProjectPattern:
         """Start a project from the pattern page: a new project holding this pattern."""
         self._require_pattern(owner, pattern_id)
-        project = self._projects.add(Project(owner_id=owner.id, name=name, fabric=fabric))
+        project = self._projects.add(Project(owner_id=owner.id, name=name))
         filed = self._projects.file(
             ProjectPattern(project_id=project.id, pattern_id=pattern_id, size=size)
         )

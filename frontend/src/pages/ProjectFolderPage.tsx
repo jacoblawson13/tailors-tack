@@ -11,6 +11,7 @@ import { FolderTile } from "../components/FolderTile";
 import { NewProjectForm } from "../components/NewProjectForm";
 import { OutcomeLine } from "../components/Outcome";
 import { PatternTile } from "../components/PatternTile";
+import { PatternMaterialsEditor } from "../components/PatternMaterialsEditor";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -126,7 +127,7 @@ function FolderPage({ id }: { id: number }) {
               to={`/patterns/new?project=${String(here.id)}`}
               className="inline-flex min-h-11 items-center rounded-control border border-field bg-surface px-5 font-semibold text-ink hover:bg-wash"
             >
-              Upload a PDF here
+              Upload here
             </Link>
             {!adding && (
               <Button
@@ -142,9 +143,6 @@ function FolderPage({ id }: { id: number }) {
             )}
           </div>
         </div>
-        <p className="mt-1 text-sm break-words whitespace-pre-wrap text-muted">
-          <span className="font-medium">Fabric:</span> {here.fabric ?? "Not recorded"}
-        </p>
 
         {adding && (
           <div className="mt-6">
@@ -155,7 +153,7 @@ function FolderPage({ id }: { id: number }) {
                 setAdding(false);
                 folders.setOutcome({
                   ok: true,
-                  text: `Project “${created.name}” saved in “${here.name}”.`,
+                  text: `Folder “${created.name}” saved in “${here.name}”.`,
                 });
                 focusNext.current = "outcome";
               }}
@@ -236,8 +234,8 @@ function Contents({
       <div className="mt-6 rounded-card border border-dashed border-line p-8 text-center">
         <h2 className="text-lg font-semibold">This project is empty</h2>
         <p className="mt-2 text-muted">
-          Press Add from library to choose PDFs you already have, Upload a PDF here to add a new
-          one, or drag a pattern onto this folder.
+          Press Add from library to choose PDFs you already have, Upload here to add a new one, or
+          drag a pattern onto this folder.
         </p>
       </div>
     );
@@ -249,7 +247,7 @@ function Contents({
           <h2 className="mt-6 text-lg font-semibold">Folders</h2>
           <ul
             aria-label="Folders"
-            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
+            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
           >
             {subfolders.data.items.map((folder) => (
               <FolderTile
@@ -267,7 +265,7 @@ function Contents({
           <h2 className="mt-6 text-lg font-semibold">Files</h2>
           <ul
             aria-label="Files"
-            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
+            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
           >
             {patterns.data.items.map((filed) => (
               <PatternTile
@@ -282,7 +280,16 @@ function Contents({
                   { id: filed.pattern_id, title: filed.pattern_title, size: filed.size },
                   { id: projectId, name: projectName },
                 )}
-              />
+              >
+                <PatternMaterialsEditor
+                  key={`${String(filed.pattern_id)}:${JSON.stringify(filed.materials)}:${filed.material_notes}`}
+                  projectId={projectId}
+                  patternId={filed.pattern_id}
+                  projectName={projectName}
+                  materials={filed.materials}
+                  materialNotes={filed.material_notes}
+                />
+              </PatternTile>
             ))}
           </ul>
         </>

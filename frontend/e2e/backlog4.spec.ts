@@ -23,7 +23,7 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
     await page.getByLabel("Designer (optional)").fill(i === 0 ? "Elliott Makes" : "Studio North");
     await page.getByLabel(i === 0 ? "Casual" : "Formal", { exact: true }).check();
     await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
-    await page.getByRole("button", { name: "Upload PDF" }).click();
+    await page.getByRole("button", { name: "Upload" }).click();
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
   const patterns = await page.request.get("/api/v1/patterns");
@@ -44,6 +44,7 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
   }
 
   await page.goto(`/patterns/${String(a.id)}?view=clips`);
+  await page.getByRole("button", { name: "Whiteboard" }).click();
   await page.getByRole("button", { name: "Add Dress fabric to board" }).click();
   await page.getByRole("button", { name: "Dress fabric, page 1" }).click();
   await page.getByRole("button", { name: "Edit tags", exact: true }).click();
@@ -51,6 +52,7 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
   await page.getByRole("button", { name: "Save clip tags" }).click();
   await expect(page.getByText("Clip tags: Yardage", { exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Whiteboard" }).click();
   await page.getByRole("button", { name: "Dress fabric, page 1" }).click();
   await expect(page.getByText("Clip tags: Yardage", { exact: true })).toBeVisible();
 

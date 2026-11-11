@@ -646,11 +646,12 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 34. **Clip sidebar on the whiteboard** (off-backlog, asked for by Jacob on 2026-10-28; see "2026-10-28 — Clip sidebar on the whiteboard"). New clips now wait in a sidebar and only go on the board when she drags them there or presses "Add to board". Before, every clip appeared on the board by itself. Is she happy with that change?
 35. **Drawings in clips: snapshot or live** (bug fix asked for by Jacob on 2026-10-28; see "2026-10-28 — Drawings kept in clips"). A clip now keeps a copy of the drawn lines it covered when she made it, so erasing or drawing on the page later does not change the clip. Jacob chose this over a clip that always shows the page's current drawings. Is a frozen copy what she expects? Clips made before the fix show no drawings.
 36. **Projects hold patterns** (team change asked for by Franklin on 2026-10-28; see "2026-10-28 — Patterns filed under projects"). A project is now something she is making from one or more patterns, and a pattern can be filed under several projects, each at its own size. Before, a project was one make of one pattern. AT-7.1 to AT-7.8 need rewording to match. Is this what she wants?
-37. **Projects as folders** (Jira SCRUM-26, asked for by Jacob on 2026-10-28; see "2026-10-28 — Projects as folders"). This changes how Franklin's projects (PRs #27, #28, #35) look and work: projects are now Google Drive-style folders that can sit inside each other, patterns are dragged into them or assigned from a window, and deleting a folder sends the patterns that are only in it to Recently Deleted. Is this the flow she wants? Should a deleted folder's patterns really go to Recently Deleted, or stay in the library?
+37. **Projects as folders** (Jira SCRUM-26, asked for by Jacob on 2026-10-28; see "2026-10-28 — Projects as folders"). This changes how Franklin's projects (PRs #27, #28, #35) look and work: projects are now Google Drive-style folders that can sit inside each other, patterns are dragged into them or assigned from a window, and deleting a folder sends the patterns that are only in it to Recently Deleted. Is this the flow she wants? Should a deleted folder's patterns really go to Recently Deleted, or stay in the library? *(Second question answered by the team 2026-11-11, Franklin: they stay in the library. See "Backlog item 11: PDFs stay when a project is deleted". Confirm with her.)*
 38. **Several PDFs for one project** (product owner feedback relayed by Dr. Garrett, 2026-10-28: "she can't upload more than one PDF for a project even though she often needs to"; see "2026-10-29 — Editing a pattern's details and sizes"). A project can now hold many patterns, each its own PDF. If she means one pattern that comes as several files (for example instructions and pattern pieces) and should be treated as one item, that is not built. Jacob is asking Dr. Garrett which she means. *(Answered 2026-10-29 by the product owner, through Dr. Garrett: "instructions are usually separate from the pattern. Also there could be a printable pattern and a projector file that are separate." See "2026-10-29 — Several PDFs for one make".)* Is labelling each PDF and grouping them in a project folder enough, or does she want them shown as one item?
 39. **Notes always beside the PDF** (team change asked for by Jacob on 2026-10-29; see "2026-10-29 — Notes on both sides of the PDF"). This changes how notes (item 5) and project notes (item 7) look: they are always on show, project notes to the left of the PDF and pattern notes to the right, read-only until she turns on Edit notes. Before, she opened a Notes sidebar and chose a project with "Show its notes". Is this what she wants on her iPad, where only one list shows at a time?
 40. **Naming her own file types** (team change asked for by Jacob on 2026-10-29; see "2026-10-29 — Several PDFs for one make"). Choosing Other on a PDF lets her type a name such as "Fabric chart", which becomes its label and a choice for later uploads. Does the product owner want this, and are there types she would like offered from the start?
-41. **Photos become PDFs** (Sprint 3 feature 1, Jacob; see "2026-11-06 — Photos become PDFs"). Choosing several photos at once makes one PDF with a page per photo, in the order picked; only the PDF is kept. Each page is US Letter wide and as tall as the photo needs. Is one PDF the right result when she picks several photos, and is the page shape right for printing (feature 4)?
+41. **PDFs stay when a project is deleted** (backlog item 11, asked for by Franklin on 2026-11-11; see "Backlog item 11: PDFs stay when a project is deleted"). Deleting a project no longer sends the PDFs only in it to Recently Deleted; they all stay in her library. Is that what she wants? PDFs that went to Recently Deleted with a project before this change are brought back by migration `0021` (Franklin's choice, 2026-11-11); confirm she is happy to find them in her library again.
+42. **Photos become PDFs** (Sprint 3 feature 1, Jacob; see "2026-11-06 — Photos become PDFs"). Choosing several photos at once makes one PDF with a page per photo, in the order picked; only the PDF is kept. Each page is US Letter wide and as tall as the photo needs. Is one PDF the right result when she picks several photos, and is the page shape right for printing (feature 4)?
 
 ## 2026-10-29 — Several PDFs for one make
 
@@ -999,9 +1000,119 @@ Jacob, testing PR #37 on 2026-10-29: "the UI has gotten way too confusing". Thes
 
 **On the pattern page, Designer Tags and Projects fold away,** each to one line with its heading and a summary (the tags, or the project names), so the PDF starts near the top. Both start folded; this browser remembers whether she left each open (`localStorage`, per device). Alternative: always start folded. Not taken: someone working through a project would have to reopen it on every pattern.
 
+
+## 2026-11-10 — Mobile PDF gestures (Sprint 3 follow-up)
+
+**Two-finger movement remains available while Draw or Clip is active.** One finger belongs to the pen, eraser or clip selection. A second finger cancels that unfinished action, and no new one-finger action starts until all fingers lift. The reader manages two-finger pan and pinch through non-passive touch listeners, because a `touch-none` drawing surface cannot reliably hand an ongoing gesture to native scrolling halfway through it. Alternative: enable native panning on the drawing surface. Not taken: that would let one-finger scrolling compete with drawing.
+
+**Preview a pinch with a compositor transform and commit its zoom only on release.** The page stack keeps its original width and PDF bitmap while the fingers move; one scaled wrapper maintains horizontal/vertical scroll extent and the reader follows the touch midpoint. After release, React updates the stored zoom and PDF.js rerenders at the correct resolution once. Alternative: update React page widths on every `touchmove` and correct scroll in a layout effect. Not taken: changing all page sizes during the gesture caused jumping and flicker on mobile. Pure two-finger panning is handled through the same animation-frame path, without a React render per touch event.
+
+**Treat up to 3% change in finger spacing as panning, not a pinch.** Once an intentional pinch passes that threshold, its zoom remains continuous. Alternative: zoom on every tiny spacing change. Not taken: two fingers moving together naturally drift slightly apart, which made scrolling change the zoom unintentionally. The behavior still needs physical iPhone/iPad Safari verification before merging; jsdom gesture tests and Chromium emulation do not prove mobile Safari performance.
+
+## 2026-11-10 — PDF gesture stabilization and clip layout follow-up
+
+**Use a fixed gesture-start anchor and one compositor transform for two-finger movement.** During a pinch or two-finger pan, the PDF stack translates and scales relative to the geometry measured when the gesture began. Neither the scroll container dimensions nor the document scroll position are changed on each `touchmove`. On release, convert the final visual position to actual scrolling, and rerender the PDF only if the zoom changed. Alternative: resize a spacer and correct `scrollLeft`/`scrollBy` in each animation frame. Not taken: the independent scroll corrections and layout updates caused visible oscillation on mobile Safari. Keep one-finger pen, eraser, and clip capture unchanged. This still requires physical mobile Safari validation.
+
+**Default Clips to List on every opening, with a Whiteboard toggle.** The Product Owner clarification is that clips belong to the source pattern/PDF, not to an individual project. List View reads the existing clips API and opens basic clip details on selection. Whiteboard remains fully available and keeps all saved positions and sizes when hidden. Alternative: remember the last List/Whiteboard choice. Not taken: the user explicitly requested List View to open every time. Richer descriptions and editing controls in the shared clip details panel are a subsequent feature, not part of this UI patch.
+
+**Surface the active project's size directly under the reader's Project selector.** Reuse the existing `EditSizeDialog` and the existing per-pattern/per-project size API. Show the project selector even for a single associated project, because a reader needs to see which project the displayed size belongs to. Alternative: create a second size-editing API or make the displayed value editable without validation. Not taken: both would duplicate established behavior.
+
+
+## 2026-11-10 — Patch 2: Clip descriptions and PDF-owned notes
+
+**Supersedes the older Backlog 7 note-scope decisions above:** New PDF notes
+must be created with a selected project, but all notes are owned by their
+original PDF. Switching projects or unfiling a PDF never hides a note, and
+permanently deleting the origin project must not erase the note text.
+The two-column layout is retained: left shows notes originating from the
+currently selected project; right shows other projects' notes and legacy notes
+without recorded project information. On narrow screens these remain two tabs.
+Each note displays its project-of-creation name, rather than being reclassified
+as the new selected project's note when switched.
+
+**Migration 0019** snapshots the existing project name into
+`notes.origin_project_name`, leaves legacy null-origin notes intact, and changes
+the notes-to-project foreign key from cascade deletion to `ON DELETE SET NULL`.
+New notes get both a valid, filed project ID and its origin-name snapshot;
+old notes without an origin remain readable but cannot be newly created in
+that state. Offline notes remain readable and include their saved origin labels.
+
+Clips remain PDF-owned. A `TEXT NOT NULL` description on each clip defaults
+to empty text and has no application-specific character cap. The existing List
+and Whiteboard details share one editor; it autosaves after ~500 ms of idle typing
+or on blur, shows save progress/errors, and supports retry. The existing clip
+rectangle, annotations snapshot, title and board position are unaffected.
+
+The Fabric/materials replacement, project lifecycle checklist and PDF Splitter
+are separate follow-on workstreams and are not part of this patch.
+
+## 2026-11-10 — Patch 3: independent pattern materials and automatic offline library
+
+These decisions supersede earlier project-wide Fabric descriptions, hard-unfiling, and
+previously-opened-only offline-copy behavior above. They preserve older data; the
+historical notes in this document are not descriptions of the current API.
+
+**Every (project, PDF) pair has its own size, ordered materials and material notes.** A
+material's name is required; quantity and unit are independently optional free text.
+Both PDF reader and project folder edit the same API record. Material lists can be
+reordered; empty lists are allowed. Project-wide Fabric editing was retired.
+
+**Migration 0020 protects legacy Fabric values.** For a project with existing PDFs,
+its Fabric text becomes the material notes of *each* current association. For a
+project with no PDFs, the old text is held internally as `legacy_fabric_pending`
+and becomes the first association's notes when a PDF is filed or moved in. That
+pending value is not shown as an editable project-level Fabric field. Refiling an
+existing association does not overwrite its material notes.
+
+**Unfiling is reversible without showing inactive PDFs.** `project_patterns.active`
+controls active project membership, counts and searches. Unfiling sets it false;
+refiling restores the size, materials and notes for the exact project/PDF pair.
+Moving a PDF retains its old inactive association and restores an inactive
+association at the destination, if one exists. Deleting an expired project is
+separate from temporarily unfiling.
+
+**Offline library sync is automatic, incremental and lower priority than the PDF
+reader.** When the app is online and away from an active PDF reader, the shell
+fetches every page of the signed-in user's library, compares per-PDF opaque
+`file_revision` tokens and stores complete snapshots (PDF, notes, current project
+metadata). Unchanged PDF bytes are reused. The shell refreshes the catalog on
+subsequent checks, including removing PDFs deleted from the active library.
+The sync yields between items, uses a single download at a time and is cancelled
+whenever interactive PDF reading starts or the user signs out. A download failure,
+quota rejection or interrupted network must never mark the whole library ready
+or overwrite a complete previously saved PDF. The existing offline UI remains;
+only a small synchronization/incomplete status is added. Safari is not promised
+to continue bulk downloads after the app is closed, and browser eviction remains
+possible; ready is reported only after all currently listed PDFs are saved.
+
+**Team review** must explicitly describe the automatic account-wide offline
+behavior along with materials changes, since it changes storage and privacy.
+
+## Patch 4 — PDF Splitter (approved 2026-11-11)
+
+- The backend may add `pypdf` solely for extracting/writing PDF pages; source bytes are not rasterized.
+- Split either at ascending page boundaries or through explicit inclusive page ranges. Generated titles are `Original Title — Pages n-m`.
+- **Keep original:** source PDF, its project associations/materials and all its annotations remain unchanged; new PDFs begin unfiled and receive independent copies of all page-relevant notes, clips, drawing strokes and Whiteboard placements. Overlap and omissions are permitted.
+- **Replace original:** every original page must be included exactly once, with no gaps or overlap. Every output inherits active and previously unfiled project associations, size, material notes and independently editable structured materials. All page-relevant annotations and Whiteboard data are transferred with page-number remapping. Only after the outputs are saved and their metadata is successfully committed is the source moved to Recently Deleted; the source's bytes are preserved through the existing recovery window.
+- Failure while preparing outputs or committing metadata must leave the source available and clean up output files wherever possible. Account ownership and unique output titles are enforced server-side.
+
+## Backlog item 11: PDFs stay when a project is deleted
+
+Asked for by Franklin (2026-11-11): "When a project is deleted, its associated PDFs should automatically return to the main PDF library rather than being deleted." Acceptance tests are in *Acceptance Tests - Backlog Item 11.md* (AT-11.1 to AT-11.9). This replaces Jacob's rule in "Projects as folders" (2026-10-28), where a deleted folder sent each pattern that was in no other project to Recently Deleted, and answers the second question of follow-up 37 as a team call; follow-up 41 asks the product owner.
+
+**Deleting a project never deletes a PDF.** `POST /projects/{id}/delete` still moves the project and every folder inside it to Recently Deleted for 30 days, but no longer sets `deleted_at` on any pattern. A PDF that was only in that project is simply in no project now, which is how a PDF looks in My library after upload, so "return to the main library" needs no new state, column or migration. Alternative: move the PDFs into a named "Unfiled" folder. Not taken: My library already lists every PDF, filed or not, and nothing asked for such a folder.
+
+**The links to the deleted folders are kept, not unfiled.** A deleted folder already hides its links (its PDFs drop out of counts and lists because the folder is deleted), so restoring the folder within 30 days puts its PDFs back in it with their sizes and materials (AT-11.6). Alternative: set `project_patterns.active` false when the folder is deleted. Not taken: restore would then have to guess which links to turn back on, and links unfiled by hand before the delete would come back too. After 30 days the daily clean-up removes the folder and its links (and their size and materials, which belong to that project, clarification 2) as before; the PDFs are not touched.
+
+**The delete answer lists every PDF that was in the folders as `kept_patterns`; `trashed_patterns` is removed.** It would always be empty now, and a field that is always empty invites a screen to show it. Alternative: keep it, always empty, for compatibility. Not taken: the only client is our frontend, which is regenerated from the OpenAPI schema in the same change. The repository's `filed_elsewhere` query had no other use and is removed.
+
+**Wording.** The confirmation says "The PDFs in it are not deleted: they stay in your library, with their clips, notes and drawings", and the message after names them: "Deleted “Sewing”. “Chloe Dress” and “A-line Skirt” are still in your library." The Deleted projects list on Recently Deleted no longer says to restore a project's patterns separately.
+
+**PDFs that an older project delete sent to Recently Deleted come back (Franklin's choice on the decision card, 2026-11-11).** Migration `0021` restores each pattern that is still within its 30 days and is filed under one of her projects whose `deleted_at` is exactly its own: the old rule set both in one transaction, so the match is exact, and a PDF she deleted herself (its own time) is not touched. A PDF whose title is now used by another PDF in her library stays in Recently Deleted, where Restore asks for a new title, since each title is allowed once; if two such PDFs share a title, the more recently deleted one comes back. Downgrade does nothing, because sending them back would have them deleted in 30 days. Alternatives on the card: leave them for her to restore, or ask the product owner first. Not taken: they would be deleted for good once their 30 days were up.
+
 ## 2026-11-06 — Photos become PDFs
 
-Sprint 3 feature 1 (Jacob): "Automatically convert image files to PDF format upon upload." Jacob answered the open questions on 2026-11-06: several photos chosen at once become **one PDF, a page per photo** ("it will blend them all together into one long pdf"), and **only the PDF is kept**, not the photos. Follow-up 41 asks the product owner.
+Sprint 3 feature 1 (Jacob): "Automatically convert image files to PDF format upon upload." Jacob answered the open questions on 2026-11-06: several photos chosen at once become **one PDF, a page per photo** ("it will blend them all together into one long pdf"), and **only the PDF is kept**, not the photos. Follow-up 42 asks the product owner.
 
 **The server converts, not the browser.** The upload endpoint takes JPG, PNG and HEIC as well as PDF, and the service turns photos into one PDF before storing it; the rest of the app only ever sees a PDF. Alternative: convert in the browser. Not taken: Chrome and Firefox cannot decode HEIC without a large WebAssembly add-on, so the result would differ by browser, and the conversion would be untested by pytest.
 

@@ -1,15 +1,22 @@
-import { useRef, useState, type PointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
 import type { Stroke } from "../api/client";
 import { errorMessage } from "../api/client";
-import { useDrawStroke, useEraseStroke, useStrokes } from "../api/queries";
-import { extendLine, pathBetween, toPoint, touchesLine, type Point } from "../lib/strokes";
+import { useBatchEditStrokes, useDrawStroke, useStrokes } from "../api/queries";
+import { partialErase } from "../lib/partialErase";
+import { samplePdfColor } from "../lib/pdfColorSample";
+import { extendLine, pathBetween, toPoint, type Point } from "../lib/strokes";
 import { Button } from "./Button";
 
 export type MarkupTool = "pen" | "eraser";
-
-// The eraser reaches this far around the pointer, in screen pixels: about a fingertip.
-const ERASER_RADIUS_PX = 12;
 
 /** A line drawn but not yet saved. Shown at once so drawing never feels laggy. */
 interface Draft {
@@ -31,13 +38,26 @@ interface MarkupLayerProps {
   color: string;
   /** Pen thickness as a fraction of the page's width. */
   width: number;
+  /** Eraser radius, in screen pixels, independent of the pen thickness. */
+  eraserRadius: number;
+  /** Explicit eyedropper: sample the PDF on the next tap instead of drawing. */
+  sampleColorOnTap: boolean;
+  /** A PDF color was sampled with a tap or long press. */
+  onColorSampled: (color: string) => void;
+  /** Shared across all pages so a second finger cancels an unfinished mark. */
+  navigation: RefObject<{ active: boolean; version: number }>;
+  gestureVersion: number;
   hintId: string;
   /** A line was drawn and saved. */
   onDrawn: (stroke: Stroke) => void;
   /** One sweep of the eraser removed these lines. */
-  onErased: (strokes: Stroke[]) => void;
+  onErased: (removed: Stroke[], added: Stroke[]) => void;
   /** Saving a line or erasing one failed. */
   onError: (message: string) => void;
+  /** Reserve the reader-wide edit lock before touching a page. */
+  beginEdit: () => boolean;
+  /** Release it when the gesture is cancelled or the server finishes. */
+  endEdit: () => void;
 }
 
 /**
@@ -53,14 +73,21 @@ export function MarkupLayer({
   tool,
   color,
   width,
+  eraserRadius,
+  sampleColorOnTap,
+  onColorSampled,
+  navigation,
+  gestureVersion,
   hintId,
   onDrawn,
   onErased,
   onError,
+  beginEdit,
+  endEdit,
 }: MarkupLayerProps) {
   const strokes = useStrokes(patternId, pageNumber, near);
   const drawStroke = useDrawStroke(patternId);
-  const eraseStroke = useEraseStroke(patternId);
+  const batchEdit = useBatchEditStrokes(patternId);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const nextKey = useRef(0);
   // The line under the pen right now. A ref as well as state, so letting go always
@@ -68,15 +95,70 @@ export function MarkupLayer({
   const live = useRef<Draft | null>(null);
   // One pointer draws at a time; a resting palm or a second finger is ignored.
   const activePointer = useRef<number | null>(null);
-  // Where the eraser was at the last report, to fill in the path from there.
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdStart = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    target: HTMLDivElement;
+  } | null>(null);
+  const sampledOnPress = useRef(false);
+  const beganAtVersion = useRef(0);
+  // All eraser marks commit as one atomic edit on release, never mid-pinch.
+  const erasePath = useRef<Point[]>([]);
   const lastEraserPoint = useRef<Point | null>(null);
-  // The lines this sweep of the eraser has removed so far, and their saves.
-  const sweep = useRef<{ ids: Set<number>; erasing: Promise<Stroke | null>[] }>({
-    ids: new Set(),
-    erasing: [],
-  });
+  const savingEraser = useRef(false);
+  const editHeld = useRef(false);
+  const releaseHeldEdit = useCallback(() => {
+    if (!editHeld.current) return;
+    editHeld.current = false;
+    endEdit();
+  }, [endEdit]);
+  // A stroke is only written to the server when the finger/mouse is released.
+  // This preview renders the surviving fragments immediately during a sweep.
+  const eraseSource = useRef<Stroke[]>([]);
+  const erasePreviewRef = useRef<Map<number, Point[][]> | null>(null);
+  const [erasePreview, setErasePreview] = useState<Map<number, Point[][]> | null>(null);
+  const eraseProblem = useRef<string | null>(null);
+  const [eraserCursor, setEraserCursor] = useState<{
+    at: Point;
+    radius: number;
+  } | null>(null);
 
   const saved = strokes.data ?? [];
+
+  function clearHoldTimer() {
+    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    holdStart.current = null;
+  }
+
+  useEffect(() => {
+    return () => {
+      if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+      // A page can unmount during an unfinished gesture. Don't strand the
+      // reader-wide lock; server writes release it in their promise.finally.
+      releaseHeldEdit();
+    };
+  }, [releaseHeldEdit]);
+
+  function samplePageAt(target: HTMLDivElement, x: number, y: number) {
+    const canvas =
+      target.closest("figure")?.querySelector<HTMLCanvasElement>("canvas[data-pdf-page-canvas]") ??
+      null;
+    const sampled = samplePdfColor(canvas, x, y);
+    if (sampled === null) {
+      onError("That PDF colour is unavailable. Try again after the page finishes loading.");
+    } else {
+      onColorSampled(sampled);
+    }
+  }
+
+  function cancelDraft() {
+    const dropped = live.current;
+    live.current = null;
+    if (dropped) setDrafts((all) => all.filter((draft) => draft.key !== dropped.key));
+  }
 
   /** Every position the pointer passed through since the last event: smoother Pencil lines. */
   function pointsOf(event: PointerEvent<HTMLDivElement>): Point[] {
@@ -96,65 +178,178 @@ export function MarkupLayer({
     return { width: w, height: h };
   }
 
-  function eraseAt(reported: Point[], size: { width: number; height: number }) {
-    const points: Point[] = [];
+  function collectEraserPoints(reported: Point[], size: { width: number; height: number }) {
+    const nextPoints: Point[] = [];
     for (const point of reported) {
       const from = lastEraserPoint.current;
-      points.push(...(from ? pathBetween(from, point, ERASER_RADIUS_PX / 2, size) : [point]));
+      const between = from
+        ? pathBetween(from, point, Math.max(1, eraserRadius / 2), size)
+        : [point];
+      erasePath.current.push(...between);
+      nextPoints.push(...between);
       lastEraserPoint.current = point;
     }
-    for (const stroke of saved) {
-      if (sweep.current.ids.has(stroke.id)) continue;
-      const line = { points: stroke.points as Point[], width: stroke.width };
-      if (!points.some((at) => touchesLine(at, ERASER_RADIUS_PX, line, size))) continue;
-      sweep.current.ids.add(stroke.id);
-      sweep.current.erasing.push(
-        eraseStroke.mutateAsync(stroke).then(
-          () => stroke,
-          (error: unknown) => {
-            onError(`That line wasn’t erased. ${errorMessage(error)}`);
-            return null;
-          },
-        ),
+    const last = reported.at(-1);
+    if (last && size.width > 0) {
+      setEraserCursor({ at: last, radius: (eraserRadius * shape.width) / size.width });
+    }
+    if (nextPoints.length === 0 || eraseProblem.current) return;
+
+    // Work from the *previously displayed fragments*, not the original lines.
+    // Only the new portion of this sweep is processed, so a long drag does not
+    // recalculate the whole path on every pointer move.
+    const next = new Map(erasePreviewRef.current ?? []);
+    try {
+      for (const stroke of eraseSource.current) {
+        const current = next.get(stroke.id) ?? [stroke.points as Point[]];
+        let touched = false;
+        const remaining: Point[][] = [];
+
+        for (const fragment of current) {
+          const result = partialErase(fragment, stroke.width, nextPoints, eraserRadius, size);
+
+          if (result === null) {
+            remaining.push(fragment);
+          } else {
+            touched = true;
+            remaining.push(...result);
+          }
+        }
+
+        if (touched) {
+          next.set(stroke.id, remaining);
+        }
+      }
+      const survivingCount = Array.from(next.values()).reduce(
+        (total, fragments) => total + fragments.length,
+        0,
       );
+      if (next.size > 100 || survivingCount > 100) {
+        throw new Error("That erase affects too many pieces. Try a shorter sweep.");
+      }
+      erasePreviewRef.current = next;
+      setErasePreview(next);
+    } catch (error) {
+      eraseProblem.current =
+        error instanceof Error ? error.message : "Couldn't calculate that erase.";
+      erasePreviewRef.current = null;
+      setErasePreview(null);
     }
   }
 
-  function finishSweep() {
+  const discardEraserPreview = useCallback(() => {
+    releaseHeldEdit();
+    eraseSource.current = [];
+    erasePath.current = [];
     lastEraserPoint.current = null;
-    const { erasing } = sweep.current;
-    sweep.current = { ids: new Set(), erasing: [] };
-    if (erasing.length === 0) return;
-    void Promise.all(erasing).then((results) => {
-      const erased = results.filter((s): s is Stroke => s !== null);
-      if (erased.length > 0) onErased(erased);
-    });
+    eraseProblem.current = null;
+    erasePreviewRef.current = null;
+    setErasePreview(null);
+    setEraserCursor(null);
+  }, [releaseHeldEdit]);
+
+  function finishEraser() {
+    const path = erasePath.current;
+    const preview = erasePreviewRef.current;
+    const problem = eraseProblem.current;
+    erasePath.current = [];
+    lastEraserPoint.current = null;
+    setEraserCursor(null);
+    if (problem) {
+      onError(problem);
+      discardEraserPreview();
+      return;
+    }
+    if (path.length === 0 || !preview || preview.size === 0) {
+      discardEraserPreview();
+      return;
+    }
+    const removed = eraseSource.current.filter((stroke) => preview.has(stroke.id));
+    const create = removed.flatMap((stroke) =>
+      (preview.get(stroke.id) ?? []).map((points) => ({
+        page_number: stroke.page_number,
+        points,
+        color: stroke.color,
+        width: stroke.width,
+      })),
+    );
+    // Keep the exact preview visible until the API either commits the fragments
+    // or fails. The mutation updates the query cache before its success callback.
+    savingEraser.current = true;
+    editHeld.current = false; // The lock stays held until the API settles.
+    void batchEdit
+      .mutateAsync({ erase_ids: removed.map((stroke) => stroke.id), create })
+      .then((result) => {
+        discardEraserPreview();
+        onErased(removed, result.created);
+      })
+      .catch((error: unknown) => {
+        discardEraserPreview();
+        onError(`That line wasn’t erased. ${errorMessage(error)}`);
+      })
+      .finally(() => {
+        savingEraser.current = false;
+        endEdit();
+      });
   }
+
+  const abandonMark = useCallback(() => {
+    activePointer.current = null;
+    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    holdStart.current = null;
+    sampledOnPress.current = false;
+    const dropped = live.current;
+    live.current = null;
+    discardEraserPreview();
+    if (dropped) setDrafts((all) => all.filter((draft) => draft.key !== dropped.key));
+  }, [discardEraserPreview]);
+
+  useLayoutEffect(() => {
+    if (activePointer.current !== null && beganAtVersion.current < gestureVersion) abandonMark();
+  }, [gestureVersion, abandonMark]);
 
   function finishLine() {
     const draft = live.current;
     live.current = null;
-    if (!draft) return;
-    drawStroke.mutate(
-      { page_number: pageNumber, points: draft.points, color: draft.color, width: draft.width },
-      {
-        onSuccess: (stroke) => {
-          onDrawn(stroke);
-        },
-        onError: (error) => {
-          onError(`That line wasn’t saved. ${errorMessage(error)}`);
-        },
-        onSettled: () => {
-          setDrafts((all) => all.filter((d) => d.key !== draft.key));
-        },
-      },
-    );
+    if (!draft) {
+      releaseHeldEdit();
+      return;
+    }
+    editHeld.current = false; // Keep the lock through the response, not just pointer-up.
+    void drawStroke
+      .mutateAsync({
+        page_number: pageNumber,
+        points: draft.points,
+        color: draft.color,
+        width: draft.width,
+      })
+      .then(onDrawn)
+      .catch((error: unknown) => {
+        onError(`That line wasn’t saved. ${errorMessage(error)}`);
+      })
+      .finally(() => {
+        setDrafts((all) => all.filter((d) => d.key !== draft.key));
+        endEdit();
+      });
   }
 
-  const lineCount = saved.length;
+  // The stored strokes are not changed until the backend accepts the edit.
+  // During a drag, display only surviving pieces plus untouched strokes.
+  const displayed = saved.flatMap((stroke) => {
+    const pieces = erasePreview?.get(stroke.id);
+    const fragments = pieces ?? [stroke.points as Point[]];
+    return fragments.map((points, index) => ({
+      key: `${String(stroke.id)}-${String(index)}`,
+      points,
+      color: stroke.color,
+      width: stroke.width,
+    }));
+  });
+  const lineCount = displayed.length;
   return (
     <>
-      {(lineCount > 0 || drafts.length > 0) && (
+      {(lineCount > 0 || drafts.length > 0 || eraserCursor !== null) && (
         <svg
           role="img"
           aria-label={`Drawings on page ${String(pageNumber)}: ${String(lineCount)} ${
@@ -163,10 +358,10 @@ export function MarkupLayer({
           viewBox={`0 0 ${String(shape.width)} ${String(shape.height)}`}
           className="pointer-events-none absolute inset-0 h-full w-full"
         >
-          {saved.map((stroke) => (
+          {displayed.map((stroke) => (
             <Line
-              key={stroke.id}
-              points={stroke.points as Point[]}
+              key={stroke.key}
+              points={stroke.points}
               color={stroke.color}
               width={stroke.width}
               shape={shape}
@@ -181,6 +376,19 @@ export function MarkupLayer({
               shape={shape}
             />
           ))}
+          {tool === "eraser" && eraserCursor && (
+            <circle
+              data-testid="eraser-brush-outline"
+              cx={eraserCursor.at[0] * shape.width}
+              cy={eraserCursor.at[1] * shape.height}
+              r={eraserCursor.radius}
+              fill="white"
+              fillOpacity="0.12"
+              stroke="currentColor"
+              strokeOpacity="0.65"
+              strokeWidth={Math.max(shape.width / 500, 0.5)}
+            />
+          )}
         </svg>
       )}
       {strokes.isError && (
@@ -204,31 +412,78 @@ export function MarkupLayer({
           role="application"
           aria-label={`${tool === "pen" ? "Draw" : "Erase"} on page ${String(pageNumber)}`}
           aria-describedby={hintId}
-          // touch-none: a finger or Pencil draws instead of scrolling (the side bar scrolls).
+          // A single finger draws. Two fingers are handled by the reader viewport,
+          // which cancels the current mark before zooming or panning.
           className={`absolute inset-0 touch-none select-none ${
             tool === "pen" ? "cursor-crosshair" : "cursor-cell"
           }`}
           onPointerDown={(event) => {
-            if (activePointer.current !== null) return;
+            if (activePointer.current !== null || navigation.current.active || savingEraser.current)
+              return;
             if (event.pointerType === "mouse" && event.button !== 0) return;
             const points = pointsOf(event);
             if (points.length === 0) return;
+            if (!(tool === "pen" && sampleColorOnTap)) {
+              if (!beginEdit()) return;
+              editHeld.current = true;
+            }
             event.currentTarget.setPointerCapture(event.pointerId);
             activePointer.current = event.pointerId;
+            sampledOnPress.current = false;
+            beganAtVersion.current = navigation.current.version;
+            if (tool === "pen" && sampleColorOnTap) {
+              sampledOnPress.current = true;
+              samplePageAt(event.currentTarget, event.clientX, event.clientY);
+              return;
+            }
             if (tool === "eraser") {
-              eraseAt(points, screenSize(event));
+              eraseSource.current = saved.slice();
+              erasePreviewRef.current = null;
+              eraseProblem.current = null;
+              collectEraserPoints(points, screenSize(event));
               return;
             }
             const draft = { key: nextKey.current++, points: points.slice(0, 1), color, width };
             live.current = draft;
             setDrafts((all) => [...all, draft]);
+            // Holding a still pointer samples the *underlying PDF canvas*. A drag
+            // immediately cancels the timer and behaves as an ordinary pen stroke.
+            holdStart.current = {
+              pointerId: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              target: event.currentTarget,
+            };
+            holdTimer.current = setTimeout(() => {
+              const origin = holdStart.current;
+              if (
+                !origin ||
+                activePointer.current !== origin.pointerId ||
+                navigation.current.active
+              )
+                return;
+              sampledOnPress.current = true;
+              clearHoldTimer();
+              cancelDraft();
+              releaseHeldEdit();
+              samplePageAt(origin.target, origin.x, origin.y);
+            }, 1000);
           }}
           onPointerMove={(event) => {
             if (event.pointerId !== activePointer.current) return;
+            if (navigation.current.version !== beganAtVersion.current) {
+              abandonMark();
+              return;
+            }
+            if (sampledOnPress.current) return;
+            const hold = holdStart.current;
+            if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 8) {
+              clearHoldTimer();
+            }
             const points = pointsOf(event);
             const size = screenSize(event);
             if (tool === "eraser") {
-              eraseAt(points, size);
+              collectEraserPoints(points, size);
               return;
             }
             const current = live.current;
@@ -244,13 +499,26 @@ export function MarkupLayer({
           }}
           onPointerUp={(event) => {
             if (event.pointerId !== activePointer.current) return;
+            if (navigation.current.version !== beganAtVersion.current) {
+              abandonMark();
+              return;
+            }
+            // Explicit eyedropper taps and long presses never save a dot.
+            clearHoldTimer();
+            if (sampledOnPress.current) {
+              sampledOnPress.current = false;
+              activePointer.current = null;
+              releaseHeldEdit();
+              return;
+            }
             // Pointer-up can contain the last position after Safari drops the last move.
             // Add it before saving so fast or short Pencil strokes are not shortened.
             const points = pointsOf(event);
             activePointer.current = null;
             if (tool === "eraser") {
-              eraseAt(points, screenSize(event));
-              finishSweep();
+              const size = screenSize(event);
+              collectEraserPoints(points, size);
+              finishEraser();
             } else if (live.current) {
               const size = screenSize(event);
               const extended = points.reduce(
@@ -269,22 +537,30 @@ export function MarkupLayer({
               finishLine();
             } else {
               activePointer.current = null;
+              releaseHeldEdit();
             }
           }}
           onPointerCancel={(event) => {
             // The browser took the pointer away (a system gesture): drop the line.
             if (event.pointerId !== activePointer.current) return;
-            activePointer.current = null;
-            const dropped = live.current;
-            live.current = null;
-            if (tool === "eraser") finishSweep();
-            else if (dropped) setDrafts((all) => all.filter((d) => d.key !== dropped.key));
+            // A cancelled finger gesture must never erase or save a partial line.
+            abandonMark();
           }}
           onLostPointerCapture={(event) => {
             // Safari can release capture before delivering a final pointer-up event.
             if (event.pointerId !== activePointer.current) return;
+            if (navigation.current.version !== beganAtVersion.current) {
+              abandonMark();
+              return;
+            }
             activePointer.current = null;
-            if (tool === "eraser") finishSweep();
+            clearHoldTimer();
+            if (sampledOnPress.current) {
+              sampledOnPress.current = false;
+              releaseHeldEdit();
+              return;
+            }
+            if (tool === "eraser") finishEraser();
             else finishLine();
           }}
         />

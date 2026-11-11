@@ -8,12 +8,11 @@ Deleted notes are invisible to every read.
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
-from app.models.project import Project, ProjectPattern
 
 
 @dataclass(frozen=True)
@@ -37,20 +36,11 @@ def _order_by(sort: NoteSort) -> list[ColumnElement[Any]]:
 
 
 def _visible_to(owner_id: int, pattern_id: int) -> list[ColumnElement[bool]]:
-    # A project note shows only while its pattern is filed under its project and
-    # the project is not in Recently Deleted. Taking the pattern out, or deleting the
-    # project, hides the note; filing it again or restoring the project brings it back.
-    still_filed = exists().where(
-        ProjectPattern.project_id == Note.project_id,
-        ProjectPattern.pattern_id == Note.pattern_id,
-        Project.id == Note.project_id,
-        Project.deleted_at.is_(None),
-    )
+    # Notes follow their original PDF even after the originating project is removed.
     return [
         Note.pattern_id == pattern_id,
         Pattern.owner_id == owner_id,
         Note.is_deleted.is_(False),
-        or_(Note.project_id.is_(None), still_filed),
     ]
 
 

@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta
 from enum import StrEnum
 
@@ -75,6 +76,11 @@ class Pattern(Base):
             postgresql_where=text("deleted_at IS NULL"),
         ),
     )
+
+    @property
+    def file_revision(self) -> str:
+        """An opaque, non-secret change token for the immutable PDF Blob."""
+        return hashlib.sha256(self.file_key.encode("utf-8")).hexdigest()
 
     @property
     def purge_at(self) -> datetime | None:

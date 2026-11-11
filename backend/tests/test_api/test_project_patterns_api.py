@@ -13,7 +13,6 @@ PROJECTS = "/api/v1/projects"
 PROJECT_FIELDS = {
     "id",
     "name",
-    "fabric",
     "parent_id",
     "pattern_count",
     "folder_count",
@@ -28,6 +27,8 @@ FILED_FIELDS = {
     "pattern_kind",
     "pattern_kind_name",
     "size",
+    "material_notes",
+    "materials",
     "created_at",
 }
 
@@ -40,9 +41,11 @@ async def dress_id(client: httpx.AsyncClient) -> int:
 
 
 async def _project(
-    client: httpx.AsyncClient, name: str = "Summer outfit", fabric: str | None = "Linen"
+    client: httpx.AsyncClient, name: str = "Summer outfit", fabric: str | None = None
 ) -> dict[str, object]:
-    response = await client.post(PROJECTS, json={"name": name, "fabric": fabric})
+    # `fabric` is accepted by this test helper only to exercise old call sites;
+    # the current API has project-specific materials rather than project Fabric.
+    response = await client.post(PROJECTS, json={"name": name})
     assert response.status_code == 201
     data: dict[str, object] = response.json()
     return data
@@ -63,12 +66,12 @@ async def _switch_to_new_user(client: httpx.AsyncClient) -> None:
 async def test_create_returns_201_with_location_and_project(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
-    response = await client.post(PROJECTS, json={"name": "  Summer outfit ", "fabric": ""})
+    response = await client.post(PROJECTS, json={"name": "  Summer outfit "})
 
     assert response.status_code == 201
     data = response.json()
     assert set(data) == PROJECT_FIELDS
-    assert (data["name"], data["fabric"]) == ("Summer outfit", None)
+    assert data["name"] == "Summer outfit"
     assert response.headers["location"] == f"{PROJECTS}/{data['id']}"
 
 
@@ -97,8 +100,8 @@ async def test_create_when_signed_out_returns_401(client: httpx.AsyncClient) -> 
 async def test_list_returns_her_projects_in_the_standard_envelope(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
-    await _project(client, name="Linen dress", fabric="Linen")
-    await _project(client, name="Wool coat", fabric="Melton wool")
+    await _project(client, name="Linen dress")
+    await _project(client, name="Wool coat")
 
     response = await client.get(PROJECTS, params={"q": "wool", "sort": "-name"})
 
@@ -284,23 +287,35 @@ async def test_unfiling_a_pattern_not_in_the_project_returns_404(
     assert response.json()["code"] == "pattern_not_in_project"
 
 
-async def test_a_project_note_hides_while_unfiled_and_returns_when_filed_again(
+async def test_a_project_note_remains_visible_when_unfiled_and_refiled(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     project = await _project(client)
-    await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
+    filed = await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
+    assert filed.status_code == 201
     notes = f"/api/v1/patterns/{dress_id}/notes"
-    await client.post(
+    created = await client.post(
         notes, json={"page_number": 1, "body": "Project note", "project_id": project["id"]}
     )
+    assert created.status_code == 201
+    original = created.json()
+    assert original["origin_project_name"] == "Summer outfit"
 
-    await client.delete(f"{_patterns(project['id'])}/{dress_id}")
-    while_out = (await client.get(notes)).json()["items"]
-    await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
-    back_in = (await client.get(notes)).json()["items"]
+    unfiled = await client.delete(f"{_patterns(project['id'])}/{dress_id}")
+    assert unfiled.status_code == 204
+    while_out = (await client.get(notes)).json()
+    assert while_out["total"] == 1
+    assert [
+        (n["id"], n["body"], n["project_id"], n["origin_project_name"]) for n in while_out["items"]
+    ] == [(original["id"], "Project note", project["id"], "Summer outfit")]
 
-    assert while_out == []
-    assert [n["body"] for n in back_in] == ["Project note"]
+    refiled = await client.post(_patterns(project["id"]), json={"pattern_id": dress_id})
+    assert refiled.status_code == 201
+    back_in = (await client.get(notes)).json()
+    assert back_in["total"] == 1
+    assert [
+        (n["id"], n["body"], n["project_id"], n["origin_project_name"]) for n in back_in["items"]
+    ] == [(original["id"], "Project note", project["id"], "Summer outfit")]
 
 
 # --- Privacy (AT-7.8) -----------------------------------------------------------------

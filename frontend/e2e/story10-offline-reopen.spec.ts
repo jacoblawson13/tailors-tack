@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { createNoteProject } from "./fixtures/noteProject";
+
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -59,7 +61,7 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
-  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const response = await page.request.get("/api/v1/patterns");
@@ -68,11 +70,12 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   const pattern = items.find((item) => item.title === title);
   if (!pattern) throw new Error("Newly uploaded PDF not found in the online library.");
 
+  await createNoteProject(page, pattern.id);
   await page.goto(`/patterns/${String(pattern.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.getByRole("button", { name: "Edit notes" }).click();
-  await page.getByRole("button", { name: "Add a pattern note" }).click();
-  await page.getByLabel("New pattern note for page 1").fill(noteBody);
+  await page.getByRole("button", { name: "Add a note for Test sewing project" }).click();
+  await page.getByLabel("New note for Test sewing project, page 1").fill(noteBody);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(noteBody)).toBeVisible();
 
@@ -114,9 +117,14 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   // Notes are always on show; offline there is no Edit notes button.
   await expect(reopened.getByRole("button", { name: "Edit notes" })).toHaveCount(0);
   await expect(reopened.getByText(noteBody)).toBeVisible();
-  await expect(reopened.getByText("Notes are read-only while offline.")).toBeVisible();
+  const offlineNotices = reopened.getByText("Notes are read-only while offline.");
+
+  await expect(offlineNotices).toHaveCount(2);
+  await expect(offlineNotices.filter({ visible: true }).first()).toBeVisible();
   await expect(reopened.getByRole("navigation", { name: "Main" })).toContainText("Offline");
-  await expect(reopened.getByRole("button", { name: "Add a pattern note" })).toHaveCount(0);
+  await expect(
+    reopened.getByRole("button", { name: "Add a note for Test sewing project" }),
+  ).toHaveCount(0);
   await expect(reopened.getByRole("button", { name: "Draw" })).toHaveCount(0);
   await context.setOffline(false);
 });

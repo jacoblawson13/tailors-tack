@@ -14,7 +14,7 @@ from tests.conftest import sign_up, upload
 
 pytestmark = pytest.mark.anyio
 
-PROJECT_FIELDS = {"id", "pattern_id", "name", "size", "fabric", "created_at"}
+PROJECT_FIELDS = {"id", "pattern_id", "name", "size", "material_notes", "materials", "created_at"}
 
 
 @pytest.fixture
@@ -39,9 +39,7 @@ async def _create(
     size: str | None = "12",
     fabric: str | None = "Washed linen, olive",
 ) -> httpx.Response:
-    return await client.post(
-        _projects(pattern_id), json={"name": name, "size": size, "fabric": fabric}
-    )
+    return await client.post(_projects(pattern_id), json={"name": name, "size": size})
 
 
 async def _note(
@@ -75,12 +73,13 @@ async def test_create_returns_201_with_location_and_project(
     data = response.json()
     assert set(data) == PROJECT_FIELDS
     assert response.headers["location"] == f"{_projects(pattern_id)}/{data['id']}"
-    assert (data["pattern_id"], data["name"], data["size"], data["fabric"]) == (
-        pattern_id,
-        "Linen dress",
-        "12",
-        "Washed linen, olive",
-    )
+    assert (
+        data["pattern_id"],
+        data["name"],
+        data["size"],
+        data["material_notes"],
+        data["materials"],
+    ) == (pattern_id, "Linen dress", "12", "", [])
 
 
 async def test_create_with_blank_size_and_fabric_stores_them_as_not_recorded(
@@ -89,7 +88,7 @@ async def test_create_with_blank_size_and_fabric_stores_them_as_not_recorded(
     response = await _create(client, pattern_id, size="   ", fabric=None)
 
     assert response.status_code == 201
-    assert (response.json()["size"], response.json()["fabric"]) == (None, None)
+    assert (response.json()["size"], response.json()["material_notes"]) == (None, "")
 
 
 @pytest.mark.parametrize(
@@ -100,7 +99,7 @@ async def test_create_with_blank_size_and_fabric_stores_them_as_not_recorded(
         ({"name": "x" * 201}, "name"),
         ({}, "name"),
         ({"name": "Dress", "size": "x" * 101}, "size"),
-        ({"name": "Dress", "fabric": "x" * 1001}, "fabric"),
+        ({"name": "Dress", "fabric": "old project-wide field"}, "fabric"),
     ],
 )
 async def test_create_refuses_bad_input_with_422(
@@ -147,9 +146,9 @@ async def test_several_makes_of_one_pattern_are_separate_records(
     data = response.json()
     assert set(data) == {"items", "total", "page", "page_size"}
     assert (data["total"], data["page"], data["page_size"]) == (2, 1, 25)
-    assert [(p["id"], p["size"], p["fabric"]) for p in data["items"]] == [
-        (first["id"], "12", "Linen"),
-        (second["id"], "14", "Silk"),
+    assert [(p["id"], p["size"], p["material_notes"]) for p in data["items"]] == [
+        (first["id"], "12", ""),
+        (second["id"], "14", ""),
     ]
 
 
@@ -168,14 +167,14 @@ async def test_list_keeps_projects_with_their_own_pattern(
 
 
 async def test_list_supports_q_sort_and_paging(client: httpx.AsyncClient, pattern_id: int) -> None:
-    await _create(client, pattern_id, name="Bravo", fabric="Cotton lawn")
-    await _create(client, pattern_id, name="alpha", fabric="Linen")
-    await _create(client, pattern_id, name="Charlie", fabric="Cotton poplin")
+    await _create(client, pattern_id, name="Bravo Cotton")
+    await _create(client, pattern_id, name="alpha")
+    await _create(client, pattern_id, name="Charlie Cotton")
 
     found = await client.get(_projects(pattern_id), params={"q": "COTTON", "sort": "-name"})
     paged = await client.get(_projects(pattern_id), params={"sort": "name", "page_size": 1})
 
-    assert [p["name"] for p in found.json()["items"]] == ["Charlie", "Bravo"]
+    assert [p["name"] for p in found.json()["items"]] == ["Charlie Cotton", "Bravo Cotton"]
     assert [p["name"] for p in paged.json()["items"]] == ["alpha"]
     assert paged.json()["total"] == 3
 
@@ -258,19 +257,14 @@ async def test_read_when_signed_out_returns_401(client: httpx.AsyncClient, patte
 # --- Pattern notes and project notes (AT-7.4 to AT-7.7) ----------------------------
 
 
-async def test_a_note_saved_without_a_project_stays_a_pattern_note(
+async def test_a_note_without_a_project_is_refused_not_silently_written(
     client: httpx.AsyncClient, pattern_id: int
 ) -> None:
-    project = (await _create(client, pattern_id, name="Project One")).json()
-    await _note(client, pattern_id, "For every make")
-
-    every_note = (await client.get(_notes(pattern_id))).json()["items"]
-    project_notes = (
-        await client.get(_notes(pattern_id), params={"project_id": project["id"]})
-    ).json()["items"]
-
-    assert [(n["body"], n["project_id"]) for n in every_note] == [("For every make", None)]
-    assert project_notes == []
+    await _create(client, pattern_id, name="Project One")
+    response = await _note(client, pattern_id, "For every make")
+    assert response.status_code == 422
+    assert "project_id" in response.json()["detail"]
+    assert (await client.get(_notes(pattern_id))).json()["items"] == []
 
 
 async def test_a_note_saved_for_a_project_belongs_to_that_project_and_page(
@@ -302,7 +296,8 @@ async def test_note_scope_is_kept_after_signing_out_and_back_in(
     client: httpx.AsyncClient, pattern_id: int
 ) -> None:
     project = (await _create(client, pattern_id, name="Project One")).json()
-    await _note(client, pattern_id, "Pattern note", page=2)
+    second = (await _create(client, pattern_id, name="Project Two")).json()
+    await _note(client, pattern_id, "Second project note", page=2, project_id=second["id"])
     await _note(client, pattern_id, "Project note", page=2, project_id=project["id"])
     await client.delete("/api/v1/sessions/current")
     await client.post(
@@ -312,7 +307,7 @@ async def test_note_scope_is_kept_after_signing_out_and_back_in(
     page_two = await client.get(_notes(pattern_id), params={"page_number": 2})
 
     assert [(n["body"], n["project_id"]) for n in page_two.json()["items"]] == [
-        ("Pattern note", None),
+        ("Second project note", second["id"]),
         ("Project note", project["id"]),
     ]
 

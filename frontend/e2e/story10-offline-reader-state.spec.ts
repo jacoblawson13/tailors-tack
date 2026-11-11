@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { createNoteProject } from "./fixtures/noteProject";
+
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
@@ -25,7 +27,7 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("PDF or photos").setInputFiles(twoPagePdf);
-  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const response = await page.request.get("/api/v1/patterns");
@@ -34,6 +36,7 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   const pattern = items.find((item) => item.title === title);
   if (!pattern) throw new Error("Uploaded pattern is missing from the library.");
 
+  await createNoteProject(page, pattern.id);
   await page.goto(`/patterns/${String(pattern.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.getByRole("button", { name: "Edit notes" }).click();
@@ -44,8 +47,8 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.getByRole("textbox", { name: "Go to page" }).fill("2");
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
-  await page.getByRole("button", { name: "Add a pattern note" }).click();
-  await page.getByLabel("New pattern note for page 2").fill(savedNote);
+  await page.getByRole("button", { name: "Add a note for Test sewing project" }).click();
+  await page.getByLabel("New note for Test sewing project, page 2").fill(savedNote);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(savedNote)).toBeVisible();
 
@@ -59,6 +62,7 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Eraser" })).toHaveAttribute(
     "aria-pressed",

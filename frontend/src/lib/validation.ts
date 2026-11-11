@@ -145,7 +145,6 @@ export function validateNoteBody(value: string): string | undefined {
 /** The backend's limits on a project's fields. */
 export const MAX_PROJECT_NAME_LENGTH = 200;
 export const MAX_PROJECT_SIZE_LENGTH = 100;
-export const MAX_PROJECT_FABRIC_LENGTH = 1000;
 
 /** Every project needs a name, so she can tell her makes apart. */
 export function validateProjectName(value: string): string | undefined {
@@ -161,12 +160,5 @@ export function validateProjectName(value: string): string | undefined {
 export function validateProjectSize(value: string): string | undefined {
   return value.trim().length > MAX_PROJECT_SIZE_LENGTH
     ? `Sizes must be ${String(MAX_PROJECT_SIZE_LENGTH)} characters or fewer.`
-    : undefined;
-}
-
-/** The fabric description is optional; blank means she has not recorded it. */
-export function validateProjectFabric(value: string): string | undefined {
-  return value.trim().length > MAX_PROJECT_FABRIC_LENGTH
-    ? `Fabric descriptions must be ${MAX_PROJECT_FABRIC_LENGTH.toLocaleString("en-US")} characters or fewer.`
     : undefined;
 }

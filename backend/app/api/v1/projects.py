@@ -7,6 +7,7 @@ from app.models.project import Project, ProjectPatternSort, ProjectSort
 from app.models.user import User
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.project import (
+    FiledMaterialsUpdate,
     FiledPatternMove,
     FiledPatternRead,
     FiledPatternUpdate,
@@ -69,14 +70,12 @@ def create_project(
 
     File patterns under it with `POST /projects/{id}/patterns`.
     """
-    created = service.create(
-        user, name=project.name, fabric=project.fabric, parent_id=project.parent_id
-    )
+    created = service.create(user, name=project.name, parent_id=project.parent_id)
     response.headers["Location"] = f"/api/v1/projects/{created.id}"
     return _reads(service, user, [created])[0]
 
 
-SearchProjects = Annotated[str | None, Query(max_length=200, description="Search name and fabric.")]
+SearchProjects = Annotated[str | None, Query(max_length=200, description="Search project names.")]
 
 
 @router.get("")
@@ -128,13 +127,11 @@ def read_project(
 def update_project(
     project_id: int, body: ProjectUpdate, user: CurrentUser, service: ProjectServiceDep
 ) -> ProjectDetailRead:
-    """Rename a project or change its fabric. Fields left out stay as they were."""
+    """Rename a project."""
     updated = service.update(
         user,
         project_id,
         name=body.name,
-        fabric=body.fabric,
-        fabric_set="fabric" in body.model_fields_set,
     )
     return _detail(service, user, updated)
 
@@ -161,14 +158,13 @@ def delete_project(
 ) -> ProjectDeleteRead:
     """Move a folder, and the folders inside it, to Recently Deleted for 30 days.
 
-    Its patterns go to Recently Deleted too, unless they are also in another
-    project; those stay in her library. The answer lists which went and which stayed.
+    Its patterns are not deleted: they stay in her library, and in any other
+    project they are in. The answer lists them.
     """
     result = service.delete(user, project_id)
     return ProjectDeleteRead(
         project_id=result.project.id,
         folder_count=result.folders,
-        trashed_patterns=result.trashed,
         kept_patterns=result.kept,
     )
 
@@ -273,6 +269,25 @@ def update_filed_pattern(
     return FiledPatternRead.from_filed(filed)
 
 
+@router.put("/{project_id}/patterns/{pattern_id}/materials")
+def replace_filed_materials(
+    project_id: int,
+    pattern_id: int,
+    body: FiledMaterialsUpdate,
+    user: CurrentUser,
+    service: ProjectServiceDep,
+) -> FiledPatternRead:
+    """Replace the ordered materials and notes for this PDF in this project."""
+    filed = service.update_materials(
+        user,
+        project_id,
+        pattern_id,
+        material_notes=body.material_notes,
+        materials=[(m.name, m.quantity, m.unit) for m in body.materials],
+    )
+    return FiledPatternRead.from_filed(filed)
+
+
 @router.post(
     "/{project_id}/patterns/{pattern_id}/move",
     responses={
@@ -325,10 +340,8 @@ def create_project_for_pattern(
     user: CurrentUser,
     service: ProjectServiceDep,
 ) -> PatternProjectRead:
-    """Start a project holding this pattern: a name, this pattern's size and the fabric."""
-    filed = service.create_for_pattern(
-        user, pattern_id, name=project.name, size=project.size, fabric=project.fabric
-    )
+    """Start a project holding this pattern, with an independent size."""
+    filed = service.create_for_pattern(user, pattern_id, name=project.name, size=project.size)
     response.headers["Location"] = f"/api/v1/patterns/{pattern_id}/projects/{filed.project_id}"
     return PatternProjectRead.from_filed(filed)
 
@@ -338,9 +351,7 @@ def list_projects_for_pattern(
     pattern_id: int,
     user: CurrentUser,
     service: ProjectServiceDep,
-    q: Annotated[
-        str | None, Query(max_length=200, description="Search name, size and fabric.")
-    ] = None,
+    q: Annotated[str | None, Query(max_length=200, description="Search name and size.")] = None,
     sort: ProjectSort = ProjectSort.CREATED_AT,
     page: PageNumber = 1,
     page_size: PageSize = 25,

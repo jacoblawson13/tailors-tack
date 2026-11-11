@@ -30,7 +30,7 @@ describe("Saying what a PDF is", () => {
     await user.click(within(what).getByRole("radio", { name: "Instructions" }));
     await user.type(screen.getByLabelText("Title"), "Chloe instructions");
     await user.upload(screen.getByLabelText("PDF or photos"), pdf());
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const row = (await screen.findByRole("heading", { name: "Chloe instructions" })).closest("li");
     if (!row) throw new Error("The new PDF is not in a list item.");
@@ -48,13 +48,13 @@ describe("Saying what a PDF is", () => {
     const user = userEvent.setup();
     renderRoute(`/projects/${String(folder.id)}`);
 
-    await user.click(await screen.findByRole("link", { name: "Upload a PDF here" }));
-    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
+    await user.click(await screen.findByRole("link", { name: "Upload here" }));
+    expect(await screen.findByRole("heading", { name: "Upload" })).toBeVisible();
     expect(await screen.findByRole("checkbox", { name: "Chloe for Fall" })).toBeChecked();
     await user.click(screen.getByRole("radio", { name: "Projector file" }));
     await user.type(screen.getByLabelText("Title"), "Chloe projector");
     await user.upload(screen.getByLabelText("PDF or photos"), pdf());
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const files = await screen.findByRole("list", { name: "Files" });
     const tile = (await within(files).findByText("Chloe projector")).closest("li");
@@ -101,15 +101,15 @@ describe("Naming her own type under Other", () => {
     await user.type(name, "  Fabric chart ");
     await user.type(screen.getByLabelText("Title"), "Chloe fabric");
     await user.upload(screen.getByLabelText("PDF or photos"), pdf());
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const row = (await screen.findByRole("heading", { name: "Chloe fabric" })).closest("li");
     if (!row) throw new Error("The new PDF is not in a list item.");
     expect(within(row).getByText("Fabric chart")).toBeVisible();
     expect(fake.patterns.map((p) => [p.kind, p.kind_name])).toEqual([["other", "Fabric chart"]]);
 
-    const [addPdf] = screen.getAllByRole("link", { name: "Add PDF" });
-    if (!addPdf) throw new Error("There is no Add PDF link.");
+    const [addPdf] = screen.getAllByRole("link", { name: "Upload" });
+    if (!addPdf) throw new Error("There is no Upload link.");
     await user.click(addPdf);
     const again = await screen.findByRole("group", { name: "What is this?" });
     expect(await within(again).findByRole("radio", { name: "Fabric chart" })).not.toBeChecked();
@@ -131,7 +131,7 @@ describe("Naming her own type under Other", () => {
     expect(screen.queryByLabelText("Name this type")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Title"), "Dress fabric");
     await user.upload(screen.getByLabelText("PDF or photos"), pdf());
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
 
     await screen.findByRole("heading", { name: "Dress fabric" });
     expect(fake.patterns.map((p) => [p.title, p.kind, p.kind_name])).toEqual([
@@ -162,7 +162,7 @@ describe("Naming her own type under Other", () => {
     await user.click(await screen.findByRole("radio", { name: "Other" }));
     await user.type(screen.getByLabelText("Title"), "Something");
     await user.upload(screen.getByLabelText("PDF or photos"), pdf());
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const row = (await screen.findByRole("heading", { name: "Something" })).closest("li");
     if (!row) throw new Error("The new PDF is not in a list item.");
@@ -180,7 +180,7 @@ describe("Naming her own type under Other", () => {
     await user.type(name, "x".repeat(51));
     await user.type(screen.getByLabelText("Title"), "Too long");
     await user.upload(screen.getByLabelText("PDF or photos"), pdf());
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(name).toBeInvalid();
     expect(name).toHaveAccessibleDescription(

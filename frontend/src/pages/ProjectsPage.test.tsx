@@ -10,7 +10,6 @@ const PROJECTS_URL = "*/api/v1/projects";
 
 const folderGrid = () => screen.getByRole("list", { name: "Folders" });
 const patternGrid = () => screen.getByRole("list", { name: "Files" });
-const sidebar = () => screen.getByRole("navigation", { name: "Project folders" });
 
 /** A stand-in for the browser's drag data, which jsdom does not provide. */
 function dragData() {
@@ -43,6 +42,29 @@ function seedLibrary() {
 }
 
 describe("The Projects page", () => {
+  it("uses a clear editorial header without hiding project actions", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    expect(await screen.findByRole("heading", { name: "Projects" })).toHaveClass("text-3xl");
+    expect(screen.getByRole("button", { name: "New project" })).toBeVisible();
+  });
+
+  it("uses a narrow navigation tree and compact folder grid", async () => {
+    const owner = seedUser();
+    const project = seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    expect(await screen.findByRole("navigation", { name: "Project folders" })).toHaveClass(
+      "w-44",
+      "xl:w-48",
+    );
+    const folders = await screen.findByRole("list", { name: "Folders" });
+    expect(folders).toHaveClass("grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]");
+    expect(within(folders).getByRole("link", { name: /Sewing/ })).toHaveAttribute(
+      "href",
+      `/projects/${String(project.id)}`,
+    );
+  });
   it("says it is loading until the projects arrive", async () => {
     const owner = seedUser();
     seedOwnProject(owner.id, { name: "Arrived" });
@@ -109,20 +131,25 @@ describe("The Projects page", () => {
     expect(tiles[1]).toHaveAttribute("href", `/projects/${String(outfit.id)}`);
   });
 
-  it("sends View all patterns to My patterns, and keeps the folder tree to folders", async () => {
+  it("uses the global Library link instead of a duplicate View all files action", async () => {
     const owner = seedUser();
     seedOwnProject(owner.id, { name: "Sewing" });
     renderRoute("/projects");
     const user = userEvent.setup();
 
-    const viewAll = await screen.findByRole("link", { name: "View all files" });
-    await within(sidebar()).findByRole("link", { name: "Sewing" });
+    const projectSidebar = await screen.findByRole("navigation", { name: "Project folders" });
+    await within(projectSidebar).findByRole("link", { name: "Sewing" });
     expect(
-      within(sidebar())
+      within(projectSidebar)
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Projects", "Sewing"]);
-    await user.click(viewAll);
+    expect(screen.queryByRole("link", { name: "View all files" })).not.toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Library",
+      }),
+    );
     expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
@@ -153,15 +180,12 @@ describe("Starting a project", () => {
     await user.click(await screen.findByRole("button", { name: "New project" }));
     const form = screen.getByRole("form", { name: "New project" });
     await user.type(within(form).getByLabelText("Project name"), "Wool coat");
-    await user.type(within(form).getByLabelText(/^Fabric description/), "Melton wool");
     await user.click(within(form).getByRole("button", { name: "Save project" }));
 
     expect(await screen.findByText("Project “Wool coat” saved.")).toHaveFocus();
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Wool coat");
     expect(screen.queryByRole("form", { name: "New project" })).not.toBeInTheDocument();
-    expect(fake.ownProjects.map((p) => [p.name, p.fabric, p.parent_id])).toEqual([
-      ["Wool coat", "Melton wool", null],
-    ]);
+    expect(fake.ownProjects.map((p) => [p.name, p.parent_id])).toEqual([["Wool coat", null]]);
   });
 
   it("ties a missing name's error to the name box", async () => {
@@ -178,19 +202,11 @@ describe("Starting a project", () => {
     expect(fake.ownProjects).toEqual([]);
   });
 
-  it("ties a too-long fabric's error to the fabric box", async () => {
+  it("creates projects without the retired project-wide Fabric field", async () => {
     seedUser();
     renderRoute("/projects?new=1");
-    const user = userEvent.setup();
-
     const form = await screen.findByRole("form", { name: "New project" });
-    await user.type(within(form).getByLabelText("Project name"), "Coat");
-    const fabric = within(form).getByLabelText(/^Fabric description/);
-    await user.click(fabric);
-    await user.paste("x".repeat(1001));
-    await user.click(within(form).getByRole("button", { name: "Save project" }));
-
-    expect(fabric).toHaveAccessibleDescription(/1,000 characters or fewer/);
+    expect(within(form).queryByLabelText(/^Fabric description/)).not.toBeInTheDocument();
   });
 
   it("keeps the form and says why when saving fails", async () => {
@@ -223,13 +239,12 @@ describe("Starting a project", () => {
 });
 
 describe("Inside a project", () => {
-  it("says it is loading, then shows the breadcrumb, fabric, folders and patterns", async () => {
+  it("says it is loading, then shows the breadcrumb, folders and pattern materials", async () => {
     const { owner, one } = seedLibrary();
-    const sewing = seedOwnProject(owner.id, { name: "Sewing", fabric: null });
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
     const dresses = seedOwnProject(owner.id, {
       name: "Dresses",
       parent_id: sewing.id,
-      fabric: "Linen",
     });
     seedOwnProject(owner.id, { name: "Summer", parent_id: dresses.id });
     seedFiled(dresses.id, one.id, "12");
@@ -250,7 +265,7 @@ describe("Inside a project", () => {
         .map((l) => l.textContent),
     ).toEqual(["Projects", "Sewing"]);
     expect(within(crumbs).getByText("Dresses")).toHaveAttribute("aria-current", "page");
-    expect(screen.getByText("Fabric:").parentElement).toHaveTextContent("Fabric: Linen");
+    expect(screen.queryByText("Fabric:")).not.toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Summer");
     const patterns = patternGrid();
     // Opened from the folder, the pattern shows this project's notes beside the PDF.
@@ -302,10 +317,11 @@ describe("Inside a project", () => {
 
     await user.click(await screen.findByRole("button", { name: "New folder" }));
     const form = screen.getByRole("form", { name: "New folder in Sewing" });
-    await user.type(within(form).getByLabelText("Project name"), "Dresses");
-    await user.click(within(form).getByRole("button", { name: "Save project" }));
+    expect(within(form).queryByLabelText("Project name")).not.toBeInTheDocument();
+    await user.type(within(form).getByLabelText("Folder name"), "Dresses");
+    await user.click(within(form).getByRole("button", { name: "Save folder" }));
 
-    expect(await screen.findByText("Project “Dresses” saved in “Sewing”.")).toHaveFocus();
+    expect(await screen.findByText("Folder “Dresses” saved in “Sewing”.")).toHaveFocus();
     expect(await screen.findByRole("list", { name: "Folders" })).toHaveTextContent("Dresses");
     expect(fake.ownProjects.find((p) => p.name === "Dresses")?.parent_id).toBe(sewing.id);
   });
@@ -356,7 +372,9 @@ describe("Menus on folders and patterns", () => {
   it("opens a pattern's menu with a right-click, and Remove takes it out of the project only", async () => {
     const { owner, one } = seedLibrary();
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    seedFiled(sewing.id, one.id);
+    const filing = seedFiled(sewing.id, one.id, "12");
+    filing.material_notes = "3 yards of linen";
+    filing.materials = [{ id: 10001, position: 0, name: "Linen", quantity: "3", unit: "yards" }];
     renderRoute(`/projects/${String(sewing.id)}`);
     const user = userEvent.setup();
 
@@ -374,7 +392,21 @@ describe("Menus on folders and patterns", () => {
     expect(
       await screen.findByText("Took “Pattern 1” out of “Sewing”. It’s still in your library."),
     ).toBeVisible();
-    expect(fake.filed).toEqual([]);
+    expect(fake.filed).toEqual([
+      expect.objectContaining({
+        project_id: sewing.id,
+        pattern_id: one.id,
+        active: false,
+        size: "12",
+        material_notes: "3 yards of linen",
+        materials: [
+          expect.objectContaining({ name: "Linen", quantity: "3", unit: "yards", position: 0 }),
+        ],
+      }),
+    ]);
+    await waitFor(() => {
+      expect(screen.queryByRole("list", { name: "Files" })).not.toBeInTheDocument();
+    });
     expect(fake.patterns.map((p) => p.deleted_at)).toEqual([null, null]);
   });
 
@@ -406,9 +438,37 @@ describe("Menus on folders and patterns", () => {
     expect(more).toHaveFocus();
   });
 
+  it("keeps a folder's Delete menu outside its hover-transformed tile", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    const trigger = await within(await screen.findByRole("list", { name: "Folders" })).findByRole(
+      "button",
+      { name: "More for Sewing" },
+    );
+    const tile = trigger.closest("li");
+    expect(tile).not.toBeNull();
+    expect(tile).toHaveClass("hover:-translate-y-0.5");
+
+    await user.click(trigger);
+    const menu = screen.getByRole("menu", { name: "Sewing" });
+    // A fixed child of a transformed tile jumps as the pointer enters/leaves.
+    // A body portal keeps the menu anchored to viewport coordinates.
+    expect(menu.parentElement).toBe(document.body);
+    expect(tile).not.toContainElement(menu);
+
+    await user.click(within(menu).getByRole("menuitem", { name: "Delete…" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete “Sewing”?" });
+    expect(dialog).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(fake.ownProjects[0]?.deleted_at).toBeNull();
+  });
+
   it("renames a folder from its menu", async () => {
     const owner = seedUser();
-    seedOwnProject(owner.id, { name: "Sewing", fabric: "Linen" });
+    seedOwnProject(owner.id, { name: "Sewing" });
     renderRoute("/projects");
     const user = userEvent.setup();
 
@@ -424,7 +484,7 @@ describe("Menus on folders and patterns", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Saved “Summer sewing”.")).toBeVisible();
-    expect(fake.ownProjects.map((p) => [p.name, p.fabric])).toEqual([["Summer sewing", "Linen"]]);
+    expect(fake.ownProjects.map((p) => p.name)).toEqual(["Summer sewing"]);
   });
 
   it("moves a folder into another with Move to…, never offering itself or a folder within it", async () => {
@@ -488,9 +548,9 @@ describe("Menus on folders and patterns", () => {
     await user.click(within(dialog).getByRole("button", { name: "Move here" }));
 
     expect(await screen.findByText("Moved “Pattern 1” to “Winter”.")).toBeVisible();
-    expect(fake.filed.map((f) => [f.project_id, f.pattern_id, f.size])).toEqual([
-      [winter.id, one.id, "12"],
-    ]);
+    expect(
+      fake.filed.filter((f) => f.active).map((f) => [f.project_id, f.pattern_id, f.size]),
+    ).toEqual([[winter.id, one.id, "12"]]);
   });
 });
 
@@ -510,7 +570,7 @@ describe("Dragging onto folders", () => {
     drag(pattern, folder);
 
     expect(await screen.findByText("Moved “Pattern 1” to “Dresses”.")).toBeVisible();
-    expect(fake.filed.map((f) => f.project_id)).toEqual([dresses.id]);
+    expect(fake.filed.filter((f) => f.active).map((f) => f.project_id)).toEqual([dresses.id]);
   });
 
   it("puts a folder dragged onto another folder inside it", async () => {
@@ -616,8 +676,8 @@ describe("Changing a pattern's size in a folder (product owner feedback)", () =>
   });
 });
 
-describe("Deleting a folder (Jacob's rule)", () => {
-  it("moves patterns in no other folder to Recently Deleted and says which stayed", async () => {
+describe("Deleting a folder (backlog item 11)", () => {
+  it("keeps every PDF in the library and says so (AT-11.1 to AT-11.3)", async () => {
     const { owner, one, two } = seedLibrary();
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
     const elsewhere = seedOwnProject(owner.id, { name: "Elsewhere" });
@@ -634,16 +694,39 @@ describe("Deleting a folder (Jacob's rule)", () => {
 
     expect(
       await screen.findByText(
-        "Deleted “Sewing”. Your patterns in this folder have been moved to Recently Deleted: “Pattern 1”. “Pattern 2” stays in your library, because it is in another project too.",
+        "Deleted “Sewing”. “Pattern 1” and “Pattern 2” are still in your library.",
       ),
     ).toBeVisible();
     expect(fake.patterns.map((p) => [p.title, p.deleted_at === null])).toEqual([
-      ["Pattern 1", false],
+      ["Pattern 1", true],
       ["Pattern 2", true],
     ]);
     await waitFor(() => {
       expect(within(folderGrid()).queryByText("Sewing")).not.toBeInTheDocument();
     });
+  });
+
+  it("says before deleting that the PDFs stay, and they are in My library afterwards (AT-11.1)", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(sewing.id, one.id);
+    const { router } = renderRoute("/projects");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Sewing" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete “Sewing”?" });
+    expect(dialog).toHaveTextContent(
+      "The PDFs in it are not deleted: they stay in your library, with their clips, notes and drawings.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Delete project" }));
+    expect(
+      await screen.findByText("Deleted “Sewing”. “Pattern 1” is still in your library."),
+    ).toBeVisible();
+
+    await router.navigate("/patterns");
+
+    expect(await screen.findByRole("link", { name: /Pattern 1/ })).toBeVisible();
   });
 
   it("Cancel keeps the folder", async () => {

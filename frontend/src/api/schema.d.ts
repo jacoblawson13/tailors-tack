@@ -179,6 +179,26 @@ export interface paths {
     patch: operations["rename_clip_api_v1_patterns__pattern_id__clips__clip_id__patch"];
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/clips/{clip_id}/description": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Clip Description
+     * @description Autosave PDF-owned clip text, preserving its title and rectangle.
+     */
+    patch: operations["update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch"];
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags": {
     parameters: {
       query?: never;
@@ -317,7 +337,7 @@ export interface paths {
     put?: never;
     /**
      * Create Project For Pattern
-     * @description Start a project holding this pattern: a name, this pattern's size and the fabric.
+     * @description Start a project holding this pattern, with an independent size.
      */
     post: operations["create_project_for_pattern_api_v1_patterns__pattern_id__projects_post"];
     delete?: never;
@@ -383,6 +403,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/split": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Split Pattern
+     * @description Create independent PDFs; replace originals only after a complete successful copy.
+     */
+    post: operations["split_pattern_api_v1_patterns__pattern_id__split_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/strokes": {
     parameters: {
       query?: never;
@@ -401,6 +441,26 @@ export interface paths {
      * @description Save one line drawn on a page of the pattern.
      */
     post: operations["create_stroke_api_v1_patterns__pattern_id__strokes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/strokes/batch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Batch Edit Strokes
+     * @description Change several strokes together. Supports partial eraser and atomic undo/redo.
+     */
+    post: operations["batch_edit_strokes_api_v1_patterns__pattern_id__strokes_batch_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -557,7 +617,7 @@ export interface paths {
     head?: never;
     /**
      * Update Project
-     * @description Rename a project or change its fabric. Fields left out stay as they were.
+     * @description Rename a project.
      */
     patch: operations["update_project_api_v1_projects__project_id__patch"];
     trace?: never;
@@ -575,8 +635,8 @@ export interface paths {
      * Delete Project
      * @description Move a folder, and the folders inside it, to Recently Deleted for 30 days.
      *
-     *     Its patterns go to Recently Deleted too, unless they are also in another
-     *     project; those stay in her library. The answer lists which went and which stayed.
+     *     Its patterns are not deleted: they stay in her library, and in any other
+     *     project they are in. The answer lists them.
      */
     post: operations["delete_project_api_v1_projects__project_id__delete_post"];
     delete?: never;
@@ -656,6 +716,26 @@ export interface paths {
      * @description Change the size she is cutting of this pattern in this project, or clear it.
      */
     patch: operations["update_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/patterns/{pattern_id}/materials": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Replace Filed Materials
+     * @description Replace the ordered materials and notes for this PDF in this project.
+     */
+    put: operations["replace_filed_materials_api_v1_projects__project_id__patterns__pattern_id__materials_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/projects/{project_id}/patterns/{pattern_id}/move": {
@@ -871,6 +951,14 @@ export interface components {
        */
       y: number;
     };
+    /**
+     * ClipDescription
+     * @description Arbitrary free text, no application-imposed character limit.
+     */
+    ClipDescription: {
+      /** Description */
+      description: string;
+    };
     /** ClipRead */
     ClipRead: {
       /**
@@ -878,6 +966,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Description */
+      description: string;
       /** Height */
       height: number;
       /** Id */
@@ -937,6 +1027,19 @@ export interface components {
       detail: string;
     };
     /**
+     * FiledMaterialsUpdate
+     * @description Atomic replacement of notes and ordered materials for one filing.
+     */
+    FiledMaterialsUpdate: {
+      /**
+       * Material Notes
+       * @default
+       */
+      material_notes: string;
+      /** Materials */
+      materials?: components["schemas"]["MaterialInput"][];
+    };
+    /**
      * FiledPatternMove
      * @description Move a pattern from this project to another of hers, keeping its size.
      */
@@ -954,6 +1057,10 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Material Notes */
+      material_notes: string;
+      /** Materials */
+      materials: components["schemas"]["MaterialRead"][];
       /** Pattern Id */
       pattern_id: number;
       pattern_kind: components["schemas"]["PatternKind"];
@@ -998,6 +1105,31 @@ export interface components {
       /** Name */
       name: string;
     };
+    /**
+     * MaterialInput
+     * @description One ordered line of a pattern's materials list.
+     */
+    MaterialInput: {
+      /** Name */
+      name: string;
+      /** Quantity */
+      quantity?: string | null;
+      /** Unit */
+      unit?: string | null;
+    };
+    /** MaterialRead */
+    MaterialRead: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Position */
+      position: number;
+      /** Quantity */
+      quantity?: string | null;
+      /** Unit */
+      unit?: string | null;
+    };
     /** NoteCreate */
     NoteCreate: {
       /**
@@ -1012,9 +1144,9 @@ export interface components {
       page_number: number;
       /**
        * Project Id
-       * @example null
+       * @example 1
        */
-      project_id?: number | null;
+      project_id: number;
     };
     /**
      * NoteEdit
@@ -1038,6 +1170,8 @@ export interface components {
       created_at: string;
       /** Id */
       id: number;
+      /** Origin Project Name */
+      origin_project_name: string | null;
       /** Page Number */
       page_number: number;
       /** Pattern Id */
@@ -1051,6 +1185,13 @@ export interface components {
      * @enum {string}
      */
     NoteSort: "created_at" | "-created_at" | "page_number" | "-page_number";
+    /** PageRange */
+    PageRange: {
+      /** End */
+      end: number;
+      /** Start */
+      start: number;
+    };
     /** Page[ClipRead] */
     Page_ClipRead_: {
       /** Items */
@@ -1186,16 +1327,8 @@ export interface components {
      * @enum {string}
      */
     PatternKind: "pattern" | "instructions" | "projector_file" | "other";
-    /**
-     * PatternProjectCreate
-     * @description Start a project from a pattern's page: a new project holding that pattern.
-     */
+    /** PatternProjectCreate */
     PatternProjectCreate: {
-      /**
-       * Fabric
-       * @example Mid-weight washed linen, olive
-       */
-      fabric?: string | null;
       /**
        * Name
        * @example Linen summer dress
@@ -1217,10 +1350,12 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
-      /** Fabric */
-      fabric: string | null;
       /** Id */
       id: number;
+      /** Material Notes */
+      material_notes: string;
+      /** Materials */
+      materials: components["schemas"]["MaterialRead"][];
       /** Name */
       name: string;
       /** Pattern Id */
@@ -1241,6 +1376,8 @@ export interface components {
       designer: string | null;
       /** Designer Tags */
       designer_tags: string[];
+      /** File Revision */
+      file_revision?: string | null;
       /** File Size Bytes */
       file_size_bytes: number;
       /** Id */
@@ -1306,16 +1443,8 @@ export interface components {
        */
       title?: string | null;
     };
-    /**
-     * ProjectCreate
-     * @description A new project on its own. Patterns are filed under it afterwards, each with a size.
-     */
+    /** ProjectCreate */
     ProjectCreate: {
-      /**
-       * Fabric
-       * @example Mid-weight washed linen, olive
-       */
-      fabric?: string | null;
       /**
        * Name
        * @example Linen summer dress
@@ -1348,8 +1477,6 @@ export interface components {
       kept_patterns: string[];
       /** Project Id */
       project_id: number;
-      /** Trashed Patterns */
-      trashed_patterns: string[];
     };
     /**
      * ProjectDetailRead
@@ -1363,8 +1490,6 @@ export interface components {
       created_at: string;
       /** Deleted At */
       deleted_at: string | null;
-      /** Fabric */
-      fabric: string | null;
       /** Folder Count */
       folder_count: number;
       /** Id */
@@ -1409,8 +1534,6 @@ export interface components {
       created_at: string;
       /** Deleted At */
       deleted_at: string | null;
-      /** Fabric */
-      fabric: string | null;
       /** Folder Count */
       folder_count: number;
       /** Id */
@@ -1430,16 +1553,8 @@ export interface components {
      * @enum {string}
      */
     ProjectSort: "created_at" | "-created_at" | "name" | "-name" | "deleted_at" | "-deleted_at";
-    /**
-     * ProjectUpdate
-     * @description Rename a project or change its fabric. A field left out stays as it was.
-     */
+    /** ProjectUpdate */
     ProjectUpdate: {
-      /**
-       * Fabric
-       * @example Mid-weight washed linen, olive
-       */
-      fabric?: string | null;
       /**
        * Name
        * @example Linen summer dress
@@ -1501,6 +1616,57 @@ export interface components {
       points: number[][];
       /** Width */
       width: number;
+    };
+    /** SplitOutput */
+    SplitOutput: {
+      /** End */
+      end: number;
+      /** Id */
+      id: number;
+      /** Start */
+      start: number;
+      /** Title */
+      title: string;
+    };
+    /** SplitRequest */
+    SplitRequest: {
+      /**
+       * Mode
+       * @enum {string}
+       */
+      mode: "keep" | "replace";
+      /** Ranges */
+      ranges?: components["schemas"]["PageRange"][] | null;
+      /** Split After */
+      split_after?: number[] | null;
+    };
+    /** SplitResult */
+    SplitResult: {
+      /** Original Replaced */
+      original_replaced: boolean;
+      /** Outputs */
+      outputs: components["schemas"]["SplitOutput"][];
+    };
+    /**
+     * StrokeBatchEdit
+     * @description One atomic drawing edit. Undo and redo use the same contract.
+     */
+    StrokeBatchEdit: {
+      /** Create */
+      create?: components["schemas"]["StrokeCreate"][];
+      /** Erase Ids */
+      erase_ids?: number[];
+      /** Restore Ids */
+      restore_ids?: number[];
+    };
+    /** StrokeBatchResult */
+    StrokeBatchResult: {
+      /** Created */
+      created: components["schemas"]["StrokeRead"][];
+      /** Erased Ids */
+      erased_ids: number[];
+      /** Restored */
+      restored: components["schemas"]["StrokeRead"][];
     };
     /** StrokeCreate */
     StrokeCreate: {
@@ -2341,6 +2507,60 @@ export interface operations {
       };
     };
   };
+  update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClipDescription"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   update_clip_tags_api_v1_patterns__pattern_id__clips__clip_id__tags_put: {
     parameters: {
       query?: never;
@@ -2820,7 +3040,7 @@ export interface operations {
   list_projects_for_pattern_api_v1_patterns__pattern_id__projects_get: {
     parameters: {
       query?: {
-        /** @description Search name, size and fabric. */
+        /** @description Search name and size. */
         q?: string | null;
         sort?: components["schemas"]["ProjectSort"];
         page?: number;
@@ -3090,6 +3310,41 @@ export interface operations {
       };
     };
   };
+  split_pattern_api_v1_patterns__pattern_id__split_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SplitRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SplitResult"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   list_strokes_api_v1_patterns__pattern_id__strokes_get: {
     parameters: {
       query?: {
@@ -3188,6 +3443,68 @@ export interface operations {
         };
       };
       /** @description Bad points, colour or thickness */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  batch_edit_strokes_api_v1_patterns__pattern_id__strokes_batch_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StrokeBatchEdit"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StrokeBatchResult"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or line in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid stroke state */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
       422: {
         headers: {
           [name: string]: unknown;
@@ -3577,7 +3894,7 @@ export interface operations {
   list_projects_api_v1_projects_get: {
     parameters: {
       query?: {
-        /** @description Search name and fabric. */
+        /** @description Search project names. */
         q?: string | null;
         sort?: components["schemas"]["ProjectSort"];
         page?: number;
@@ -4164,6 +4481,60 @@ export interface operations {
       };
     };
   };
+  replace_filed_materials_api_v1_projects__project_id__patterns__pattern_id__materials_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FiledMaterialsUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   move_filed_pattern_api_v1_projects__project_id__patterns__pattern_id__move_post: {
     parameters: {
       query?: never;
@@ -4230,7 +4601,7 @@ export interface operations {
   list_folders_api_v1_projects__project_id__projects_get: {
     parameters: {
       query?: {
-        /** @description Search name and fabric. */
+        /** @description Search project names. */
         q?: string | null;
         sort?: components["schemas"]["ProjectSort"];
         page?: number;

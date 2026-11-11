@@ -13,7 +13,7 @@
 - "Edit details" on a pattern's page changes its title and designer (`PATCH /api/v1/patterns/{id}`).
 - The size she is cutting can be added, changed or cleared after a pattern is in a project: "Change size" on the pattern page's project cards, and "Change size…" on a pattern's ⋯ menu in a folder (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`).
 - "Assign to project" on a pattern's page, and "Add to projects…" on each pattern in My patterns, open a window to tick the projects it is in or start a new one.
-- Deleting a folder moves it, the folders inside it, and the patterns in no other project to Recently Deleted; patterns also in another project stay. Deleted folders can be restored from Recently Deleted for 30 days.
+- Deleting a folder moves it and the folders inside it to Recently Deleted (its PDFs stay in the library since backlog item 11). Deleted folders can be restored from Recently Deleted for 30 days.
 - New endpoints: `PATCH /api/v1/projects/{id}`, `POST /api/v1/projects/{id}/move`, `/delete` and `/restore`, `GET /api/v1/projects/{id}/projects`, `POST /api/v1/projects/{id}/patterns/{pattern_id}/move`; `GET /api/v1/projects` takes `top_level` and `deleted`; projects have `parent_id`, `pattern_count`, `folder_count`, `deleted_at` and `purge_at`, and one project read has its breadcrumb `path`. Migrations `0015` (`parent_id`) and `0016` (`deleted_at`).
 - A "New project" button on the library screen and a Projects page (`/projects`, also in the main navigation) listing each project with its fabric and the patterns filed under it, with sizes.
 - The upload form can file the new pattern under existing projects or a new one, with the size being cut.
@@ -25,6 +25,7 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- Deleting a project no longer deletes any PDFs (backlog item 11). The project and the folders inside it still go to Recently Deleted, but every PDF in them stays in My library with its clips, notes and drawings, and goes back into the project if it is restored. The delete answer's `trashed_patterns` field is removed; `kept_patterns` now lists every PDF that was in the folders. Migration `0021` brings back to the library the PDFs an earlier project delete sent to Recently Deleted (still within their 30 days, and whose title is free).
 - "My patterns" is now "My library", "View all patterns" is "View all files", "Add pattern" is "Add PDF", and a folder's "Add patterns" is "Add from library".
 - Notes are always on show beside the PDF: the project's notes on the left, headed with the project's name, and the pattern's own notes on the right, for the page being read. A "Project" dropdown switches projects; a pattern opened from a folder shows that folder's notes. On phones and an upright iPad, one list shows at a time in a sheet along the bottom, which "Hide notes" folds away. The Notes button is now "Edit notes": notes are compact and read-only until it is on. "Show its notes" on project cards is removed.
 - The top bar shows just Projects, then Add pattern ("My patterns" shows there only while offline).
