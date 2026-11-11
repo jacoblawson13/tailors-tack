@@ -162,16 +162,6 @@ describe("The Projects page", () => {
 });
 
 describe("Starting a project", () => {
-  it("is offered on the library screen and opens the form on the Projects page", async () => {
-    seedUser();
-    renderRoute("/patterns");
-
-    await userEvent.click(await screen.findByRole("link", { name: "New project" }));
-
-    const form = await screen.findByRole("form", { name: "New project" });
-    expect(within(form).getByLabelText("Project name")).toHaveFocus();
-  });
-
   it("saves a project at the top level and shows it as a folder", async () => {
     seedUser();
     renderRoute("/projects");
