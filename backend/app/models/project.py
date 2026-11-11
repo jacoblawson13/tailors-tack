@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, Integer, String, Text, text
+from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, Integer, String, Text, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -61,7 +61,7 @@ class ProjectPattern(Base):
     )
     size: Mapped[str | None] = mapped_column(String(PROJECT_SIZE_MAX_LENGTH), default=None)
     # Unfiling does not destroy the size, notes, or materials for this pair.
-    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     material_notes: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
