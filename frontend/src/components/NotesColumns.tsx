@@ -41,22 +41,10 @@ type Tab = "project" | "pattern";
 const BROWSING: Mode = { kind: "browsing" };
 
 /**
- * Typed notes for the page she is reading, always on show (Jacob, 2026-10-29).
- * On a wide screen the project's notes sit to the left of the PDF and the
- * pattern's own notes to the right; a narrow one shows them one at a time in a
- * sheet along the bottom. They are read-only until she turns on Edit notes,
- * which adds the Add, Edit and Delete buttons.
- *
- * A note is about the pattern, or about one project (backlog item 7). The left
- * column shows one project's: the one in the link (`?project=`, set when she
- * opens the pattern from a project folder), or else the first project the
- * pattern is in. Another project's notes are never shown as this one's.
- *
- * While she writes, edits or deletes a note, both columns stay on that note's
- * page even if she scrolls on, so the lists never change under her.
- *
- * The wrapper is `display: contents` on a wide screen, so the two columns are
- * cells of the viewer's grid on either side of the pages.
+ * Preserve two PDF-note columns: selected-project-origin notes on the left;
+ * all other project origins and legacy notes on the right. Switching projects
+ * only changes which column a note occupies, never its visibility or owner.
+ * New notes require a selected project. Existing notes remain readable offline.
  */
 export function NotesColumns({
   patternId,
@@ -135,7 +123,7 @@ export function NotesColumns({
   }
 
   function finish(projectId: number | null, text: string) {
-    const scope: Tab = projectId === null ? "pattern" : "project";
+    const scope: Tab = project && projectId === project.id ? "project" : "pattern";
     setMessage({ pageNumber: shownPage, scope, text });
     focusNext.current = { to: "message", scope };
     setMode(BROWSING);
@@ -165,10 +153,11 @@ export function NotesColumns({
   const pageLabel = String(shownPage);
   const patternSection: NoteSection = {
     projectId: null,
-    notes: items.filter((note) => note.project_id === null),
-    empty: "No pattern notes on this page.",
-    addLabel: "Add a pattern note",
-    formLabel: `New pattern note for page ${pageLabel}`,
+    notes: items.filter((note) => !project || note.project_id !== project.id),
+    empty: "No other PDF notes on this page.",
+    addLabel: "",
+    formLabel: "",
+    allowAdd: false,
   };
   const projectSection: NoteSection | null = project && {
     projectId: project.id,
@@ -176,9 +165,8 @@ export function NotesColumns({
     empty: `No ${project.name} notes on this page.`,
     addLabel: `Add a note for ${project.name}`,
     formLabel: `New note for ${project.name}, page ${pageLabel}`,
+    allowAdd: true,
   };
-  const otherProjectsCount =
-    items.length - patternSection.notes.length - (projectSection?.notes.length ?? 0);
 
   const tab: Tab = chosenTab ?? (project ? "project" : "pattern");
   // Turning on Edit notes always unfolds the sheet: there would be nothing to edit.
@@ -226,7 +214,11 @@ export function NotesColumns({
   const busyProjectId =
     mode.kind === "adding" ? mode.projectId : busyNote ? busyNote.project_id : undefined;
   const busyScope: Tab | null =
-    busyProjectId === undefined ? null : busyProjectId === null ? "pattern" : "project";
+    busyProjectId === undefined
+      ? null
+      : project && busyProjectId === project.id
+        ? "project"
+        : "pattern";
 
   function stillOnPage(scope: Tab) {
     return (
@@ -246,7 +238,7 @@ export function NotesColumns({
         <div role="group" aria-label="Notes to show" className="flex min-w-0 gap-1">
           {(["project", "pattern"] as const).map((scope) => {
             const pressed = !folded && tab === scope;
-            const name = scope === "pattern" ? "Pattern" : (project?.name ?? "Project");
+            const name = scope === "pattern" ? "Other PDF notes" : (project?.name ?? "Project");
             const count =
               scope === "pattern" ? patternSection.notes.length : projectSection?.notes.length;
             return (
@@ -333,7 +325,7 @@ export function NotesColumns({
           </>
         )}
         <p className="text-sm text-muted">
-          {project ? `Only for this project · page ${pageLabel}` : `Page ${pageLabel}`}
+          {project ? `Created in this project · page ${pageLabel}` : `Page ${pageLabel}`}
         </p>
         {stillOnPage("project")}
         {statusLine("project")}
@@ -354,12 +346,27 @@ export function NotesColumns({
           ) : projectSection ? (
             <>
               {notes.isPending && <p className="text-muted">Loading notes…</p>}
-              {notes.isError && <p className="text-muted">These notes couldn’t be loaded.</p>}
+              {notes.isError && (
+                <div role="alert" className="space-y-3">
+                  <p>
+                    We couldn’t load the notes for page {shownPage}. {errorMessage(notes.error)}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    disabled={notes.isRefetching}
+                    onClick={() => void notes.refetch()}
+                  >
+                    {notes.isRefetching ? "Trying again…" : "Try again"}
+                  </Button>
+                </div>
+              )}
               <NoteSectionView section={projectSection} {...sectionProps} />
             </>
           ) : (
             <div className="space-y-3">
-              <p className="text-muted">This pattern isn’t in a project yet.</p>
+              <p className="text-muted">
+                This pattern isn’t in a project yet. Select a project before adding new PDF notes.
+              </p>
               {online && (
                 <Button
                   variant="secondary"
@@ -373,26 +380,24 @@ export function NotesColumns({
             </div>
           )}
         </div>
-        {notes.data && otherProjectsCount > 0 && (
-          <p className="mt-3 text-sm text-muted">
-            {otherProjectsCount === 1
-              ? "1 more note on this page belongs to another project."
-              : `${String(otherProjectsCount)} more notes on this page belong to other projects.`}
-            {projectList.length > 1 && " Choose another project above to see them."}
+        {notes.data && notes.data.total > notes.data.items.length && (
+          <p className="mt-2 text-sm text-muted">
+            Showing the first {notes.data.items.length} of {notes.data.total} notes on this page.
           </p>
         )}
+        {!online && <p className="mt-4 text-sm text-muted">Notes are read-only while offline.</p>}
       </aside>
 
       <aside
         id={patternColumnId}
-        aria-label={`Pattern notes, page ${pageLabel}`}
+        aria-label={`Other PDF notes, page ${pageLabel}`}
         className={`${narrowHidden("pattern")} ${columnClasses} lg:col-start-3`}
       >
         <div className="mb-2 flex items-center gap-2 border-b border-line/70 pb-2">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-coral" />
-          <h2 className="text-sm font-semibold">Pattern notes</h2>
+          <h2 className="text-sm font-semibold">Other PDF notes</h2>
         </div>
-        <p className="text-sm text-muted">Every time you make it · page {pageLabel}</p>
+        <p className="text-sm text-muted">Other projects and legacy notes · page {pageLabel}</p>
         {stillOnPage("pattern")}
         {statusLine("pattern")}
         <div className="mt-2 space-y-2">
@@ -414,7 +419,7 @@ export function NotesColumns({
               </Button>
             </div>
           ) : null}
-          {/* Add stays available while a page's notes load, as before projects existed. */}
+          {/* Other-origin and legacy notes are readable, but creation needs a project. */}
           <NoteSectionView section={patternSection} {...sectionProps} />
         </div>
         {notes.data && notes.data.total > notes.data.items.length && (
@@ -500,6 +505,7 @@ interface NoteSection {
   empty: string;
   addLabel: string;
   formLabel: string;
+  allowAdd: boolean;
 }
 
 /** One list of notes, with its Add button: the pattern's notes, or one project's. */
@@ -550,6 +556,9 @@ function NoteSectionView({
               key={note.id}
               className={`rounded-xl border border-line/80 bg-paper/70 transition-colors hover:bg-white ${canEdit ? "p-2.5" : "px-2.5 py-2"}`}
             >
+              <p className="mb-1 text-xs font-semibold text-muted">
+                Created in: {note.origin_project_name ?? "Project not recorded"}
+              </p>
               {canEdit && mode.kind === "editing" && mode.noteId === note.id ? (
                 <NoteForm
                   label={`Edit note on page ${String(note.page_number)}`}
@@ -621,7 +630,7 @@ function NoteSectionView({
           ))}
         </ul>
       )}
-      {canEdit && (
+      {canEdit && section.allowAdd && (
         <div className="mt-3">
           {mode.kind === "adding" && mode.projectId === section.projectId ? (
             <NoteForm
@@ -636,6 +645,7 @@ function NoteSectionView({
                   : undefined
               }
               onSave={(body) => {
+                if (section.projectId === null) return;
                 createNote.mutate(
                   { pageNumber: mode.pageNumber, body, projectId: section.projectId },
                   {

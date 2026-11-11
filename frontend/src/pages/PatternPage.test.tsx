@@ -398,6 +398,7 @@ describe("Pattern page", () => {
 
   it("remembers Edit notes and Clip mode after signing out and back in", async () => {
     const url = seedOwnPattern();
+    seedProject(2, { name: "Dress project" });
     const user = userEvent.setup();
     renderRoute(url);
 
@@ -425,11 +426,12 @@ describe("Pattern page", () => {
 
     expect(reopenedNotes).toHaveAttribute("aria-pressed", "true");
     expect(reopenedClipping).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Add a pattern note" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add a note for Dress project" })).toBeVisible();
   });
 
   it("restores Draw, tool, pen colour, thickness, zoom, and Edit notes after sign-out/sign-in", async () => {
     const url = seedOwnPattern();
+    seedProject(2, { name: "Dress project" });
     const user = userEvent.setup();
     renderRoute(url);
 
@@ -465,7 +467,7 @@ describe("Pattern page", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Add a pattern note" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add a note for Dress project" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Colours" }));
     expect(screen.getByLabelText("Colour")).toHaveValue("#336699");
     await user.click(screen.getByRole("button", { name: "Pen" }));

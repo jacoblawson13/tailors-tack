@@ -721,6 +721,31 @@ export function useRenameClip(patternId: number) {
   });
 }
 
+/** Save description text on the original PDF's clip. */
+export function useUpdateClipDescription(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      clipId,
+      description,
+    }: {
+      clipId: number;
+      description: string;
+    }): Promise<Clip> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/clips/{clip_id}/description", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+          body: { description },
+        }),
+      ),
+    onSuccess: (clip) => {
+      queryClient.setQueryData(queryKeys.clip(patternId, clip.id), clip);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+      void queryClient.invalidateQueries({ queryKey: ["patterns", "library-clips"] });
+    },
+  });
+}
+
 export function useDeleteClip(patternId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -1190,12 +1215,12 @@ export function useCreateNote(patternId: number) {
     mutationFn: async ({
       pageNumber,
       body,
-      projectId = null,
+      projectId,
     }: {
       pageNumber: number;
       body: string;
-      /** Null for a note about the pattern; a project's id for a note about that make. */
-      projectId?: number | null;
+      /** Required originating project. The note stays PDF-owned. */
+      projectId: number;
     }): Promise<Note> =>
       unwrap(
         await api.POST("/api/v1/patterns/{pattern_id}/notes", {

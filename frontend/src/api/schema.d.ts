@@ -179,6 +179,26 @@ export interface paths {
     patch: operations["rename_clip_api_v1_patterns__pattern_id__clips__clip_id__patch"];
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/clips/{clip_id}/description": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Clip Description
+     * @description Autosave PDF-owned clip text, preserving its title and rectangle.
+     */
+    patch: operations["update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch"];
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags": {
     parameters: {
       query?: never;
@@ -891,6 +911,14 @@ export interface components {
        */
       y: number;
     };
+    /**
+     * ClipDescription
+     * @description Arbitrary free text, no application-imposed character limit.
+     */
+    ClipDescription: {
+      /** Description */
+      description: string;
+    };
     /** ClipRead */
     ClipRead: {
       /**
@@ -898,6 +926,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Description */
+      description: string;
       /** Height */
       height: number;
       /** Id */
@@ -1032,9 +1062,9 @@ export interface components {
       page_number: number;
       /**
        * Project Id
-       * @example null
+       * @example 1
        */
-      project_id?: number | null;
+      project_id: number;
     };
     /**
      * NoteEdit
@@ -1058,6 +1088,8 @@ export interface components {
       created_at: string;
       /** Id */
       id: number;
+      /** Origin Project Name */
+      origin_project_name: string | null;
       /** Page Number */
       page_number: number;
       /** Pattern Id */
@@ -2341,6 +2373,60 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ClipRename"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClipDescription"];
       };
     };
     responses: {

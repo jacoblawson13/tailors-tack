@@ -333,3 +333,73 @@ def test_filing_migration_turns_each_project_into_one_holding_its_pattern(
     assert tuple(project) == (7, "Linen dress", "12", "Linen")
     assert [tuple(row) for row in notes] == [(4, 3), (5, None)]
     engine.dispose()
+
+
+def test_clip_description_and_note_origin_migration_preserves_legacy_data(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'pdf-note-origin.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0018")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (7, 1, 'Chloe', 'k', 1, 'p.pdf', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, name, created_at) "
+                "VALUES (8, 1, 'Original project', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO project_patterns (project_id, pattern_id, created_at) "
+                "VALUES (8, 7, '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO clips (id, pattern_id, page_number, x, y, width, height, "
+                "is_deleted, created_at) "
+                "VALUES (9, 7, 2, 0.1, 0.2, 0.3, 0.4, 0, '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO notes (id, pattern_id, project_id, page_number, body, "
+                "is_deleted, created_at) "
+                "VALUES (10, 7, 8, 2, 'Existing seam note', 0, '2026-01-01 00:00:00'), "
+                "(11, 7, NULL, 2, 'Legacy pattern note', 0, '2026-01-01 00:00:00')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        clip = connection.execute(
+            text("SELECT description, x, width FROM clips WHERE id = 9")
+        ).one()
+        notes = connection.execute(
+            text("SELECT body, project_id, origin_project_name FROM notes ORDER BY id")
+        ).all()
+        assert tuple(clip) == ("", 0.1, 0.3)
+        assert [tuple(note) for note in notes] == [
+            ("Existing seam note", 8, "Original project"),
+            ("Legacy pattern note", None, None),
+        ]
+        connection.execute(text("DELETE FROM projects WHERE id = 8"))
+        notes = connection.execute(
+            text("SELECT body, project_id, origin_project_name FROM notes ORDER BY id")
+        ).all()
+        assert [tuple(note) for note in notes] == [
+            ("Existing seam note", None, "Original project"),
+            ("Legacy pattern note", None, None),
+        ]
+    engine.dispose()

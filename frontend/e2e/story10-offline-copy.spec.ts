@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { createNoteProject } from "./fixtures/noteProject";
+
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -68,10 +70,13 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   const pattern = library.items.find((item) => item.title === `Offline sample ${unique}`);
   if (!pattern) throw new Error("The uploaded pattern was not found.");
 
+  await createNoteProject(page, pattern.id);
   await page.goto(`/patterns/${String(pattern.id)}`);
   await page.getByRole("button", { name: "Edit notes" }).click();
-  await page.getByRole("button", { name: "Add a pattern note" }).click();
-  await page.getByLabel("New pattern note for page 1").fill("Remember the seam allowance");
+  await page.getByRole("button", { name: "Add a note for Test sewing project" }).click();
+  await page
+    .getByLabel("New note for Test sewing project, page 1")
+    .fill("Remember the seam allowance");
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Remember the seam allowance")).toBeVisible();
 
@@ -92,9 +97,9 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   await page.getByRole("link", { name: `Offline sample ${unique}` }).click();
   await expect(page.getByRole("heading", { name: `Offline sample ${unique}` })).toBeVisible();
   // Notes are always on show beside the PDF, offline too.
-  await expect(page.getByRole("complementary", { name: "Pattern notes, page 1" })).toContainText(
-    "Remember the seam allowance",
-  );
+  await expect(
+    page.getByRole("complementary", { name: "Test sewing project notes, page 1" }),
+  ).toContainText("Remember the seam allowance");
   await page.context().setOffline(false);
 
   await page.goto("/patterns");

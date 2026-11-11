@@ -1,3 +1,4 @@
+import { createNoteProject } from "./fixtures/noteProject";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
@@ -136,11 +137,20 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("link", { name: title }).click();
 
     await page.getByRole("button", { name: "PDF" }).click();
+    const libraryResponse = await page.request.get("/api/v1/patterns");
+    expect(libraryResponse.ok()).toBe(true);
+    const library = (await libraryResponse.json()) as { items: { id: number; title: string }[] };
+    const pattern = library.items.find((item) => item.title === title);
+    if (!pattern) throw new Error("Smoke-test pattern is missing from the library.");
+    await createNoteProject(page, pattern.id);
+    await page.reload();
     await page.getByRole("button", { name: "Edit notes" }).click();
-    const notes = page.getByRole("complementary", { name: "Pattern notes, page 1" });
-    await expect(notes.getByText("No pattern notes on this page.")).toBeVisible();
-    await notes.getByRole("button", { name: "Add a pattern note" }).click();
-    await notes.getByLabel("New pattern note for page 1").fill("Used a 1 cm seam allowance");
+    const notes = page.getByRole("complementary", { name: "Test sewing project notes, page 1" });
+    await expect(notes.getByText("No Test sewing project notes on this page.")).toBeVisible();
+    await notes.getByRole("button", { name: "Add a note for Test sewing project" }).click();
+    await notes
+      .getByLabel("New note for Test sewing project, page 1")
+      .fill("Used a 1 cm seam allowance");
     await notes.getByRole("button", { name: "Save note" }).click();
     await expect(notes.getByText("Note saved.")).toBeVisible();
 

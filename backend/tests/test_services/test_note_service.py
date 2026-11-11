@@ -2,7 +2,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NoteNotFoundError, PatternNotFoundError, ProjectNotFoundError
+from app.core.errors import (
+    NoteNotFoundError,
+    NoteProjectRequiredError,
+    PatternNotFoundError,
+    ProjectNotFoundError,
+)
 from app.models.note import Note, NoteSort
 from app.models.pattern import Pattern
 from app.models.project import Project, ProjectPattern
@@ -61,13 +66,29 @@ def _all(service: NoteService, owner: User, pattern: Pattern) -> list[str]:
     return [n.body for n in page.items]
 
 
+def _create_project_note(
+    service: NoteService, owner: User, pattern: Pattern, *, page_number: int, body: str
+) -> Note:
+    existing = service._db.scalars(
+        select(ProjectPattern).where(ProjectPattern.pattern_id == pattern.id)
+    ).first()
+    if existing is None:
+        project = _project_with(service._db, owner, pattern, name="Default project")
+        project_id = project.id
+    else:
+        project_id = existing.project_id
+    return service.create(
+        owner, pattern.id, page_number=page_number, body=body, project_id=project_id
+    )
+
+
 # --- Create ----------------------------------------------------------------------
 
 
 def test_create_saves_the_page_and_text(
     service: NoteService, owner: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=4, body="Ease the sleeve cap")
+    note = _create_project_note(service, owner, pattern, page_number=4, body="Ease the sleeve cap")
 
     assert note.id is not None
     assert (note.pattern_id, note.page_number, note.body) == (pattern.id, 4, "Ease the sleeve cap")
@@ -92,7 +113,7 @@ def test_create_on_a_pattern_in_recently_deleted_is_refused_as_not_found(
     db_session.commit()
 
     with pytest.raises(PatternNotFoundError):
-        service.create(owner, pattern.id, page_number=1, body="Too late")
+        _create_project_note(service, owner, pattern, page_number=1, body="Too late")
 
 
 # --- Read ------------------------------------------------------------------------
@@ -101,7 +122,7 @@ def test_create_on_a_pattern_in_recently_deleted_is_refused_as_not_found(
 def test_list_on_another_users_pattern_is_refused_as_not_found(
     service: NoteService, owner: User, other: User, pattern: Pattern
 ) -> None:
-    service.create(owner, pattern.id, page_number=1, body="Private")
+    _create_project_note(service, owner, pattern, page_number=1, body="Private")
 
     with pytest.raises(PatternNotFoundError):
         _all(service, other, pattern)
@@ -110,7 +131,7 @@ def test_list_on_another_users_pattern_is_refused_as_not_found(
 def test_notes_are_hidden_while_their_pattern_is_deleted_and_back_after_restore(
     service: NoteService, db_session: Session, owner: User, pattern: Pattern
 ) -> None:
-    service.create(owner, pattern.id, page_number=1, body="Keep me")
+    _create_project_note(service, owner, pattern, page_number=1, body="Keep me")
 
     pattern.deleted_at = utc_now()
     db_session.commit()
@@ -125,7 +146,7 @@ def test_notes_are_hidden_while_their_pattern_is_deleted_and_back_after_restore(
 def test_get_another_users_note_is_refused_as_not_found(
     service: NoteService, owner: User, other: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=1, body="Private")
+    note = _create_project_note(service, owner, pattern, page_number=1, body="Private")
 
     with pytest.raises(PatternNotFoundError):
         service.get(other, pattern.id, note.id)
@@ -146,7 +167,7 @@ def test_get_a_missing_note_says_note_not_found(
 def test_edit_replaces_the_text_and_keeps_the_page(
     service: NoteService, owner: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=4, body="First try")
+    note = _create_project_note(service, owner, pattern, page_number=4, body="First try")
 
     edited = service.edit(owner, pattern.id, note.id, "Second try worked")
 
@@ -157,7 +178,7 @@ def test_edit_replaces_the_text_and_keeps_the_page(
 def test_edit_another_users_note_is_refused_and_changes_nothing(
     service: NoteService, owner: User, other: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=1, body="Original")
+    note = _create_project_note(service, owner, pattern, page_number=1, body="Original")
 
     with pytest.raises(PatternNotFoundError):
         service.edit(other, pattern.id, note.id, "Hijacked")
@@ -168,7 +189,7 @@ def test_edit_another_users_note_is_refused_and_changes_nothing(
 def test_a_deleted_note_cannot_be_edited(
     service: NoteService, owner: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=1, body="Original")
+    note = _create_project_note(service, owner, pattern, page_number=1, body="Original")
     service.delete(owner, pattern.id, note.id)
 
     with pytest.raises(NoteNotFoundError):
@@ -181,8 +202,8 @@ def test_a_deleted_note_cannot_be_edited(
 def test_delete_hides_the_note_but_keeps_the_pattern_and_other_notes(
     service: NoteService, db_session: Session, owner: User, pattern: Pattern
 ) -> None:
-    gone = service.create(owner, pattern.id, page_number=1, body="Gone")
-    service.create(owner, pattern.id, page_number=1, body="Kept")
+    gone = _create_project_note(service, owner, pattern, page_number=1, body="Gone")
+    _create_project_note(service, owner, pattern, page_number=1, body="Kept")
 
     service.delete(owner, pattern.id, gone.id)
 
@@ -199,7 +220,7 @@ def test_delete_hides_the_note_but_keeps_the_pattern_and_other_notes(
 def test_deleting_twice_says_note_not_found(
     service: NoteService, owner: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=1, body="Once")
+    note = _create_project_note(service, owner, pattern, page_number=1, body="Once")
     service.delete(owner, pattern.id, note.id)
 
     with pytest.raises(NoteNotFoundError):
@@ -209,7 +230,7 @@ def test_deleting_twice_says_note_not_found(
 def test_delete_another_users_note_is_refused_and_keeps_it(
     service: NoteService, owner: User, other: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=1, body="Private")
+    note = _create_project_note(service, owner, pattern, page_number=1, body="Private")
 
     with pytest.raises(PatternNotFoundError):
         service.delete(other, pattern.id, note.id)
@@ -233,12 +254,11 @@ def _project_with(db: Session, owner: User, pattern: Pattern, *, name: str) -> P
     return project
 
 
-def test_a_note_without_a_project_is_a_pattern_note(
+def test_new_note_without_a_project_is_rejected(
     service: NoteService, owner: User, pattern: Pattern
 ) -> None:
-    note = service.create(owner, pattern.id, page_number=3, body="For every make")
-
-    assert note.project_id is None
+    with pytest.raises(NoteProjectRequiredError):
+        service.create(owner, pattern.id, page_number=3, body="No context")
 
 
 def test_a_note_with_a_project_belongs_to_that_project_and_its_page(
@@ -249,6 +269,7 @@ def test_a_note_with_a_project_belongs_to_that_project_and_its_page(
     )
 
     assert (note.project_id, note.page_number) == (project.id, 3)
+    assert note.origin_project_name == "Project One"
 
 
 def test_a_note_cannot_use_a_project_its_pattern_is_not_filed_under(
@@ -298,3 +319,15 @@ def test_editing_a_project_note_keeps_it_with_its_project(
     edited = service.edit(owner, pattern.id, note.id, "New")
 
     assert (edited.body, edited.project_id, edited.page_number) == ("New", project.id, 2)
+
+
+def test_unfiling_does_not_hide_pdf_notes_or_erase_origin(
+    service: NoteService, db_session: Session, owner: User, pattern: Pattern, project: Project
+) -> None:
+    note = service.create(owner, pattern.id, page_number=1, body="Keep me", project_id=project.id)
+    relation = db_session.get(ProjectPattern, (project.id, pattern.id))
+    assert relation is not None
+    db_session.delete(relation)
+    db_session.commit()
+    assert _all(service, owner, pattern) == ["Keep me"]
+    assert service.get(owner, pattern.id, note.id).origin_project_name == "Project One"

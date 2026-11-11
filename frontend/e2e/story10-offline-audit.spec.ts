@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { createNoteProject } from "./fixtures/noteProject";
+
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -24,13 +26,15 @@ async function changePage(page: Page, target: number): Promise<void> {
   await page.getByRole("textbox", { name: "Go to page" }).fill(String(target));
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(
-    page.getByRole("complementary", { name: `Pattern notes, page ${String(target)}` }),
+    page.getByRole("complementary", { name: `Test sewing project notes, page ${String(target)}` }),
   ).toBeVisible();
 }
 
 async function addNote(page: Page, pageNumber: number, content: string): Promise<void> {
-  await page.getByRole("button", { name: "Add a pattern note" }).click();
-  await page.getByLabel(`New pattern note for page ${String(pageNumber)}`).fill(content);
+  await page.getByRole("button", { name: "Add a note for Test sewing project" }).click();
+  await page
+    .getByLabel(`New note for Test sewing project, page ${String(pageNumber)}`)
+    .fill(content);
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText(content)).toBeVisible();
 }
@@ -85,6 +89,7 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   const found = library.items.find((item) => item.title === title);
   if (!found) throw new Error("New test pattern was not found.");
 
+  await createNoteProject(page, found.id);
   await page.goto(`/patterns/${String(found.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.getByRole("button", { name: "Edit notes" }).click();
@@ -112,8 +117,13 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   await expect(reopened.getByText(firstNote)).toBeVisible();
   await changePage(reopened, 2);
   await expect(reopened.getByText(secondNote)).toBeVisible();
-  await expect(reopened.getByText("Notes are read-only while offline.")).toBeVisible();
-  await expect(reopened.getByRole("button", { name: "Add a pattern note" })).toHaveCount(0);
+  const offlineNotices = reopened.getByText("Notes are read-only while offline.");
+
+  await expect(offlineNotices).toHaveCount(2);
+  await expect(offlineNotices.filter({ visible: true }).first()).toBeVisible();
+  await expect(
+    reopened.getByRole("button", { name: "Add a note for Test sewing project" }),
+  ).toHaveCount(0);
   await context.setOffline(false);
 });
 

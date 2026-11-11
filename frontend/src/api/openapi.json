@@ -154,11 +154,29 @@
         "title": "ClipCreate",
         "type": "object"
       },
+      "ClipDescription": {
+        "description": "Arbitrary free text, no application-imposed character limit.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "title": "ClipDescription",
+        "type": "object"
+      },
       "ClipRead": {
         "properties": {
           "created_at": {
             "format": "date-time",
             "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
             "type": "string"
           },
           "height": {
@@ -224,6 +242,7 @@
           "width",
           "height",
           "title",
+          "description",
           "tags",
           "strokes_snapshot",
           "created_at"
@@ -471,24 +490,18 @@
             "type": "integer"
           },
           "project_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "examples": [
-              null
+              1
             ],
-            "title": "Project Id"
+            "minimum": 1.0,
+            "title": "Project Id",
+            "type": "integer"
           }
         },
         "required": [
           "page_number",
-          "body"
+          "body",
+          "project_id"
         ],
         "title": "NoteCreate",
         "type": "object"
@@ -527,6 +540,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "origin_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Project Name"
+          },
           "page_number": {
             "title": "Page Number",
             "type": "integer"
@@ -551,6 +575,7 @@
           "id",
           "pattern_id",
           "project_id",
+          "origin_project_name",
           "page_number",
           "body",
           "created_at"
@@ -3237,6 +3262,88 @@
           }
         },
         "summary": "Rename Clip",
+        "tags": [
+          "clips"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/clips/{clip_id}/description": {
+      "patch": {
+        "description": "Autosave PDF-owned clip text, preserving its title and rectangle.",
+        "operationId": "update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "title": "Clip Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipDescription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or clip in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Update Clip Description",
         "tags": [
           "clips"
         ]

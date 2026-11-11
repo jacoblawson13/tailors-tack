@@ -280,14 +280,20 @@ def test_project_filter_returns_only_that_projects_notes(
     assert _bodies(db_session, owner, pattern) == ["Pattern note", "One", "Two"]
 
 
-def test_a_project_note_hides_while_its_pattern_is_out_of_the_project(
+def test_a_project_note_stays_owned_by_its_pdf_after_unfiling(
     db_session: Session, owner: User, pattern: Pattern
 ) -> None:
     project = _project_with(db_session, owner, pattern, "One")
     repo = NoteRepository(db_session)
     repo.add(Note(pattern_id=pattern.id, page_number=1, body="Pattern note"))
     note = repo.add(
-        Note(pattern_id=pattern.id, project_id=project.id, page_number=1, body="Project note")
+        Note(
+            pattern_id=pattern.id,
+            project_id=project.id,
+            origin_project_name=project.name,
+            page_number=1,
+            body="Project note",
+        )
     )
     projects = ProjectRepository(db_session)
 
@@ -295,9 +301,16 @@ def test_a_project_note_hides_while_its_pattern_is_out_of_the_project(
     assert filed is not None
     projects.unfile(filed)
 
-    assert _bodies(db_session, owner, pattern) == ["Pattern note"]
-    assert repo.get_for_owner(owner.id, pattern.id, note.id) is None
+    assert _bodies(db_session, owner, pattern) == ["Pattern note", "Project note"]
+    visible_note = repo.get_for_owner(owner.id, pattern.id, note.id)
+    assert visible_note is not None
+    assert (visible_note.id, visible_note.project_id, visible_note.origin_project_name) == (
+        note.id,
+        project.id,
+        "One",
+    )
 
     projects.file(ProjectPattern(project_id=project.id, pattern_id=pattern.id))
 
     assert _bodies(db_session, owner, pattern) == ["Pattern note", "Project note"]
+    assert repo.get_for_owner(owner.id, pattern.id, note.id) is not None

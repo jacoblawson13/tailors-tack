@@ -146,6 +146,64 @@ describe("Switching between the PDF and Clips", () => {
   });
 });
 
+describe("Clip descriptions", () => {
+  it("autosaves List View text and displays it in the Whiteboard details", async () => {
+    seedOwnPatterns();
+    const clip = seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN_A)}`);
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    await user.type(screen.getByRole("textbox", { name: "Clip description" }), "Use two layers");
+    await waitFor(() => {
+      expect(fake.clips.find((item) => item.id === clip.id)?.description).toBe("Use two layers");
+    });
+    expect(screen.getByText("Description saved.")).toBeVisible();
+    expect(fake.clips.find((item) => item.id === clip.id)?.title).toBe("Yardage");
+    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
+    await user.click(await screen.findByRole("button", { name: "Yardage, page 1" }));
+    const details = screen.getByRole("group", { name: "Options for Yardage" });
+    expect(within(details).getByRole("textbox", { name: "Clip description" })).toHaveValue(
+      "Use two layers",
+    );
+  });
+
+  it("allows long free-text descriptions with no maxlength", async () => {
+    seedOwnPatterns();
+    const clip = seedClip(PATTERN_A, { title: "Collar" });
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN_A)}`);
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Collar, page 1" }));
+    const text = "Important cutting instruction. ".repeat(160);
+    const field = screen.getByRole("textbox", { name: "Clip description" });
+    expect(field).not.toHaveAttribute("maxlength");
+    fireEvent.change(field, { target: { value: text } });
+    await waitFor(() => {
+      expect(fake.clips.find((item) => item.id === clip.id)?.description).toBe(text);
+    });
+  });
+
+  it("reports a server autosave failure and retains the user's draft", async () => {
+    seedOwnPatterns();
+    seedClip(PATTERN_A, { title: "Collar" });
+    server.use(
+      http.patch("*/api/v1/patterns/:id/clips/:clipId/description", () =>
+        error(503, "service_unavailable", "Try again later."),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN_A)}`);
+    await user.click(await screen.findByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Collar, page 1" }));
+    const field = screen.getByRole("textbox", { name: "Clip description" });
+    await user.type(field, "Don't lose this");
+    expect(await screen.findByText(/Description not saved/)).toBeVisible();
+    expect(field).toHaveValue("Don't lose this");
+    expect(screen.getByRole("button", { name: "Retry description save" })).toBeVisible();
+  });
+});
+
 describe("Clips view", () => {
   it("opens pattern clips in List View every time, without disturbing whiteboard positions", async () => {
     seedOwnPatterns();
