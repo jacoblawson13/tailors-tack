@@ -207,9 +207,7 @@ describe("Drawing with the pen", () => {
     await user.click(screen.getByRole("button", { name: "Colors" }));
     const palette = screen.getByRole("group", { name: "Quick pen colors" }).parentElement;
     expect(palette).toHaveClass("absolute", "top-full");
-    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass(
-      "z-[50]",
-    );
+    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass("z-[50]");
     expect(screen.getByRole("slider", { name: "Pen thickness" })).toBeInTheDocument();
   });
 

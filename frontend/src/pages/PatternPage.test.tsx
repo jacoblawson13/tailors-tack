@@ -136,10 +136,7 @@ describe("Pattern page", () => {
     renderRoute(url);
     await user.click(await screen.findByRole("button", { name: "Draw" }));
     await user.click(screen.getByRole("button", { name: "Colors" }));
-    expect(screen.getByRole("button", { name: "Colors" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Colors" })).toHaveAttribute("aria-expanded", "true");
 
     const assertDialogAboveReader = () => {
       const dialog = screen.getByRole("dialog", { name: "Edit “Pattern 1”" });
@@ -151,9 +148,7 @@ describe("Pattern page", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit details" }));
     assertDialogAboveReader();
-    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass(
-      "z-[50]",
-    );
+    expect(screen.getByRole("button", { name: "Colors" }).closest(".sticky")).toHaveClass("z-[50]");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Edit “Pattern 1”" })).not.toBeInTheDocument();
 
