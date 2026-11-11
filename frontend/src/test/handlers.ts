@@ -690,8 +690,20 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const form = await request.formData();
     const title = form.get("title") as string;
-    const file = form.get("file") as File;
+    const files = form.getAll("file") as File[];
+    const [file] = files;
+    if (!file) return error(422, "validation_error", "body.file: Field required");
     if (titleTaken(user, title)) return duplicateTitle(title);
+    const isPdf = (f: File) => f.name.toLowerCase().endsWith(".pdf");
+    // As on the real API: photos become one PDF named after the first; a PDF comes alone.
+    if (files.length > 1 && files.some(isPdf)) {
+      return error(
+        422,
+        "pdf_not_alone",
+        "Add a PDF on its own. Only photos can be combined into one PDF.",
+      );
+    }
+    const storedName = isPdf(file) ? file.name : file.name.replace(/\.[^.]*$/, "") + ".pdf";
     const designer = form.get("designer");
     const designerTags = form
       .getAll("designer_tags")
@@ -707,8 +719,8 @@ export const handlers: RequestHandler[] = [
       kind,
       // As on the real API: only "other" keeps a name, and a blank one is none.
       kind_name: kind === "other" && typeof kindName === "string" ? optionalText(kindName) : null,
-      file_size_bytes: file.size,
-      original_filename: file.name,
+      file_size_bytes: files.reduce((sum, f) => sum + f.size, 0),
+      original_filename: storedName,
       last_viewed_page: null,
       created_at: new Date().toISOString(),
       deleted_at: null,

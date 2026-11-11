@@ -17,7 +17,7 @@ from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.file_store import LocalFileStore
 from app.repositories.user_repository import UserRepository
-from app.services.pattern_service import PatternService
+from app.services.pattern_service import IncomingFile, PatternService
 from tests.conftest import MINIMAL_PDF, stored_files
 
 pytestmark = pytest.mark.anyio
@@ -80,7 +80,10 @@ def test_remove_expired_patterns_uses_the_apps_database_and_store(
         )
         service = PatternService(db, LocalFileStore(storage_dir), max_upload_bytes=1024)
         pattern = service.upload(
-            owner, title="Old", designer=None, filename="p.pdf", stream=io.BytesIO(MINIMAL_PDF)
+            owner,
+            title="Old",
+            designer=None,
+            files=[IncomingFile("p.pdf", io.BytesIO(MINIMAL_PDF))],
         )
         pattern.deleted_at = utc_now() - timedelta(days=31)
         db.commit()

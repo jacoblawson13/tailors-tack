@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Photos become PDFs (Sprint 3 feature 1): "Add a PDF" also takes JPG, PNG and HEIC (iPhone) photos. Several photos chosen together become one PDF with a page per photo, in the order shown under the picker; only the PDF is kept. `POST /api/v1/patterns` accepts the `file` field more than once. New errors: 422 `pdf_not_alone` (a PDF sent with other files), 422 `unreadable_image` (a damaged photo), 413 `image_too_large` (a photo over 50 megapixels). Backend adds Pillow and pi-heif.
 - Each PDF says what it is: Pattern, Instructions, Projector file or Other. The upload form asks "What is this?" and Edit details can change it; the label shows in the library, in folders and on the pattern's page (`kind` on patterns, `pattern_kind` on filed patterns, migration `0017`).
 - Choosing Other lets her name a new type, such as "Fabric chart". The name becomes the PDF's label, and her own types are offered beside Pattern, Instructions and Projector file next time, until no PDF uses them (`kind_name` on patterns, migration `0018`, `pattern_kind_name` on filed patterns, `GET /api/v1/patterns/kind-names`).
 - "Upload a PDF here" inside a folder adds a new PDF straight into that folder.
@@ -24,6 +25,7 @@
 - CI runs the backend tests and migrations against PostgreSQL too.
 
 ### Changed
+- The upload buttons and form say "Upload" instead of "Add PDF" / "Upload PDF", since photos can be uploaded too: "Upload" in the top bar and library, "Upload your first file", "Upload here" in a folder, and the form's heading and button.
 - Deleting a project no longer deletes any PDFs (backlog item 11). The project and the folders inside it still go to Recently Deleted, but every PDF in them stays in My library with its clips, notes and drawings, and goes back into the project if it is restored. The delete answer's `trashed_patterns` field is removed; `kept_patterns` now lists every PDF that was in the folders. Migration `0021` brings back to the library the PDFs an earlier project delete sent to Recently Deleted (still within their 30 days, and whose title is free).
 - "My patterns" is now "My library", "View all patterns" is "View all files", "Add pattern" is "Add PDF", and a folder's "Add patterns" is "Add from library".
 - Notes are always on show beside the PDF: the project's notes on the left, headed with the project's name, and the pattern's own notes on the right, for the page being read. A "Project" dropdown switches projects; a pattern opened from a folder shows that folder's notes. On phones and an upright iPad, one list shows at a time in a sheet along the bottom, which "Hide notes" folds away. The Notes button is now "Edit notes": notes are compact and read-only until it is on. "Show its notes" on project cards is removed.

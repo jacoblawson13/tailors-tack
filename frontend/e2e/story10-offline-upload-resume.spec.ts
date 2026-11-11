@@ -25,14 +25,14 @@ test("unfinished Add a pattern form and PDF selection survive sign-out and same-
   await page.getByLabel("Designer (optional)").fill("Draft Studio");
   await page.getByRole("checkbox", { name: "Formal" }).check();
   await page.getByLabel("Custom Designer Tag").fill("unfinished custom tag");
-  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
+  await page.getByLabel("PDF or photos").setInputFiles(twoPagePdf);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
   await page.getByLabel("Username or email").fill(unique);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Add a PDF" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Upload" })).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
   await expect(page.getByLabel("Designer (optional)")).toHaveValue("Draft Studio");
   await expect(page.getByRole("checkbox", { name: "Formal" })).toBeChecked();
@@ -40,7 +40,7 @@ test("unfinished Add a pattern form and PDF selection survive sign-out and same-
 
   // Verify the complete File (not merely its name) was kept after sign-out.
   // The final upload must work without another file-picker interaction.
-  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });

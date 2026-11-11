@@ -34,10 +34,13 @@
             "title": "Designer Tags"
           },
           "file": {
-            "contentMediaType": "application/octet-stream",
-            "description": "The pattern PDF, up to 100 MB.",
+            "description": "One PDF, or one or more photos (JPG, PNG, HEIC) that become one PDF, a page per photo in the order sent. Up to 100 MB.",
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
             "title": "File",
-            "type": "string"
+            "type": "array"
           },
           "kind": {
             "$ref": "#/components/schemas/PatternKind",
@@ -2623,7 +2626,7 @@
                 }
               }
             },
-            "description": "File is over 100 MB"
+            "description": "Files are over 100 MB, or a photo is over 50 megapixels"
           },
           "422": {
             "content": {
@@ -2633,7 +2636,7 @@
                 }
               }
             },
-            "description": "Missing title, or the file is not a PDF"
+            "description": "Missing title, a file that is not a PDF or photo, a damaged photo, or a PDF sent along with other files"
           }
         },
         "summary": "Upload Pattern",

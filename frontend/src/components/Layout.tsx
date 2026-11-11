@@ -111,7 +111,7 @@ export function Layout() {
                         Projects
                       </NavLink>
                       <NavLink to="/patterns/new" className={navLink}>
-                        Add PDF
+                        Upload
                       </NavLink>
                     </>
                   )}

@@ -75,6 +75,24 @@ class FileTooLargeError(TooLargeError):
     code = "file_too_large"
 
 
+class PdfNotAloneError(InvalidContentError):
+    """Only photos combine into one PDF; a PDF is added on its own."""
+
+    code = "pdf_not_alone"
+
+
+class UnreadableImageError(InvalidContentError):
+    """The file says it is a photo, but the picture is damaged or cut off."""
+
+    code = "unreadable_image"
+
+
+class ImageTooLargeError(TooLargeError):
+    """A photo has more pixels than the server can safely decode."""
+
+    code = "image_too_large"
+
+
 class PatternNotFoundError(NotFoundError):
     code = "pattern_not_found"
 

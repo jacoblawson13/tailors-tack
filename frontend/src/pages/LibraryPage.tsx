@@ -64,7 +64,7 @@ export function LibraryPage() {
               to="/patterns/new"
               className="inline-flex min-h-10 items-center rounded-control bg-thread px-3 font-semibold text-white"
             >
-              Add PDF
+              Upload
             </Link>
           </div>
         )}
@@ -226,7 +226,7 @@ export function LibraryPage() {
             </p>
             {online && (
               <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
-                Add your first PDF
+                Upload your first file
               </Link>
             )}
           </div>

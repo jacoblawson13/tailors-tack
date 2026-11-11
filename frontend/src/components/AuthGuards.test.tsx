@@ -31,10 +31,10 @@ describe("signing in and out", () => {
     await screen.findByRole("heading", { name: "My library" });
     await user.click(
       within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
-        name: "Add PDF",
+        name: "Upload",
       }),
     );
-    await screen.findByRole("heading", { name: "Add a PDF" });
+    await screen.findByRole("heading", { name: "Upload" });
     expect(screen.queryByRole("checkbox", { name: "Private studio tag" })).not.toBeInTheDocument();
   });
 

@@ -35,7 +35,7 @@ describe("Sign in page", () => {
 
     await fillAndSubmit("sarah_sews", TEST_PASSWORD);
 
-    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Upload" })).toBeVisible();
   });
 
   it("shows the server's message when the password is wrong", async () => {

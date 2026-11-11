@@ -26,8 +26,8 @@ test("sign-out saves the active page and restores Draw, Notes and zoom on sign-i
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("PDF file").setInputFiles(twoPagePdf);
-  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await page.getByLabel("PDF or photos").setInputFiles(twoPagePdf);
+  await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const response = await page.request.get("/api/v1/patterns");

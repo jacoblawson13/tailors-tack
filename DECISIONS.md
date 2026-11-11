@@ -651,6 +651,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 39. **Notes always beside the PDF** (team change asked for by Jacob on 2026-10-29; see "2026-10-29 — Notes on both sides of the PDF"). This changes how notes (item 5) and project notes (item 7) look: they are always on show, project notes to the left of the PDF and pattern notes to the right, read-only until she turns on Edit notes. Before, she opened a Notes sidebar and chose a project with "Show its notes". Is this what she wants on her iPad, where only one list shows at a time?
 40. **Naming her own file types** (team change asked for by Jacob on 2026-10-29; see "2026-10-29 — Several PDFs for one make"). Choosing Other on a PDF lets her type a name such as "Fabric chart", which becomes its label and a choice for later uploads. Does the product owner want this, and are there types she would like offered from the start?
 41. **PDFs stay when a project is deleted** (backlog item 11, asked for by Franklin on 2026-11-11; see "Backlog item 11: PDFs stay when a project is deleted"). Deleting a project no longer sends the PDFs only in it to Recently Deleted; they all stay in her library. Is that what she wants? PDFs that went to Recently Deleted with a project before this change are brought back by migration `0021` (Franklin's choice, 2026-11-11); confirm she is happy to find them in her library again.
+42. **Photos become PDFs** (Sprint 3 feature 1, Jacob; see "2026-11-06 — Photos become PDFs"). Choosing several photos at once makes one PDF with a page per photo, in the order picked; only the PDF is kept. Each page is US Letter wide and as tall as the photo needs. Is one PDF the right result when she picks several photos, and is the page shape right for printing (feature 4)?
 
 ## 2026-10-29 — Several PDFs for one make
 
@@ -1108,3 +1109,26 @@ Asked for by Franklin (2026-11-11): "When a project is deleted, its associated P
 **Wording.** The confirmation says "The PDFs in it are not deleted: they stay in your library, with their clips, notes and drawings", and the message after names them: "Deleted “Sewing”. “Chloe Dress” and “A-line Skirt” are still in your library." The Deleted projects list on Recently Deleted no longer says to restore a project's patterns separately.
 
 **PDFs that an older project delete sent to Recently Deleted come back (Franklin's choice on the decision card, 2026-11-11).** Migration `0021` restores each pattern that is still within its 30 days and is filed under one of her projects whose `deleted_at` is exactly its own: the old rule set both in one transaction, so the match is exact, and a PDF she deleted herself (its own time) is not touched. A PDF whose title is now used by another PDF in her library stays in Recently Deleted, where Restore asks for a new title, since each title is allowed once; if two such PDFs share a title, the more recently deleted one comes back. Downgrade does nothing, because sending them back would have them deleted in 30 days. Alternatives on the card: leave them for her to restore, or ask the product owner first. Not taken: they would be deleted for good once their 30 days were up.
+
+## 2026-11-06 — Photos become PDFs
+
+Sprint 3 feature 1 (Jacob): "Automatically convert image files to PDF format upon upload." Jacob answered the open questions on 2026-11-06: several photos chosen at once become **one PDF, a page per photo** ("it will blend them all together into one long pdf"), and **only the PDF is kept**, not the photos. Follow-up 42 asks the product owner.
+
+**The server converts, not the browser.** The upload endpoint takes JPG, PNG and HEIC as well as PDF, and the service turns photos into one PDF before storing it; the rest of the app only ever sees a PDF. Alternative: convert in the browser. Not taken: Chrome and Firefox cannot decode HEIC without a large WebAssembly add-on, so the result would differ by browser, and the conversion would be untested by pytest.
+
+**Two backend libraries, approved by Jacob (2026-11-06): Pillow and pi-heif.** Pillow is the standard Python imaging library and writes PDFs itself. pi-heif adds HEIC decoding to Pillow. Alternative: pillow-heif, the same project's full build. Not taken: it also bundles an HEIC encoder we do not need, under a GPL licence; pi-heif decodes only. No PDF library was added: Pillow appends one page at a time to the PDF it is writing.
+
+**What a photo is decided by its contents, not its name or type.** Pillow reads the file's header; only JPEG, PNG and HEIF pass. GIF, BMP, TIFF and WebP are refused, since the feature names only JPG, PNG and HEIC. The error code stays `not_a_pdf` (its message now lists the photo formats) so the upload form's existing field mapping keeps working.
+
+**A PDF is added on its own.** Several files are accepted only if every one is a photo; a PDF sent with anything else answers 422 `pdf_not_alone`. Alternative: merge PDFs and photos together. Not taken: Jacob asked for photos into one PDF, and merging PDFs is a separate feature.
+
+**Page shape:** every page is US Letter wide (8.5 in) and as tall as the photo's shape needs, with no border, so a stack of photos reads as one long, even document. Alternative: each page the photo's pixel size at 72 dpi. Not taken: a 12 MP phone photo would be a 56-inch page. Alternative: fit each photo inside a Letter page with white margins. Not taken: Jacob was told "no white border" and did not object. Photos are stored in the PDF as JPEG at quality 90, and camera rotation is applied so sideways phone photos come out upright. Transparent PNG areas are placed on white.
+
+**Limits.** The 100 MB rule applies to the photos sent, all together (413 `file_too_large`), and then again to the PDF made from them, since HEIC photos can grow when stored as JPEG. A single photo over 50 megapixels is refused (413 `image_too_large`) because decoding one takes about 3 bytes per pixel and the free Render server has 512 MB; a 48 MP iPhone photo is allowed. Photos are decoded one at a time to keep memory flat. There is no limit on how many photos; the 100 MB limit bounds it. Not checked: how long a large batch takes on Render's free CPU.
+
+**A damaged photo** (cut off mid-download, for example) answers 422 `unreadable_image` with the file's name.
+
+**The stored file name** is the first photo's name with `.pdf` (`IMG_1234.HEIC` becomes `IMG_1234.pdf`).
+
+**On the form**, the file box is now "PDF or photos" and lets her choose several files at once. Below it, a numbered list shows the files in the order they will become pages. There is no way to reorder them yet: she picks them again in another order. Alternative: drag-to-reorder. Not taken: not asked for, and it can be added if the order the phone or computer gives proves wrong. The form checks names and types first (a HEIC photo often has no type in Chrome, so its name counts); the server looks inside each file and has the final say.
+

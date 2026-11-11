@@ -58,8 +58,8 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(`Offline sample ${unique}`);
-  await page.getByLabel("PDF file").setInputFiles(samplePdf);
-  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
+  await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
 
   const libraryResponse = await page.request.get("/api/v1/patterns");

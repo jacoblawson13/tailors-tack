@@ -636,7 +636,7 @@ describe("Pattern page", () => {
   it.each([
     { name: "the back link", control: () => screen.getByRole("button", { name: "My library" }) },
     { name: "Projects", control: () => screen.getByRole("link", { name: "Projects" }) },
-    { name: "Add PDF", control: () => screen.getByRole("link", { name: "Add PDF" }) },
+    { name: "Upload", control: () => screen.getByRole("link", { name: "Upload" }) },
     {
       name: "Tailor’s Tack",
       control: () => screen.getByRole("link", { name: "Tailor’s Tack" }),

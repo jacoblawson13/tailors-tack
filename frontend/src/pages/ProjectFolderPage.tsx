@@ -127,7 +127,7 @@ function FolderPage({ id }: { id: number }) {
               to={`/patterns/new?project=${String(here.id)}`}
               className="inline-flex min-h-11 items-center rounded-control border border-field bg-surface px-5 font-semibold text-ink hover:bg-wash"
             >
-              Upload a PDF here
+              Upload here
             </Link>
             {!adding && (
               <Button
@@ -234,8 +234,8 @@ function Contents({
       <div className="mt-6 rounded-card border border-dashed border-line p-8 text-center">
         <h2 className="text-lg font-semibold">This project is empty</h2>
         <p className="mt-2 text-muted">
-          Press Add from library to choose PDFs you already have, Upload a PDF here to add a new
-          one, or drag a pattern onto this folder.
+          Press Add from library to choose PDFs you already have, Upload here to add a new one, or
+          drag a pattern onto this folder.
         </p>
       </div>
     );

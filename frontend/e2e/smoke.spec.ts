@@ -37,11 +37,11 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
   });
 
   await test.step("upload a PDF and see it in the library", async () => {
-    await page.getByRole("link", { name: "Add your first PDF" }).click();
+    await page.getByRole("link", { name: "Upload your first file" }).click();
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Designer (optional)").fill("Smoke Test Designs");
-    await page.getByLabel("PDF file").setInputFiles(samplePdf);
-    await page.getByRole("button", { name: "Upload PDF" }).click();
+    await page.getByLabel("PDF or photos").setInputFiles(samplePdf);
+    await page.getByRole("button", { name: "Upload" }).click();
 
     await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();

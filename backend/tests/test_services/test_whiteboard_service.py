@@ -13,7 +13,7 @@ from app.models.whiteboard import Whiteboard, WhiteboardItem, WhiteboardSort
 from app.repositories.file_store import LocalFileStore
 from app.repositories.user_repository import UserRepository
 from app.services.clip_service import ClipService
-from app.services.pattern_service import PatternService
+from app.services.pattern_service import IncomingFile, PatternService
 from app.services.whiteboard_service import WhiteboardService
 from tests.conftest import MINIMAL_PDF
 
@@ -29,7 +29,7 @@ def _user(db: Session, name: str) -> User:
 def _upload(db: Session, storage_dir: Path, owner: User, title: str) -> Pattern:
     service = PatternService(db, LocalFileStore(storage_dir), max_upload_bytes=1024 * 1024)
     return service.upload(
-        owner, title=title, designer=None, filename="p.pdf", stream=BytesIO(MINIMAL_PDF)
+        owner, title=title, designer=None, files=[IncomingFile("p.pdf", BytesIO(MINIMAL_PDF))]
     )
 
 

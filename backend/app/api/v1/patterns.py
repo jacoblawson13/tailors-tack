@@ -19,6 +19,7 @@ from app.schemas.pattern import (
     ReadingPositionUpdate,
     Title,
 )
+from app.services.pattern_service import IncomingFile
 
 router = APIRouter(
     prefix="/patterns",
@@ -32,13 +33,28 @@ router = APIRouter(
     status_code=status.HTTP_201_CREATED,
     responses={
         409: {"model": ErrorResponse, "description": "She already has a pattern with this title"},
-        413: {"model": ErrorResponse, "description": "File is over 100 MB"},
-        422: {"model": ErrorResponse, "description": "Missing title, or the file is not a PDF"},
+        413: {
+            "model": ErrorResponse,
+            "description": "Files are over 100 MB, or a photo is over 50 megapixels",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Missing title, a file that is not a PDF or photo, a damaged photo, "
+            "or a PDF sent along with other files",
+        },
     },
 )
 def upload_pattern(
     title: Annotated[Title, Form(examples=["Sarah Wide Sleeve Sweater"])],
-    file: Annotated[UploadFile, File(description="The pattern PDF, up to 100 MB.")],
+    file: Annotated[
+        list[UploadFile],
+        File(
+            description=(
+                "One PDF, or one or more photos (JPG, PNG, HEIC) that become one PDF, "
+                "a page per photo in the order sent. Up to 100 MB."
+            )
+        ),
+    ],
     response: Response,
     user: CurrentUser,
     service: PatternServiceDep,
@@ -57,8 +73,7 @@ def upload_pattern(
         designer_tags=designer_tags or [],
         kind=kind,
         kind_name=kind_name,
-        filename=file.filename,
-        stream=file.file,
+        files=[IncomingFile(filename=f.filename, stream=f.file) for f in file],
     )
     response.headers["Location"] = f"/api/v1/patterns/{pattern.id}"
     return PatternRead.model_validate(pattern)

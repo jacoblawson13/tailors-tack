@@ -897,9 +897,9 @@ export interface components {
       designer_tags?: string[] | null;
       /**
        * File
-       * @description The pattern PDF, up to 100 MB.
+       * @description One PDF, or one or more photos (JPG, PNG, HEIC) that become one PDF, a page per photo in the order sent. Up to 100 MB.
        */
-      file: string;
+      file: string[];
       /**
        * @description What the PDF is.
        * @default pattern
@@ -1981,7 +1981,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description File is over 100 MB */
+      /** @description Files are over 100 MB, or a photo is over 50 megapixels */
       413: {
         headers: {
           [name: string]: unknown;
@@ -1990,7 +1990,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description Missing title, or the file is not a PDF */
+      /** @description Missing title, a file that is not a PDF or photo, a damaged photo, or a PDF sent along with other files */
       422: {
         headers: {
           [name: string]: unknown;

@@ -8,6 +8,7 @@ import { server } from "../test/server";
 
 const pdf = (name = "chloe.pdf", content = "%PDF-1.7 test") =>
   new File([content], name, { type: "application/pdf" });
+const photo = (name: string, type = "image/jpeg") => new File(["photo"], name, { type });
 
 function withSize(file: File, size: number): File {
   Object.defineProperty(file, "size", { value: size });
@@ -18,7 +19,7 @@ interface Values {
   title?: string;
   designer?: string;
   designerTags?: string[];
-  file?: File | null;
+  file?: File | File[] | null;
 }
 
 async function fillAndSubmit({
@@ -39,24 +40,24 @@ async function fillAndSubmit({
       await user.click(screen.getByRole("button", { name: "Add tag" }));
     }
   }
-  if (file) await user.upload(screen.getByLabelText("PDF file"), file);
-  await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+  if (file) await user.upload(screen.getByLabelText("PDF or photos"), file);
+  await user.click(screen.getByRole("button", { name: "Upload" }));
 }
 
 async function openPage() {
   seedUser();
   renderRoute("/patterns/new");
-  await screen.findByRole("heading", { name: "Add a PDF" });
+  await screen.findByRole("heading", { name: "Upload" });
 }
 
 describe("Upload page", () => {
   it("organizes the upload form into clear steps without changing its fields", async () => {
     await openPage();
     expect(screen.getByRole("heading", { name: "Document details" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Choose your PDF" })).toBeVisible();
-    expect(screen.getByLabelText("PDF file")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Upload PDF" })).toBeEnabled();
-    expect(screen.getByRole("heading", { name: "Add a PDF" })).toHaveClass("text-2xl");
+    expect(screen.getByRole("heading", { name: "Choose your files" })).toBeVisible();
+    expect(screen.getByLabelText("PDF or photos")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: "Upload" })).toHaveClass("text-2xl");
     expect(
       screen.queryByRole("heading", { name: "Keep every piece together." }),
     ).not.toBeInTheDocument();
@@ -81,7 +82,7 @@ describe("Upload page", () => {
     const pattern = fake.patterns[0];
     if (pattern) pattern.designer_tags = ["Handmade"];
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a PDF" });
+    await screen.findByRole("heading", { name: "Upload" });
 
     expect(await screen.findByRole("checkbox", { name: "Handmade" })).toBeVisible();
   });
@@ -169,23 +170,38 @@ describe("Upload page", () => {
   });
 
   it.each([
-    ["no file", null, "Choose a PDF file."],
+    ["no file", null, "Choose a PDF or photos."],
     [
-      "a photo",
-      new File(["x"], "photo.jpg", { type: "image/jpeg" }),
-      "That file is not a PDF. Choose a PDF file.",
+      "a file that is neither",
+      new File(["x"], "notes.txt", { type: "text/plain" }),
+      "That file is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file.",
+    ],
+    [
+      "a GIF among photos, by name",
+      [photo("front.jpg"), new File(["x"], "party.gif", { type: "image/gif" })],
+      "party.gif is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file.",
+    ],
+    [
+      "a PDF with photos",
+      [pdf(), photo("front.jpg")],
+      "Add a PDF on its own. Only photos can be combined into one PDF.",
     ],
     [
       "a file over 100 MB",
       withSize(pdf("huge.pdf"), 100 * 1024 * 1024 + 1),
       "PDFs can be at most 100 MB.",
     ],
+    [
+      "photos over 100 MB together",
+      [withSize(photo("a.jpg"), 60 * 1024 * 1024), withSize(photo("b.jpg"), 40 * 1024 * 1024 + 1)],
+      "Photos can be at most 100 MB together.",
+    ],
   ])("rejects %s, with the message on the file input", async (_case, file, message) => {
     await openPage();
 
     await fillAndSubmit({ file });
 
-    const input = screen.getByLabelText("PDF file");
+    const input = screen.getByLabelText("PDF or photos");
     expect(input).toBeInvalid();
     expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
   });
@@ -198,11 +214,57 @@ describe("Upload page", () => {
     expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
   });
 
+  it.each([
+    ["a JPG", [photo("IMG_1.jpg")], "IMG_1.pdf"],
+    ["a PNG", [photo("scan.png", "image/png")], "scan.pdf"],
+    // Some browsers give HEIC photos no type; the name is enough.
+    ["an untyped HEIC", [photo("IMG_2.HEIC", "")], "IMG_2.pdf"],
+  ])("uploads %s photo, which comes back as a PDF", async (_case, files, storedName) => {
+    let sent: string[] = [];
+    server.use(
+      http.post("*/api/v1/patterns", async ({ request }) => {
+        sent = (await request.clone().formData()).getAll("file").map((f) => (f as File).name);
+        return undefined;
+      }),
+    );
+    await openPage();
+
+    await fillAndSubmit({ title: "Photo pattern", file: files });
+
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(sent).toEqual(files.map((f) => f.name));
+    const added = fake.patterns.find((p) => p.title === "Photo pattern");
+    expect(added?.original_filename).toBe(storedName);
+  });
+
+  it("sends several photos as one upload, in the order chosen, and lists that order", async () => {
+    let sent: string[] = [];
+    server.use(
+      http.post("*/api/v1/patterns", async ({ request }) => {
+        sent = (await request.clone().formData()).getAll("file").map((f) => (f as File).name);
+        return undefined;
+      }),
+    );
+    await openPage();
+    const user = userEvent.setup();
+    const photos = [photo("front.jpg"), photo("back.HEIC", "image/heic"), photo("sleeve.png")];
+
+    await user.type(screen.getByLabelText("Title"), "Three photos");
+    await user.upload(screen.getByLabelText("PDF or photos"), photos);
+    const order = screen.getByRole("list", { name: /3 files chosen.*in this order/ });
+    expect(order).toHaveTextContent("front.jpgback.HEICsleeve.png");
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+
+    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(sent).toEqual(["front.jpg", "back.HEIC", "sleeve.png"]);
+    expect(fake.patterns.filter((p) => p.title === "Three photos")).toHaveLength(1);
+  });
+
   it("puts a duplicate title (409) on the title input", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id); // creates "Pattern 1"
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a PDF" });
+    await screen.findByRole("heading", { name: "Upload" });
 
     await fillAndSubmit({ title: "Pattern 1" });
 
@@ -219,15 +281,22 @@ describe("Upload page", () => {
   });
 
   it.each([
-    [422, "not_a_pdf", "That file is not a PDF. Choose a PDF file."],
+    [422, "not_a_pdf", "That file is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file."],
     [413, "file_too_large", "PDFs can be at most 100 MB."],
+    [422, "pdf_not_alone", "Add a PDF on its own. Only photos can be combined into one PDF."],
+    [
+      422,
+      "unreadable_image",
+      "IMG_1.jpg could not be read. It may be damaged; try saving it again.",
+    ],
+    [413, "image_too_large", "IMG_1.jpg is over 50 megapixels. Choose a smaller photo."],
   ])("puts a server %i %s on the file input", async (status, code, detail) => {
     server.use(http.post("*/api/v1/patterns", () => error(status, code, detail)));
     await openPage();
 
     await fillAndSubmit({});
 
-    const input = screen.getByLabelText("PDF file");
+    const input = screen.getByLabelText("PDF or photos");
     await vi.waitFor(() => {
       expect(input).toHaveAccessibleDescription(expect.stringContaining(detail));
     });
@@ -250,13 +319,13 @@ describe("unfinished upload session restoration", () => {
     seedUser();
     const user = userEvent.setup();
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a PDF" });
+    await screen.findByRole("heading", { name: "Upload" });
 
     await user.type(screen.getByLabelText("Title"), "Restorable Coat");
     await user.type(screen.getByLabelText("Designer (optional)"), "Coat Studio");
     await user.click(screen.getByRole("checkbox", { name: "Formal" }));
     await user.type(screen.getByLabelText("Custom Designer Tag"), "draft-tag");
-    await user.upload(screen.getByLabelText("PDF file"), pdf("resume.pdf"));
+    await user.upload(screen.getByLabelText("PDF or photos"), pdf("resume.pdf"));
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -264,14 +333,14 @@ describe("unfinished upload session restoration", () => {
     await user.type(screen.getByLabelText("Password"), "knit2purl2!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Upload" })).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveValue("Restorable Coat");
     expect(screen.getByLabelText("Designer (optional)")).toHaveValue("Coat Studio");
     expect(screen.getByRole("checkbox", { name: "Formal" })).toBeChecked();
     expect(screen.getByLabelText("Custom Designer Tag")).toHaveValue("draft-tag");
     // Re-submit without choosing the PDF again: this proves the actual File survived,
     // not merely the displayed filename.
-    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("heading", { name: "Restorable Coat" })).toBeVisible();
   });
 
@@ -280,19 +349,19 @@ describe("unfinished upload session restoration", () => {
     seedUser({ signedIn: false, username: "different_reader" });
     const user = userEvent.setup();
     renderRoute("/patterns/new");
-    await screen.findByRole("heading", { name: "Add a PDF" });
+    await screen.findByRole("heading", { name: "Upload" });
     await user.type(screen.getByLabelText("Title"), "Private unfinished upload");
-    await user.upload(screen.getByLabelText("PDF file"), pdf("private.pdf"));
+    await user.upload(screen.getByLabelText("PDF or photos"), pdf("private.pdf"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("heading", { name: "Sign in" });
     await user.type(screen.getByLabelText("Username or email"), "different_reader");
     await user.type(screen.getByLabelText("Password"), "knit2purl2!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
-    const addPatternLink = screen.getAllByRole("link", { name: "Add PDF" })[0];
+    const addPatternLink = screen.getAllByRole("link", { name: "Upload" })[0];
     if (!addPatternLink) throw new Error("Add pattern link is missing.");
     await user.click(addPatternLink);
-    expect(await screen.findByRole("heading", { name: "Add a PDF" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Upload" })).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveValue("");
     expect(screen.queryByText("private.pdf")).not.toBeInTheDocument();
   });

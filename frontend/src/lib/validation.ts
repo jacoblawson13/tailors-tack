@@ -64,11 +64,37 @@ export function validateKindName(value: string): string | undefined {
     : undefined;
 }
 
-export function validatePdfFile(file: File | null): string | undefined {
-  if (!file) return "Choose a PDF file.";
-  const looksLikePdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-  if (!looksLikePdf) return "That file is not a PDF. Choose a PDF file.";
-  if (file.size > MAX_UPLOAD_BYTES) return "PDFs can be at most 100 MB.";
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/heic", "image/heif"];
+const PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".png", ".heic", ".heif"];
+
+function isPdf(file: File): boolean {
+  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+}
+
+/** By type or name: some browsers give HEIC photos no type at all. */
+function isPhoto(file: File): boolean {
+  const name = file.name.toLowerCase();
+  return PHOTO_TYPES.includes(file.type) || PHOTO_EXTENSIONS.some((ext) => name.endsWith(ext));
+}
+
+/**
+ * One PDF, or one or more photos that the server makes into one PDF.
+ * These are quick early checks; the server looks inside each file and has the final say.
+ */
+export function validateUploadFiles(files: readonly File[]): string | undefined {
+  const [first] = files;
+  if (!first) return "Choose a PDF or photos.";
+  if (files.length === 1 && isPdf(first)) {
+    return first.size > MAX_UPLOAD_BYTES ? "PDFs can be at most 100 MB." : undefined;
+  }
+  if (files.some(isPdf)) return "Add a PDF on its own. Only photos can be combined into one PDF.";
+  const notPhoto = files.find((file) => !isPhoto(file));
+  if (notPhoto) {
+    const name = files.length === 1 ? "That file" : notPhoto.name;
+    return `${name} is not a PDF or a photo. Choose a PDF, JPG, PNG or HEIC file.`;
+  }
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  if (total > MAX_UPLOAD_BYTES) return "Photos can be at most 100 MB together.";
   return undefined;
 }
 

@@ -12,7 +12,7 @@ function draft(title: string): UploadDraft {
     designer: "Mira",
     designerTags: ["PDF"],
     customTag: "",
-    file: new File(["PDF"], "pattern.pdf", { type: "application/pdf" }),
+    files: [new File(["PDF"], "pattern.pdf", { type: "application/pdf" })],
     errors: {},
     formError: null,
   };

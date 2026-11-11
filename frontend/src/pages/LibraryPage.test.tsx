@@ -43,7 +43,7 @@ describe("Library page", () => {
     expect(library).toHaveClass("grid", "sm:grid-cols-2", "xl:grid-cols-2", "2xl:grid-cols-2");
   });
 
-  it("offers explicit Library, Projects and Add PDF destinations in the main menu", async () => {
+  it("offers explicit Library, Projects and Upload destinations in the main menu", async () => {
     seedUser();
     renderRoute("/patterns");
 
@@ -53,7 +53,7 @@ describe("Library page", () => {
       within(main)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Tailor’s Tack", "Library", "Projects", "Add PDF"]);
+    ).toEqual(["Tailor’s Tack", "Library", "Projects", "Upload"]);
     expect(within(main).getByRole("link", { name: "Library" })).toHaveAttribute(
       "href",
       "/patterns",
@@ -111,7 +111,7 @@ describe("Library page", () => {
     renderRoute("/patterns");
 
     expect(await screen.findByRole("heading", { name: "Your library is empty" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add your first PDF" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Upload your first file" })).toHaveAttribute(
       "href",
       "/patterns/new",
     );

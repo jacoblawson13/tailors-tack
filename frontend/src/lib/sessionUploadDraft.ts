@@ -13,7 +13,7 @@ export interface UploadDraft {
   designer: string;
   designerTags: string[];
   customTag: string;
-  file: File | null;
+  files: File[];
   errors: FieldErrors<UploadDraftFields>;
   formError: string | null;
 }
