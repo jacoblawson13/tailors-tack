@@ -438,6 +438,34 @@ describe("Menus on folders and patterns", () => {
     expect(more).toHaveFocus();
   });
 
+  it("keeps a folder's Delete menu outside its hover-transformed tile", async () => {
+    const owner = seedUser();
+    seedOwnProject(owner.id, { name: "Sewing" });
+    renderRoute("/projects");
+    const user = userEvent.setup();
+
+    const trigger = await within(await screen.findByRole("list", { name: "Folders" })).findByRole(
+      "button",
+      { name: "More for Sewing" },
+    );
+    const tile = trigger.closest("li");
+    expect(tile).not.toBeNull();
+    expect(tile).toHaveClass("hover:-translate-y-0.5");
+
+    await user.click(trigger);
+    const menu = screen.getByRole("menu", { name: "Sewing" });
+    // A fixed child of a transformed tile jumps as the pointer enters/leaves.
+    // A body portal keeps the menu anchored to viewport coordinates.
+    expect(menu.parentElement).toBe(document.body);
+    expect(tile).not.toContainElement(menu);
+
+    await user.click(within(menu).getByRole("menuitem", { name: "Delete…" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete “Sewing”?" });
+    expect(dialog).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(fake.ownProjects[0]?.deleted_at).toBeNull();
+  });
+
   it("renames a folder from its menu", async () => {
     const owner = seedUser();
     seedOwnProject(owner.id, { name: "Sewing" });
