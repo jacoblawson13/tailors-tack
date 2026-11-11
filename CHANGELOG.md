@@ -5,6 +5,7 @@
 ### Added
 - Split file at upload: tick "Split file" on the upload form, give each part a type and its pages, and each part is saved as "<title> - <type>", filed in the same projects. "Keep original" (on by default) keeps the whole file too. `POST /api/v1/patterns/{id}/split` gains mode `parts` with `kind`/`kind_name` per range and `keep_original`. The Split button is gone from the pattern page.
 - Print is in the ⋯ menu on files in My library and in project folders.
+- Select several files in My library: each card has a checkbox, and a bar above the list offers Select all on this page, Add to projects…, New project with these…, Delete… and Clear. Delete moved from the card into its ⋯ menu.
 
 ### Changed
 - User-facing wording says "file" instead of "PDF" except where the format matters.

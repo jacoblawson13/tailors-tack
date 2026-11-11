@@ -9,6 +9,12 @@ import { server } from "../test/server";
 
 vi.mock("../lib/pdf", () => import("../test/fakePdf"));
 
+/** Delete now lives in each file's ⋯ menu. */
+async function openDelete(user: ReturnType<typeof userEvent.setup>, title: string) {
+  await user.click(await screen.findByRole("button", { name: `More for ${title}` }));
+  await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+}
+
 describe("Library page", () => {
   it("uses a wider shared workspace without losing mobile gutters", async () => {
     seedUser();
@@ -246,13 +252,13 @@ describe("Deleting a pattern from the library", () => {
     );
   });
 
-  it("asks first, and Cancel keeps the pattern and returns focus to Delete", async () => {
+  it("asks first, and Cancel keeps the pattern and returns focus to its ⋯ button", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    await openDelete(user, "Pattern 1");
     const question = screen.getByRole("group", {
       name: "Move “Pattern 1” to Recently Deleted? Its clips go with it. You can restore it for 30 days.",
     });
@@ -261,7 +267,7 @@ describe("Deleting a pattern from the library", () => {
     await user.click(within(question).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Pattern 1" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "More for Pattern 1" })).toHaveFocus();
     expect(fake.patterns[0]?.deleted_at).toBeNull();
   });
 
@@ -271,11 +277,11 @@ describe("Deleting a pattern from the library", () => {
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
+    await openDelete(user, "Pattern 1");
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Pattern 1" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "More for Pattern 1" })).toHaveFocus();
   });
 
   it("moves the pattern to Recently Deleted and says so", async () => {
@@ -284,8 +290,8 @@ describe("Deleting a pattern from the library", () => {
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 2" }));
-    await user.click(screen.getByRole("button", { name: "Delete pattern" }));
+    await openDelete(user, "Pattern 2");
+    await user.click(screen.getByRole("button", { name: "Delete file" }));
 
     const message = await screen.findByRole("status");
     expect(message).toHaveTextContent(
@@ -308,12 +314,12 @@ describe("Deleting a pattern from the library", () => {
     const user = userEvent.setup();
     renderRoute("/patterns");
 
-    await user.click(await screen.findByRole("button", { name: "Delete Pattern 1" }));
-    await user.click(screen.getByRole("button", { name: "Delete pattern" }));
+    await openDelete(user, "Pattern 1");
+    await user.click(screen.getByRole("button", { name: "Delete file" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
     expect(screen.getByRole("heading", { name: "Pattern 1" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Delete pattern" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Delete file" })).toBeEnabled();
   });
 });
 
@@ -353,7 +359,7 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
       within(screen.getByRole("menu", { name: "Pattern 1" }))
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Open", "Print", "Add to projects…"]);
+    ).toEqual(["Open", "Print", "Add to projects…", "Delete…"]);
   });
 
   it("prints a file from its ⋯ menu by opening the file itself in a new tab", async () => {
