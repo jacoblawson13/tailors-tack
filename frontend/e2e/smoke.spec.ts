@@ -136,10 +136,10 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
   await test.step("add a note to the page and find it in the sidebar after a reload", async () => {
     await page.getByRole("link", { name: title }).click();
 
-    await page.getByRole("button", { name: "PDF", exact: true }).click();
+    await page.getByRole("button", { name: "File", exact: true }).click();
 
-    // Switching to PDF must visibly select the PDF view.
-    await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
+    // Switching to File must visibly select the file view.
+    await expect(page.getByRole("button", { name: "File", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -152,7 +152,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await createNoteProject(page, pattern.id);
 
     // Creating a project must not switch the reader back to Clips.
-    await expect(page.getByRole("button", { name: "PDF", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "File", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

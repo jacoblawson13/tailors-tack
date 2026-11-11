@@ -35,6 +35,7 @@ test("Designer Tags survive upload, editing and reload and can be reused", async
   await page.reload();
   await expect(page.getByLabel("Edited audit", { exact: true })).toBeChecked();
   await page.goto("/patterns/new");
+  await page.getByRole("button", { name: /Tags and projects/ }).click();
   await expect(page.getByLabel("Edited audit", { exact: true })).toBeVisible();
   await page.getByLabel("Edited audit", { exact: true }).check();
   await expect(page.getByLabel("Edited audit", { exact: true })).toBeChecked();
