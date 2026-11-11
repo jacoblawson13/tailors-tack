@@ -26,6 +26,8 @@ describe("Selecting several files in My library", () => {
   it("has no Delete button on the card; Delete is in the ⋯ menu", async () => {
     await openLibrary(1);
     expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
+    // New project lives in the selection bar, not in the page header.
+    expect(screen.queryByRole("link", { name: "New project" })).not.toBeInTheDocument();
     const box = screen.getByRole("checkbox", { name: "Select Pattern 1" });
     expect(box).not.toBeChecked();
     // The checkbox sits on the right, just before the ⋯ button.

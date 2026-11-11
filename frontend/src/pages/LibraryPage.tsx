@@ -73,9 +73,6 @@ export function LibraryPage() {
             <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
               Recently Deleted
             </Link>
-            <Link to="/projects?new=1" className="text-thread underline underline-offset-4">
-              New project
-            </Link>
             <Link
               to="/patterns/new"
               className="inline-flex min-h-10 items-center rounded-control bg-thread px-3 font-semibold text-white"
