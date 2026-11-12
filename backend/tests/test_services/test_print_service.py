@@ -183,6 +183,19 @@ def test_a_file_locked_only_against_editing_still_gets_its_drawings() -> None:
     assert ("S", []) in _drawn(pdf)
 
 
+@pytest.mark.parametrize("algorithm", ["AES-128", "AES-256"])
+def test_a_file_with_the_newer_aes_lock_still_gets_its_drawings(algorithm: str) -> None:
+    # Many bought patterns use AES; opening them needs the `cryptography` package.
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(_pdf())))
+    writer.encrypt(user_password="", owner_password="shop", algorithm=algorithm)
+    out = io.BytesIO()
+    writer.write(out)
+
+    pdf = stamp_drawings(out.getvalue(), [Line(1, [[0, 0], [1, 1]])])
+
+    assert ("S", []) in _drawn(pdf)
+
+
 def test_a_file_that_needs_a_password_is_refused() -> None:
     writer = PdfWriter(clone_from=PdfReader(io.BytesIO(_pdf())))
     writer.encrypt(user_password="secret", algorithm="RC4-128")

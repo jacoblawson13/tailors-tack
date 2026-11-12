@@ -18,7 +18,7 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 from pypdf import PageObject, PdfReader, PdfWriter
-from pypdf.errors import DependencyError, PdfReadError
+from pypdf.errors import PdfReadError
 from pypdf.generic import ContentStream, RectangleObject
 from sqlalchemy.orm import Session
 
@@ -153,6 +153,7 @@ def stamp_drawings(pdf: bytes, lines: Sequence[Line]) -> bytes:
     try:
         reader = PdfReader(io.BytesIO(pdf))
         # A shop's PDF is often locked against editing but opens without a password.
+        # The `cryptography` package lets pypdf open the newer AES locks too.
         if reader.is_encrypted and not reader.decrypt(""):
             raise DrawingsNotPrintableError(_LOCKED)
         writer = PdfWriter(clone_from=reader)
@@ -164,9 +165,6 @@ def stamp_drawings(pdf: bytes, lines: Sequence[Line]) -> bytes:
             page.merge_page(_overlay(writer, page, page_lines, space))
         out = io.BytesIO()
         writer.write(out)
-    except DependencyError as exc:
-        # Some locks use a cipher pypdf needs an extra package for.
-        raise DrawingsNotPrintableError(_LOCKED) from exc
     except (PdfReadError, ValueError, OSError, KeyError) as exc:
         raise DrawingsNotPrintableError(
             "This file couldn't be combined with your drawings. Print it without drawings instead."

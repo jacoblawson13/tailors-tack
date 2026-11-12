@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Print with drawings also works on bought patterns locked with AES (no password to open). Backend adds `cryptography`.
 - Print asks "Would you like your drawings included?" on the pattern page and in every ⋯ menu. With drawings, the file prints with her drawn lines on the pages; notes are never printed. `GET /api/v1/patterns/{id}/file` takes `drawings=true` for a print copy (the saved file is unchanged); a file that is locked or damaged answers 422 `drawings_not_printable`.
 - Split file at upload: tick "Split file" on the upload form, give each part a type and its pages, and each part is saved as "<title> - <type>", filed in the same projects. "Keep original" (on by default) keeps the whole file too. `POST /api/v1/patterns/{id}/split` gains mode `parts` with `kind`/`kind_name` per range and `keep_original`. The Split button is gone from the pattern page.
 - Print is in the ⋯ menu on files in My library and in project folders.
