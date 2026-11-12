@@ -15,6 +15,7 @@ from app.services.auth_service import AuthService
 from app.services.clip_service import ClipService
 from app.services.note_service import NoteService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
+from app.services.print_service import PrintService
 from app.services.project_service import ProjectService
 from app.services.stroke_service import StrokeService
 from app.services.whiteboard_service import WhiteboardService
@@ -77,6 +78,16 @@ def get_pattern_service(
 
 
 PatternServiceDep = Annotated[PatternService, Depends(get_pattern_service)]
+
+
+def get_print_service(
+    db: Annotated[Session, Depends(get_db)],
+    store: Annotated[FileStore, Depends(get_file_store)],
+) -> PrintService:
+    return PrintService(db, store)
+
+
+PrintServiceDep = Annotated[PrintService, Depends(get_print_service)]
 
 
 def get_clip_service(db: Annotated[Session, Depends(get_db)]) -> ClipService:

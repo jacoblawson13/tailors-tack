@@ -97,6 +97,15 @@ class PatternNotFoundError(NotFoundError):
     code = "pattern_not_found"
 
 
+class DrawingsNotPrintableError(InvalidContentError):
+    """Her drawings could not be added to the file's print copy: it is locked or damaged.
+
+    Same status as the splitter's unreadable-PDF error, for consistency.
+    """
+
+    code = "drawings_not_printable"
+
+
 class PatternNotDeletedError(BusinessRuleError):
     """Restore or delete forever was asked for a pattern that is still in her library."""
 

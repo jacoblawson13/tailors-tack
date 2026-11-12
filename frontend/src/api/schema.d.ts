@@ -2734,7 +2734,10 @@ export interface operations {
   };
   read_pattern_file_api_v1_patterns__pattern_id__file_get: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description A print copy with her drawings on its pages. The saved file is unchanged. */
+        drawings?: boolean;
+      };
       header?: never;
       path: {
         pattern_id: number;
@@ -2770,7 +2773,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description Validation error */
+      /** @description Drawings asked for, but the file is locked or damaged */
       422: {
         headers: {
           [name: string]: unknown;

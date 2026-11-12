@@ -3777,6 +3777,18 @@
               "title": "Pattern Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "A print copy with her drawings on its pages. The saved file is unchanged.",
+            "in": "query",
+            "name": "drawings",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "A print copy with her drawings on its pages. The saved file is unchanged.",
+              "title": "Drawings",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3816,7 +3828,7 @@
                 }
               }
             },
-            "description": "Validation error"
+            "description": "Drawings asked for, but the file is locked or damaged"
           }
         },
         "summary": "Read Pattern File",
