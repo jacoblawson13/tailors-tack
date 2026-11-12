@@ -107,6 +107,31 @@ describe("Pattern page", () => {
     );
   });
 
+  it("asks whether to include drawings when she presses Print", async () => {
+    const url = seedOwnPattern();
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const user = userEvent.setup();
+    renderRoute(url);
+
+    const print = await screen.findByRole("button", { name: "Print" });
+    await waitFor(() => {
+      expect(print).toBeEnabled();
+    });
+    await user.click(print);
+    const dialog = screen.getByRole("dialog", { name: `Print “${seededPattern(0).title}”` });
+    await user.click(within(dialog).getByRole("button", { name: "Print with drawings" }));
+
+    expect(open).toHaveBeenCalledWith(
+      `/api/v1/patterns/${String(seededPattern(0).id)}/file?drawings=true`,
+      "_blank",
+      "noopener",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Focus goes back to Print, so a keyboard user carries on where they were.
+    expect(print).toHaveFocus();
+    open.mockRestore();
+  });
+
   it("edits the title and designer after upload (product owner feedback)", async () => {
     const url = seedOwnPattern();
     const user = userEvent.setup();

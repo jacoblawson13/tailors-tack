@@ -5,13 +5,13 @@ import { errorMessage, type OwnProject } from "../api/client";
 import { useMyProjects, useUnfilePattern } from "../api/queries";
 import { folderAndInside } from "../lib/projectTree";
 import type { useFolderDrop } from "../lib/useFolderDrop";
-import { printFile } from "../lib/printFile";
 import type { MenuItem } from "./ActionMenu";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { ChooseFolderDialog } from "./ChooseFolderDialog";
 import { DeleteProjectDialog } from "./DeleteProjectDialog";
 import { EditSizeDialog } from "./EditSizeDialog";
 import { ProjectsSidebar } from "./ProjectsSidebar";
+import { PrintDialog } from "./PrintDialog";
 import { RenameProjectDialog } from "./RenameProjectDialog";
 
 /** The Projects section: the folder tree on the left, the page on the right. */
@@ -36,6 +36,7 @@ type Open =
   | { kind: "delete"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-pattern"; patternId: number; title: string; fromProjectId: number }
   | { kind: "assign"; patternId: number; title: string }
+  | { kind: "print"; patternId: number; title: string }
   | {
       kind: "size";
       patternId: number;
@@ -103,7 +104,7 @@ export function useItemMenus(
     {
       label: "Print",
       onSelect: () => {
-        printFile(pattern.id);
+        setOpen({ kind: "print", patternId: pattern.id, title: pattern.title });
       },
     },
     {
@@ -215,6 +216,8 @@ export function useItemMenus(
         onClose={close}
         onSaved={saved}
       />
+    ) : open?.kind === "print" ? (
+      <PrintDialog patternId={open.patternId} title={open.title} onClose={close} />
     ) : open?.kind === "assign" ? (
       <AssignProjectsDialog
         patternId={open.patternId}

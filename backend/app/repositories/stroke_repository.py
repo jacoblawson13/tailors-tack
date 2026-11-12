@@ -72,6 +72,16 @@ class StrokeRepository:
         statement = base.order_by(*_order_by(sort)).limit(page_size).offset((page - 1) * page_size)
         return StrokePage(items=list(self._db.scalars(statement)), total=total)
 
+    def list_for_pattern(self, owner_id: int, pattern_id: int) -> list[Stroke]:
+        """Every line still showing on every page of one pattern, in drawing order."""
+        statement = (
+            select(Stroke)
+            .join(Pattern, Stroke.pattern_id == Pattern.id)
+            .where(*_owned_by(owner_id, pattern_id), Stroke.is_deleted.is_(False))
+            .order_by(*_order_by(StrokeSort.CREATED_AT))
+        )
+        return list(self._db.scalars(statement))
+
     def list_on_page(self, owner_id: int, pattern_id: int, page_number: int) -> list[Stroke]:
         """Every line still showing on one page, in drawing order."""
         statement = (

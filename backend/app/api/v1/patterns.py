@@ -3,8 +3,8 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from starlette.responses import FileResponse
 
-from app.api.v1.dependencies import CurrentUser, PatternServiceDep
-from app.models.pattern import PatternKind, PatternSort
+from app.api.v1.dependencies import CurrentUser, PatternServiceDep, PrintServiceDep
+from app.models.pattern import Pattern, PatternKind, PatternSort
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.pattern import (
     Designer,
@@ -259,23 +259,42 @@ def delete_pattern_forever(pattern_id: int, user: CurrentUser, service: PatternS
 
 @router.get(
     "/{pattern_id}/file",
-    responses={404: {"model": ErrorResponse, "description": "No such pattern in her library"}},
+    responses={
+        404: {"model": ErrorResponse, "description": "No such pattern in her library"},
+        422: {
+            "model": ErrorResponse,
+            "description": "Drawings asked for, but the file is locked or damaged",
+        },
+    },
 )
 def read_pattern_file(
     pattern_id: int,
     user: CurrentUser,
     service: PatternServiceDep,
-) -> FileResponse:
+    print_service: PrintServiceDep,
+    drawings: Annotated[
+        bool,
+        Query(
+            description="A print copy with her drawings on its pages. The saved file is unchanged."
+        ),
+    ] = False,
+) -> Response:
+    headers = {
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'",
+    }
+    if drawings:
+        pattern, pdf = print_service.with_drawings(user, pattern_id)
+        # Built fresh each time, so a line drawn a moment ago is always in it.
+        headers["Content-Disposition"] = f'inline; filename="{_download_name(pattern)}"'
+        headers["Cache-Control"] = "no-store"
+        return Response(content=pdf, media_type="application/pdf", headers=headers)
     pattern, path = service.file_path(user, pattern_id)
+    safe_filename = _download_name(pattern)
+    headers["Content-Disposition"] = f'inline; filename="{safe_filename}"'
+    return FileResponse(path, media_type="application/pdf", filename=safe_filename, headers=headers)
+
+
+def _download_name(pattern: Pattern) -> str:
     safe_filename = pattern.original_filename.encode("ascii", errors="ignore").decode("ascii")
-    safe_filename = safe_filename.strip() or "pattern.pdf"
-    return FileResponse(
-        path,
-        media_type="application/pdf",
-        filename=safe_filename,
-        headers={
-            "Content-Disposition": f'inline; filename="{safe_filename}"',
-            "X-Frame-Options": "SAMEORIGIN",
-            "Content-Security-Policy": "frame-ancestors 'self'",
-        },
-    )
+    return safe_filename.strip() or "pattern.pdf"

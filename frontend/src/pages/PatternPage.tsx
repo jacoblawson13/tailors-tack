@@ -19,10 +19,10 @@ import {
 } from "../api/queries";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
-import { printFile } from "../lib/printFile";
 import { clearOpenAtStart, markOpenAtStart, shouldOpenAtStart } from "../lib/readerExit";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
+import { PrintDialog } from "../components/PrintDialog";
 import { ProjectsPanel } from "../components/ProjectsPanel";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
@@ -63,6 +63,7 @@ function Pattern({ id }: { id: number }) {
   const viewerShown = pattern.isSuccess && file.isSuccess;
   const savedPage = shouldOpenAtStart(ownerId, id) ? 1 : (pattern.data?.last_viewed_page ?? 1);
   const [editing, setEditing] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [detailsSaved, setDetailsSaved] = useState("");
   const detailsSavedRef = useRef<HTMLParagraphElement>(null);
   // The window has closed, so focus moves to the line saying what was saved.
@@ -228,7 +229,7 @@ function Pattern({ id }: { id: number }) {
               variant="secondary"
               disabled={!file.isSuccess}
               onClick={() => {
-                printFile(id);
+                setPrinting(true);
               }}
             >
               Print
@@ -253,6 +254,15 @@ function Pattern({ id }: { id: number }) {
       >
         {detailsSaved}
       </p>
+      {printing && (
+        <PrintDialog
+          patternId={id}
+          title={pattern.data.title}
+          onClose={() => {
+            setPrinting(false);
+          }}
+        />
+      )}
       {editing && (
         <EditPatternDialog
           pattern={pattern.data}

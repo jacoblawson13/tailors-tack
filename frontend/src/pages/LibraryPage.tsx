@@ -11,9 +11,9 @@ import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
 import { KindBadge } from "../components/KindBadge";
 import { PatternPreview } from "../components/PatternPreview";
+import { PrintDialog } from "../components/PrintDialog";
 import { LibraryClips } from "../components/LibraryClips";
 import { formatDate, formatFileSize } from "../lib/format";
-import { printFile } from "../lib/printFile";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export interface AddedState {
@@ -352,6 +352,7 @@ function PatternRow({
   const navigate = useNavigate();
   const menu = useActionMenu();
   const [assigning, setAssigning] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const remove = useDeletePattern();
   const returnFocus = useRef(false);
@@ -444,7 +445,7 @@ function PatternRow({
               {
                 label: "Print",
                 onSelect: () => {
-                  printFile(pattern.id);
+                  setPrinting(true);
                 },
               },
               {
@@ -463,6 +464,15 @@ function PatternRow({
           />
         )}
       </div>
+      {printing && (
+        <PrintDialog
+          patternId={pattern.id}
+          title={pattern.title}
+          onClose={() => {
+            setPrinting(false);
+          }}
+        />
+      )}
       {assigning && (
         <AssignProjectsDialog
           patternId={pattern.id}

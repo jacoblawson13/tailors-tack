@@ -359,6 +359,30 @@ describe("Inside a project", () => {
 });
 
 describe("Menus on folders and patterns", () => {
+  it("asks about drawings when Print is chosen from a pattern's menu in a project", async () => {
+    const { owner, one } = seedLibrary();
+    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
+    seedFiled(sewing.id, one.id, "12");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderRoute(`/projects/${String(sewing.id)}`);
+    const user = userEvent.setup();
+
+    const tile = (await screen.findByRole("link", { name: /Pattern 1/ })).closest("li");
+    if (!tile) throw new Error("No tile");
+    fireEvent.contextMenu(tile, { clientX: 20, clientY: 20 });
+    await user.click(screen.getByRole("menuitem", { name: "Print" }));
+    const dialog = screen.getByRole("dialog", { name: "Print “Pattern 1”" });
+    await user.click(within(dialog).getByRole("button", { name: "Print without drawings" }));
+
+    expect(open).toHaveBeenCalledWith(
+      `/api/v1/patterns/${String(one.id)}/file`,
+      "_blank",
+      "noopener",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    open.mockRestore();
+  });
+
   it("opens a pattern's menu with a right-click, and Remove takes it out of the project only", async () => {
     const { owner, one } = seedLibrary();
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });

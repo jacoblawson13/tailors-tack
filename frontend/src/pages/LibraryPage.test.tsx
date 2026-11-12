@@ -362,7 +362,7 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
     ).toEqual(["Open", "Print", "Add to projects…", "Delete…"]);
   });
 
-  it("prints a file from its ⋯ menu by opening the file itself in a new tab", async () => {
+  it("asks whether to include drawings when printing from a file's ⋯ menu", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
     const pattern = fake.patterns[0];
@@ -374,12 +374,63 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
     await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
     await user.click(screen.getByRole("menuitem", { name: "Print" }));
 
+    const dialog = screen.getByRole("dialog", { name: "Print “Pattern 1”" });
+    expect(within(dialog).getByText("Would you like your drawings included?")).toBeVisible();
+    expect(within(dialog).getByText("Notes are not printed.")).toBeVisible();
+    // Nothing opens until she answers.
+    expect(open).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Print with drawings" }));
+
+    expect(open).toHaveBeenCalledWith(
+      `/api/v1/patterns/${String(pattern.id)}/file?drawings=true`,
+      "_blank",
+      "noopener",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    open.mockRestore();
+  });
+
+  it("prints the file as it came when she leaves the drawings out", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const pattern = fake.patterns[0];
+    if (!pattern) throw new Error("No pattern");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Print" }));
+    await user.click(screen.getByRole("button", { name: "Print without drawings" }));
+
     expect(open).toHaveBeenCalledWith(
       `/api/v1/patterns/${String(pattern.id)}/file`,
       "_blank",
       "noopener",
     );
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    open.mockRestore();
+  });
+
+  it("prints nothing when she cancels the print question, by button or Escape", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderRoute("/patterns");
+    const user = userEvent.setup();
+    const more = await screen.findByRole("button", { name: "More for Pattern 1" });
+
+    await user.click(more);
+    await user.click(screen.getByRole("menuitem", { name: "Print" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(more);
+    await user.click(screen.getByRole("menuitem", { name: "Print" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(open).not.toHaveBeenCalled();
     open.mockRestore();
   });
 
