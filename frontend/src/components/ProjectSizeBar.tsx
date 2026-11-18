@@ -9,10 +9,12 @@ import { Button } from "./Button";
 import { FieldError, fieldClasses } from "./TextField";
 
 /**
- * Top of the PDF reader (Sprint 4, backlog item 5): which project she is reading
- * for, and the size she is cutting in it, edited in place without a dialog.
- * The selected project lives in the URL (`?project=`), so the notes columns
- * follow this picker. The size belongs to the (project, file) pair, as before.
+ * Part of the pinned reader toolbar (Sprint 4, backlog item 5), so it stays on
+ * screen while she scrolls: which project she is reading for, and the size she
+ * is cutting in it, typed and saved in place. A file in several projects gets a
+ * dropdown; switching it shows that project's own size. The selected project
+ * lives in the URL (`?project=`), so the notes columns follow this picker.
+ * The size belongs to the (project, file) pair, as before.
  */
 export function ProjectSizeBar({ patternId }: { patternId: number }) {
   const projects = useProjects(patternId);
@@ -26,7 +28,7 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
   const list = projects.data.items;
   if (list.length === 0) {
     return (
-      <p className="mt-3 text-sm text-muted">
+      <p className="py-0.5 text-xs text-muted sm:text-sm">
         Add this file to a project to record the size you are cutting.
       </p>
     );
@@ -37,11 +39,11 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
   return (
     <section
       aria-label="Project and size"
-      className="mt-3 max-w-md rounded-card border border-line bg-surface p-3"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5 text-sm"
     >
       {list.length > 1 ? (
-        <div>
-          <label htmlFor={pickerId} className="block text-sm font-semibold">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <label htmlFor={pickerId} className="shrink-0 font-semibold">
             Project
           </label>
           <select
@@ -51,7 +53,7 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
               setSaved("");
               selectProject(Number(event.target.value));
             }}
-            className={`mt-1 min-h-11 ${fieldClasses(undefined)}`}
+            className={`!min-h-9 !w-auto max-w-[14rem] !py-1 !text-sm ${fieldClasses(undefined)}`}
           >
             {list.map((p) => (
               <option key={p.id} value={p.id}>
@@ -61,7 +63,7 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
           </select>
         </div>
       ) : (
-        <p className="text-sm">
+        <p className="min-w-0 break-words">
           <span className="font-semibold">Project:</span> {project.name}
         </p>
       )}
@@ -75,7 +77,7 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
           setSaved("");
         }}
       />
-      <p role="status" className="mt-2 text-sm font-medium empty:hidden">
+      <p role="status" className="text-xs font-medium empty:hidden sm:text-sm">
         {saved}
       </p>
     </section>
@@ -105,7 +107,7 @@ function SizeField({
 
   if (!online) {
     return (
-      <p className="mt-2 text-sm">
+      <p className="min-w-0">
         <span className="font-semibold">Size:</span> {project.size ?? "Not recorded"}
         <span className="text-muted"> (connect to the internet to change it)</span>
       </p>
@@ -119,7 +121,7 @@ function SizeField({
   return (
     <form
       noValidate
-      className="mt-3"
+      className="min-w-0"
       onSubmit={(event) => {
         event.preventDefault();
         const found = validateProjectSize(value);
@@ -140,20 +142,17 @@ function SizeField({
         );
       }}
     >
-      <label htmlFor={id} className="block text-sm font-semibold">
-        Size
-      </label>
-      <p id={hintId} className="text-xs text-muted">
-        The size you are cutting, for example 12 graded to 14 at the hip.
-      </p>
-      <div className="mt-1 flex gap-2">
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="shrink-0 font-semibold">
+          Size
+        </label>
         <input
           id={id}
           value={value}
           placeholder="Not recorded"
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`min-h-11 min-w-0 flex-1 ${fieldClasses(error)}`}
+          className={`!min-h-9 w-36 !py-1 !text-sm sm:w-44 ${fieldClasses(error)}`}
           onChange={(event) => {
             setValue(event.target.value);
             onEdit();
@@ -161,13 +160,16 @@ function SizeField({
         />
         <Button
           type="submit"
-          className="shrink-0"
+          className="shrink-0 !min-h-9 !px-2 text-sm"
           disabled={update.isPending || unchanged}
           aria-label="Save size"
         >
           {update.isPending ? "Saving…" : "Save"}
         </Button>
       </div>
+      <p id={hintId} className="sr-only">
+        The size you are cutting in this project, for example 12 graded to 14 at the hip.
+      </p>
       {error && <FieldError id={errorId} message={error} />}
       {update.isError && (
         <p id={saveErrorId} role="alert" className="mt-1 text-sm font-medium text-danger">

@@ -31,13 +31,15 @@ async function openBar(path = `/patterns/${String(PATTERN)}`) {
 const savedSize = (projectId: number) =>
   fake.filed.find((f) => f.project_id === projectId && f.pattern_id === PATTERN)?.size;
 
-describe("Size at the top of the PDF page, beneath the project (Sprint 4 item 5)", () => {
-  it("sits under the file's title, with the project and its size", async () => {
+describe("Project and size in the pinned reader toolbar (Sprint 4 item 5)", () => {
+  it("sits in the sticky bar with the reader controls, showing the project and its size", async () => {
     seedFiledPattern();
     const bar = await openBar();
 
-    const heading = screen.getByRole("heading", { level: 1, name: "Pattern 1" });
-    expect(heading.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const controls = screen.getByRole("toolbar", { name: "Reader controls" });
+    // Same pinned container as the reader controls, so it stays on screen while scrolling.
+    expect(controls.parentElement).toContainElement(bar);
+    expect(controls.parentElement).toHaveClass("sticky");
     // One project: nothing to choose, so its name is shown instead of a picker.
     expect(within(bar).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
     expect(within(bar).getByText("Linen dress")).toBeVisible();

@@ -1165,14 +1165,14 @@ Asked for by Jacob (2026-11-12): "when you print a PDF, none of the drawings are
 
 **Notes are not printed,** and the window says so.
 
-## 2026-11-18 — Size at the top of the file page (Sprint 4 item 5)
+## 2026-11-18 — Project and size in the reading toolbar (Sprint 4 item 5)
 
-Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob confirmed (2026-11-18) the PO wants an easier, more intuitive new location, and that a free-text box is fine.
+Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob (2026-11-18): the size should be very easy to find, typing it is fine, and it must be clear which project's size is being changed when a file is in several projects.
 
-**The project dropdown and size move to a box right under the file's title.** The size is edited in place (Save or Enter), not in a window. The left notes column no longer has its own picker or size line, so there is one project picker on the page; the notes columns still follow it through `?project=` in the URL. Alternative: keep the notes-column picker too. Not taken: two pickers for one setting is confusing. The "Change size" button in the folded Projects section stays, because that section lists every project the file is in.
+**The project dropdown and the size sit in the pinned reading toolbar, as its second row.** Jacob compared four places on a concepts page (toolbar button, a project bar above the toolbar, top of the notes column, beside the title) and chose to combine the toolbar with the project bar. Alternatives: beside the title (the first version of this PR) scrolls away while reading; the notes column is where it felt hidden before; a separate bar adds a row. The toolbar is the one thing on screen on every page, on laptop and iPad, so "Project [▾] Size [ ] Save" sits "beneath the project dropdown" at the top of the page at all times.
 
-**With only one project, the box shows its name as text instead of a dropdown.** Alternative: always show a dropdown. Not taken: a dropdown with one choice looks broken. Easy to change if the PO wants it.
+**Several projects: pick the project, then its size shows.** The dropdown lists every project the file is in; switching shows that project's own size and the notes columns follow it (`?project=` in the URL). Saving changes only the shown project, and the message names it ("Saved size 14 for “Winter coat”."). Opening the file from a project folder already picks that project. With one project its name shows as text instead of a one-choice dropdown.
 
-**Free text, not a pick list.** A pick list would need each pattern's size range stored, which is new data nobody asked for.
+**The left notes column no longer has its own picker or size line,** so there is one project picker on the page. The "Change size" button in the folded Projects section stays, because that section lists every project.
 
-**No backend change.** The size still lives on the (project, file) pair (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`). If item 1 (Project-Specific Sizing, a teammate's) moves where size is stored, this box needs only its query and mutation changed.
+**Free text, no backend change.** The size still lives on the (project, file) pair (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`). If item 1 (Project-Specific Sizing, a teammate's) moves where size is stored, only this control's query and mutation change.

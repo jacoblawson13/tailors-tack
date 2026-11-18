@@ -3,14 +3,14 @@
 ## [Unreleased]
 
 ### Added
-- Size at the top of the file page (Sprint 4 item 5): under the title, a box shows the project and, beneath it, the size being cut in that project. The size is typed and saved right there (Save or Enter), with no window to open. With several projects, a Project dropdown picks which one, and the notes beside the PDF follow it. Offline, the size is shown read-only.
+- Project and size in the reading toolbar (Sprint 4 item 5): the toolbar that stays pinned while reading has a second row with the project and the size being cut in it. The size is typed and saved right there (Save or Enter). With several projects, a Project dropdown picks which one, its own size shows, and the notes beside the PDF follow it. Offline, the size is shown read-only.
 - Print asks "Would you like your drawings included?" on the pattern page and in every ⋯ menu. With drawings, the file prints with her drawn lines on the pages; notes are never printed. `GET /api/v1/patterns/{id}/file` takes `drawings=true` for a print copy (the saved file is unchanged); a file that is locked or damaged answers 422 `drawings_not_printable`.
 - Split file at upload: tick "Split file" on the upload form, give each part a type and its pages, and each part is saved as "<title> - <type>", filed in the same projects. "Keep original" (on by default) keeps the whole file too. `POST /api/v1/patterns/{id}/split` gains mode `parts` with `kind`/`kind_name` per range and `keep_original`. The Split button is gone from the pattern page.
 - Print is in the ⋯ menu on files in My library and in project folders.
 - Select several files in My library: each card has a checkbox, and a bar above the list offers Select all on this page, Add to projects…, New project with these…, Delete… and Clear. Delete moved from the card into its ⋯ menu.
 
 ### Changed
-- The project picker and the size line moved out of the left notes column to the new box at the top of the file page.
+- The project picker and the size line moved out of the left notes column into the reading toolbar.
 - User-facing wording says "file" instead of "PDF" except where the format matters.
 - The upload form is shorter: file first, no numbered steps, Designer Tags and projects folded under "Tags and projects".
 - The notes columns drop their caption lines, show the project picker only for patterns in more than one project, and name a note's project only under Other notes.

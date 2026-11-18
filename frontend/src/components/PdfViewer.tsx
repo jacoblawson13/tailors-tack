@@ -31,6 +31,7 @@ import { ClipsBoard, ClipsList } from "./ClipsBoard";
 import { ClipForm, ClipSelector } from "./ClipTool";
 import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
 import { NotesColumns } from "./NotesColumns";
+import { ProjectSizeBar } from "./ProjectSizeBar";
 import { FieldError } from "./TextField";
 
 // Draw a page once it is within one screen of being visible...
@@ -1283,6 +1284,10 @@ function PdfPages({
             )}
             <span className="sr-only">{progress}%</span>
           </div>
+        </div>
+        {/* Pinned with the reader controls, so the size is on screen on every page. */}
+        <div className="min-w-0 border-t border-ink/10 2xl:border-t-0 2xl:border-l 2xl:pl-2">
+          <ProjectSizeBar patternId={patternId} />
         </div>
         <div
           role="progressbar"
