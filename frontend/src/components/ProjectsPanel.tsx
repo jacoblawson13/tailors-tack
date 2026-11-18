@@ -162,22 +162,28 @@ function ProjectCard({
       <h3 id={nameId} className="font-semibold break-words">
         {project.name}
       </h3>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-sm">
-        <dt className="font-medium">Size</dt>
-        <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="break-words">{project.size ?? "Not recorded"}</span>
+      {/* Laid out like the Materials box below, so the two line up. */}
+      <section
+        aria-label={`Size for ${project.name}`}
+        className="mt-3 rounded-xl border border-line bg-white p-3 text-sm"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="font-semibold">Size</h4>
           {onChangeSize && (
             <Button
               variant="secondary"
               aria-describedby={nameId}
-              className="!min-h-10 !px-2.5 text-xs"
+              className="!min-h-9 !px-2"
               onClick={onChangeSize}
             >
               Change size
             </Button>
           )}
-        </dd>
-      </dl>
+        </div>
+        <p className={`mt-2 break-words ${project.size ? "" : "text-muted"}`}>
+          {project.size ?? "Not recorded"}
+        </p>
+      </section>
       <PatternMaterialsEditor
         key={`${String(project.id)}:${JSON.stringify(project.materials)}:${project.material_notes}`}
         projectId={project.id}

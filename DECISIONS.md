@@ -1165,13 +1165,15 @@ Asked for by Jacob (2026-11-12): "when you print a PDF, none of the drawings are
 
 **Notes are not printed,** and the window says so.
 
-## 2026-11-18 — Project and size in the reading toolbar (Sprint 4 item 5)
+## 2026-11-18 — Project and size under the file's title (Sprint 4 item 5)
 
-Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob (2026-11-18): the size should be very easy to find, typing it is fine, and it must be clear which project's size is being changed when a file is in several projects.
+Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob (2026-11-18): typing the size is fine; it must be easy to find and clear which project's size is changing when a file is in several projects.
 
-**The project dropdown and the size sit in the pinned reading toolbar, as its second row.** Jacob compared four places on a concepts page (toolbar button, a project bar above the toolbar, top of the notes column, beside the title) and chose to combine the toolbar with the project bar. Alternatives: beside the title (the first version of this PR) scrolls away while reading; the notes column is where it felt hidden before; a separate bar adds a row. The toolbar is the one thing on screen on every page, on laptop and iPad, so "Project [▾] Size [ ] Save" sits "beneath the project dropdown" at the top of the page at all times.
+**"Project [dropdown]  Size [box] Save" sits top left, right under "Pattern by <designer>".** Jacob compared four places on a concepts page (toolbar button, project bar, top of the notes column, beside the title), tried it in the pinned reading toolbar on localhost, and then chose this spot. Alternative removed: the pinned toolbar, which kept it on screen while scrolling but made the toolbar three rows tall in Draw mode. Alternative not taken: the left notes column, where it felt hidden before.
 
 **Several projects: pick the project, then its size shows.** The dropdown lists every project the file is in; switching shows that project's own size and the notes columns follow it (`?project=` in the URL). Saving changes only the shown project, and the message names it ("Saved size 14 for “Winter coat”."). Opening the file from a project folder already picks that project. With one project its name shows as text instead of a one-choice dropdown.
+
+**On the Projects cards, Size is a box shaped like Materials** (Jacob, 2026-11-18: the old Size line looked jagged next to Materials). Heading left, Change size right, value below.
 
 **The left notes column no longer has its own picker or size line,** so there is one project picker on the page. The "Change size" button in the folded Projects section stays, because that section lists every project.
 

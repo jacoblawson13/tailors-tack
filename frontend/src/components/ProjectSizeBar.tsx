@@ -9,12 +9,12 @@ import { Button } from "./Button";
 import { FieldError, fieldClasses } from "./TextField";
 
 /**
- * Part of the pinned reader toolbar (Sprint 4, backlog item 5), so it stays on
- * screen while she scrolls: which project she is reading for, and the size she
- * is cutting in it, typed and saved in place. A file in several projects gets a
- * dropdown; switching it shows that project's own size. The selected project
- * lives in the URL (`?project=`), so the notes columns follow this picker.
- * The size belongs to the (project, file) pair, as before.
+ * Top left of the file page, under "Pattern by …" (Sprint 4, backlog item 5):
+ * which project she is reading for, and the size she is cutting in it, typed
+ * and saved in place. A file in several projects gets a dropdown; switching it
+ * shows that project's own size. The selected project lives in the URL
+ * (`?project=`), so the notes columns follow this picker. The size belongs to
+ * the (project, file) pair, as before.
  */
 export function ProjectSizeBar({ patternId }: { patternId: number }) {
   const projects = useProjects(patternId);
@@ -28,7 +28,7 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
   const list = projects.data.items;
   if (list.length === 0) {
     return (
-      <p className="py-0.5 text-xs text-muted sm:text-sm">
+      <p className="mt-2 text-sm text-muted">
         Add this file to a project to record the size you are cutting.
       </p>
     );
@@ -39,7 +39,7 @@ export function ProjectSizeBar({ patternId }: { patternId: number }) {
   return (
     <section
       aria-label="Project and size"
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5 text-sm"
+      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm"
     >
       {list.length > 1 ? (
         <div className="flex min-w-0 items-center gap-1.5">

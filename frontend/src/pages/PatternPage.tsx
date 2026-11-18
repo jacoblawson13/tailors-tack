@@ -24,6 +24,7 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { PrintDialog } from "../components/PrintDialog";
 import { ProjectsPanel } from "../components/ProjectsPanel";
+import { ProjectSizeBar } from "../components/ProjectSizeBar";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
@@ -222,6 +223,7 @@ function Pattern({ id }: { id: number }) {
             <KindBadge kind={pattern.data.kind} kindName={pattern.data.kind_name} />
             {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
           </p>
+          <ProjectSizeBar patternId={id} />
         </div>
         {online && (
           <div className="flex flex-wrap gap-2">

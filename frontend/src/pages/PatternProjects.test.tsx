@@ -179,11 +179,10 @@ describe("Changing the size on a pattern's project card (product owner feedback)
     const projects = await openProjects();
 
     const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
-    const sizeValue = within(card).getByText("12").closest("dd");
-    expect(sizeValue).not.toBeNull();
-    expect(
-      within(sizeValue as HTMLElement).getByRole("button", { name: "Change size" }),
-    ).toBeVisible();
+    // Size has its own box, laid out like Materials: heading, button, then the value.
+    const sizeBox = within(card).getByRole("region", { name: "Size for Linen dress" });
+    expect(within(sizeBox).getByText("12")).toBeVisible();
+    expect(within(sizeBox).getByRole("button", { name: "Change size" })).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Change size" }));
     const dialog = screen.getByRole("dialog", { name: "Size of “Pattern 1” in “Linen dress”" });
     const field = within(dialog).getByLabelText(/^Size you are cutting/);
