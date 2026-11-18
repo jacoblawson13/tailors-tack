@@ -66,7 +66,9 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     const secondProject = (await second.json()) as { id: number };
     await page.reload();
     const projectColumn = page.getByRole("complementary", { name: "Linen dress notes, page 1" });
-    await projectColumn
+    await expect(projectColumn).toBeVisible();
+    await page
+      .getByRole("region", { name: "Project and size" })
       .getByRole("combobox", { name: "Project" })
       .selectOption(String(secondProject.id));
     const show = page.getByRole("group", { name: "Notes to show" });

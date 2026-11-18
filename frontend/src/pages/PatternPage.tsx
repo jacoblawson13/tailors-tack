@@ -24,6 +24,7 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { PrintDialog } from "../components/PrintDialog";
 import { ProjectsPanel } from "../components/ProjectsPanel";
+import { ProjectSizeBar } from "../components/ProjectSizeBar";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
@@ -246,6 +247,7 @@ function Pattern({ id }: { id: number }) {
           </div>
         )}
       </div>
+      <ProjectSizeBar patternId={id} />
       <p
         ref={detailsSavedRef}
         role="status"

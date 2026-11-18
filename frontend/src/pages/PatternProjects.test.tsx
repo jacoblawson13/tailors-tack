@@ -173,28 +173,6 @@ describe("Changing the size on a pattern's project card (product owner feedback)
     seedFiled(linen.id, PATTERN, "12");
   }
 
-  it("edits the selected project's size directly below its reader project picker", async () => {
-    const owner = seedUser();
-    seedPatterns(1, owner.id);
-    const project = seedOwnProject(owner.id, { name: "Summer dress" });
-    seedFiled(project.id, PATTERN, "12");
-    const user = userEvent.setup();
-    renderRoute(`/patterns/${String(PATTERN)}`);
-    const projectNotes = await screen.findByRole("complementary", {
-      name: /Summer dress notes, page 1/,
-    });
-    // One project only: no picker to choose from.
-    expect(within(projectNotes).queryByLabelText("Project")).not.toBeInTheDocument();
-    expect(within(projectNotes).getByText("Size:").parentElement).toHaveTextContent("12");
-    await user.click(within(projectNotes).getByRole("button", { name: "Change size" }));
-    await user.clear(screen.getByLabelText("Size you are cutting (optional)"));
-    await user.type(screen.getByLabelText("Size you are cutting (optional)"), "14");
-    await user.click(screen.getByRole("button", { name: /^Save$/ }));
-    await waitFor(() => {
-      expect(within(projectNotes).getByText("Size:").parentElement).toHaveTextContent("14");
-    });
-  });
-
   it("changes the size she is cutting, and says so", async () => {
     seedFiledPattern();
     const user = userEvent.setup();
@@ -449,11 +427,10 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(projectNotes).queryByText("For every make")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("For every make")).toBeVisible();
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
-    // One project: nothing to pick, so no picker; the size stays editable.
+    // The project picker and size moved to the top of the page (Sprint 4 item 5).
     expect(
       within(projectNotes).queryByRole("combobox", { name: "Project" }),
     ).not.toBeInTheDocument();
-    expect(within(projectNotes).getByRole("button", { name: "Change size" })).toBeVisible();
   });
 
   it("saves a note for the project on the page she is reading (AT-7.5)", async () => {
@@ -522,7 +499,10 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(patternColumn()).getByText("One's note")).toBeVisible();
     expect(within(patternColumn()).getByText("Project One", { selector: "li p" })).toBeVisible();
 
-    const picker = within(twoNotes).getByRole("combobox", { name: "Project" });
+    const picker = within(screen.getByRole("region", { name: "Project and size" })).getByRole(
+      "combobox",
+      { name: "Project" },
+    );
     expect(picker).toHaveDisplayValue("Project Two");
     await user.selectOptions(picker, "Project One");
 

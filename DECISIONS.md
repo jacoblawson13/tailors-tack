@@ -1164,3 +1164,15 @@ Asked for by Jacob (2026-11-12): "when you print a PDF, none of the drawings are
 **A file that can't take drawings answers 422 `drawings_not_printable`,** the same status the splitter uses for a PDF it cannot open, with a message to print without drawings. A file locked only against editing (no password to open it, common for bought patterns) still works when it uses the older RC4 lock. A file with the newer AES lock needs the `cryptography` package, which is not in the locked stack, so for now it gets this error. Adding `cryptography` is a question for the team before it is added. Because Print opens the file in a new tab, that tab shows the error message as plain text; it is rare enough that a nicer page was not built.
 
 **Notes are not printed,** and the window says so.
+
+## 2026-11-18 — Size at the top of the file page (Sprint 4 item 5)
+
+Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob confirmed (2026-11-18) the PO wants an easier, more intuitive new location, and that a free-text box is fine.
+
+**The project dropdown and size move to a box right under the file's title.** The size is edited in place (Save or Enter), not in a window. The left notes column no longer has its own picker or size line, so there is one project picker on the page; the notes columns still follow it through `?project=` in the URL. Alternative: keep the notes-column picker too. Not taken: two pickers for one setting is confusing. The "Change size" button in the folded Projects section stays, because that section lists every project the file is in.
+
+**With only one project, the box shows its name as text instead of a dropdown.** Alternative: always show a dropdown. Not taken: a dropdown with one choice looks broken. Easy to change if the PO wants it.
+
+**Free text, not a pick list.** A pick list would need each pattern's size range stored, which is new data nobody asked for.
+
+**No backend change.** The size still lives on the (project, file) pair (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`). If item 1 (Project-Specific Sizing, a teammate's) moves where size is stored, this box needs only its query and mutation changed.
