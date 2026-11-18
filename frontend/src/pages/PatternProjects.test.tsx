@@ -498,12 +498,12 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(patternColumn()).getByText("One's note")).toBeVisible();
     expect(within(patternColumn()).getByText("Project One", { selector: "li p" })).toBeVisible();
 
-    const picker = within(screen.getByRole("region", { name: "Project and size" })).getByRole(
-      "combobox",
-      { name: "Project" },
+    const tabs = screen.getByRole("tablist", { name: "Projects" });
+    expect(within(tabs).getByRole("tab", { name: /^Project Two/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
-    expect(picker).toHaveDisplayValue("Project Two");
-    await user.selectOptions(picker, "Project One");
+    await user.click(within(tabs).getByRole("tab", { name: /^Project One/ }));
 
     const oneNotes = await projectColumn("Project One");
     expect(await within(oneNotes).findByText("One's note")).toBeVisible();

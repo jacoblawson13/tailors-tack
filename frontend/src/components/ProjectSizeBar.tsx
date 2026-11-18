@@ -1,85 +1,176 @@
-import { useId, useState } from "react";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
 
 import { errorMessage, type Project } from "../api/client";
 import { useProjects, useUpdateFiledSize } from "../api/queries";
 import { useSelectedProjectId } from "../lib/useSelectedProject";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { validateProjectSize } from "../lib/validation";
+import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { FieldError, fieldClasses } from "./TextField";
 
 /**
- * Top left of the file page, under "Pattern by …" (Sprint 4, backlog item 5):
- * which project she is reading for, and the size she is cutting in it, typed
- * and saved in place. A file in several projects gets a dropdown; switching it
- * shows that project's own size. The selected project lives in the URL
- * (`?project=`), so the notes columns follow this picker. The size belongs to
- * the (project, file) pair, as before.
+ * Top of the file page, under "Pattern by …" (Sprint 4, backlog item 5): one tab
+ * per project the file is in, each showing that project's size, so every size is
+ * visible at once. The selected tab's size is typed and saved just below it.
+ * The selected project lives in the URL (`?project=`), so the notes columns follow
+ * the tabs. "+ Add to project" opens the same window as Assign to project.
+ * The size belongs to the (project, file) pair, as before.
  */
-export function ProjectSizeBar({ patternId }: { patternId: number }) {
+export function ProjectSizeBar({ patternId, title }: { patternId: number; title: string }) {
+  const online = useOnlineStatus();
   const projects = useProjects(patternId);
   const [selectedProjectId, selectProject] = useSelectedProjectId();
   const [saved, setSaved] = useState("");
-  const pickerId = useId();
+  const [assigning, setAssigning] = useState(false);
+  const baseId = useId();
+  const tabRefs = useRef(new Map<number, HTMLButtonElement>());
 
   // Loading and load errors are already explained in the Projects section and
   // beside the PDF; repeating them here would only add noise.
   if (!projects.isSuccess) return null;
   const list = projects.data.items;
-  if (list.length === 0) {
+  const project = list.find((p) => p.id === selectedProjectId) ?? list[0] ?? null;
+
+  const assign = online && (
+    <Button
+      variant="secondary"
+      className="!min-h-9 !rounded-b-none !border-dashed !px-2.5 text-sm"
+      onClick={() => {
+        setSaved("");
+        setAssigning(true);
+      }}
+    >
+      + Add to project
+    </Button>
+  );
+  const dialog = assigning && (
+    <AssignProjectsDialog
+      patternId={patternId}
+      title={title}
+      onClose={() => {
+        setAssigning(false);
+      }}
+      onSaved={(text) => {
+        setAssigning(false);
+        setSaved(text);
+      }}
+    />
+  );
+
+  if (!project) {
     return (
-      <p className="mt-2 text-sm text-muted">
-        Add this file to a project to record the size you are cutting.
-      </p>
+      <section aria-label="Project sizes" className="mt-3 flex flex-wrap items-center gap-2">
+        <p className="text-sm text-muted">
+          Add this file to a project to record the size you are cutting.
+        </p>
+        {assign}
+        <p role="status" className="w-full text-sm font-medium empty:hidden">
+          {saved}
+        </p>
+        {dialog}
+      </section>
     );
   }
-  const project = list.find((p) => p.id === selectedProjectId) ?? list[0];
-  if (!project) return null;
+
+  const tabId = (id: number) => `${baseId}-tab-${String(id)}`;
+  const panelId = `${baseId}-panel`;
+
+  function choose(next: Project) {
+    setSaved("");
+    selectProject(next.id);
+  }
+
+  // Arrow keys, Home and End move between tabs, as in any tab list.
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = list.length - 1;
+    const to =
+      event.key === "ArrowRight"
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === "ArrowLeft"
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : null;
+    if (to === null) return;
+    event.preventDefault();
+    const next = list[to];
+    if (!next) return;
+    choose(next);
+    tabRefs.current.get(next.id)?.focus();
+  }
 
   return (
-    <section
-      aria-label="Project and size"
-      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm"
-    >
-      {list.length > 1 ? (
-        <div className="flex min-w-0 items-center gap-1.5">
-          <label htmlFor={pickerId} className="shrink-0 font-semibold">
-            Project
-          </label>
-          <select
-            id={pickerId}
-            value={project.id}
-            onChange={(event) => {
-              setSaved("");
-              selectProject(Number(event.target.value));
-            }}
-            className={`!min-h-9 !w-auto max-w-[14rem] !py-1 !text-sm ${fieldClasses(undefined)}`}
-          >
-            {list.map((p) => (
-              <option key={p.id} value={p.id}>
+    <section aria-label="Project sizes" className="mt-3 min-w-0">
+      <div className="flex min-w-0 flex-wrap items-end gap-1 border-b-2 border-thread">
+        <div role="tablist" aria-label="Projects" className="flex min-w-0 flex-wrap gap-1">
+          {list.map((p, index) => {
+            const selected = p.id === project.id;
+            return (
+              <button
+                key={p.id}
+                ref={(element) => {
+                  if (element) tabRefs.current.set(p.id, element);
+                  else tabRefs.current.delete(p.id);
+                }}
+                type="button"
+                role="tab"
+                id={tabId(p.id)}
+                aria-selected={selected}
+                // Read as "Linen dress, size 12" rather than with the visual separator.
+                aria-label={`${p.name}, ${p.size ? `size ${p.size}` : "no size"}`}
+                aria-controls={panelId}
+                tabIndex={selected ? 0 : -1}
+                className={`min-h-9 max-w-[16rem] truncate rounded-t-control border px-3 py-1 text-sm focus-visible:ring-4 focus-visible:ring-sky/40 focus-visible:outline-none ${
+                  selected
+                    ? "border-thread bg-thread font-semibold text-white"
+                    : "border-line border-b-transparent bg-wash text-ink hover:bg-surface"
+                }`}
+                onClick={() => {
+                  choose(p);
+                }}
+                onKeyDown={(event) => {
+                  onKeyDown(event, index);
+                }}
+              >
                 {p.name}
-              </option>
-            ))}
-          </select>
+                <span className={selected ? "font-normal" : "text-muted"}>
+                  {" · "}
+                  {p.size ?? "no size"}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      ) : (
-        <p className="min-w-0 break-words">
-          <span className="font-semibold">Project:</span> {project.name}
+        {assign}
+      </div>
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={tabId(project.id)}
+        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-b-control border border-t-0 border-line bg-surface px-3 py-2 text-sm"
+      >
+        <SizeField
+          // A new project, or a size saved elsewhere, starts the box afresh.
+          key={`${String(project.id)}:${project.size ?? ""}`}
+          patternId={patternId}
+          project={project}
+          onSaved={setSaved}
+          onEdit={() => {
+            setSaved("");
+          }}
+        />
+        <p role="status" className="text-sm font-medium empty:hidden">
+          {saved}
         </p>
-      )}
-      <SizeField
-        // A new project, or a size saved elsewhere, starts the box afresh.
-        key={`${String(project.id)}:${project.size ?? ""}`}
-        patternId={patternId}
-        project={project}
-        onSaved={setSaved}
-        onEdit={() => {
-          setSaved("");
-        }}
-      />
-      <p role="status" className="text-xs font-medium empty:hidden sm:text-sm">
-        {saved}
-      </p>
+      </div>
+      {dialog}
     </section>
   );
 }
@@ -108,7 +199,8 @@ function SizeField({
   if (!online) {
     return (
       <p className="min-w-0">
-        <span className="font-semibold">Size:</span> {project.size ?? "Not recorded"}
+        <span className="font-semibold">Size for {project.name}:</span>{" "}
+        {project.size ?? "Not recorded"}
         <span className="text-muted"> (connect to the internet to change it)</span>
       </p>
     );
@@ -142,9 +234,9 @@ function SizeField({
         );
       }}
     >
-      <div className="flex items-center gap-1.5">
-        <label htmlFor={id} className="shrink-0 font-semibold">
-          Size
+      <div className="flex flex-wrap items-center gap-1.5">
+        <label htmlFor={id} className="min-w-0 font-semibold break-words">
+          Size for {project.name}
         </label>
         <input
           id={id}

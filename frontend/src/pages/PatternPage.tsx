@@ -223,7 +223,7 @@ function Pattern({ id }: { id: number }) {
             <KindBadge kind={pattern.data.kind} kindName={pattern.data.kind_name} />
             {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
           </p>
-          <ProjectSizeBar patternId={id} />
+          <ProjectSizeBar patternId={id} title={pattern.data.title} />
         </div>
         {online && (
           <div className="flex flex-wrap gap-2">

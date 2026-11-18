@@ -1165,13 +1165,15 @@ Asked for by Jacob (2026-11-12): "when you print a PDF, none of the drawings are
 
 **Notes are not printed,** and the window says so.
 
-## 2026-11-18 — Project and size under the file's title (Sprint 4 item 5)
+## 2026-11-18 — Project tabs with their sizes, under the file's title (Sprint 4 item 5)
 
 Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob (2026-11-18): typing the size is fine; it must be easy to find and clear which project's size is changing when a file is in several projects.
 
-**"Project [dropdown]  Size [box] Save" sits top left, right under "Pattern by <designer>".** Jacob compared four places on a concepts page (toolbar button, project bar, top of the notes column, beside the title), tried it in the pinned reading toolbar on localhost, and then chose this spot. Alternative removed: the pinned toolbar, which kept it on screen while scrolling but made the toolbar three rows tall in Draw mode. Alternative not taken: the left notes column, where it felt hidden before.
+**Under "Pattern by <designer>", each project the file is in is a tab showing its size ("Winter coat · 16"); the selected tab's size is typed and saved just below it.** Jacob compared seven placements over two concept rounds (toolbar button, project bar, notes column, a dropdown under the title, a "Making this for" card, a path chip, and tabs), tried the toolbar and dropdown versions on localhost, and chose tabs. Why tabs: they are the only option that shows every project's size at once, and the selected tab makes it plain which size is being edited. Alternatives not taken: a dropdown (one size at a time), the pinned toolbar (three rows tall in Draw mode), the notes column (felt hidden).
 
-**Several projects: pick the project, then its size shows.** The dropdown lists every project the file is in; switching shows that project's own size and the notes columns follow it (`?project=` in the URL). Saving changes only the shown project, and the message names it ("Saved size 14 for “Winter coat”."). Opening the file from a project folder already picks that project. With one project its name shows as text instead of a one-choice dropdown.
+**The tabs are a real tab list** (`role="tablist"`, arrow keys, Home and End, only the selected tab in the Tab order). Each tab is read as "Winter coat, size 16". Switching tabs sets `?project=`, so the notes columns follow, and opening the file from a project folder starts on that project's tab.
+
+**"+ Add to project" sits after the tabs** and opens the same window as Assign to project. A file in no project shows a one-line hint and that button instead of tabs.
 
 **On the Projects cards, Size is a box shaped like Materials** (Jacob, 2026-11-18: the old Size line looked jagged next to Materials). Heading left, Change size right, value below.
 

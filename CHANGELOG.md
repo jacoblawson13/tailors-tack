@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Project and size under the file's title (Sprint 4 item 5): top left, right under "Pattern by <designer>", the project and the size being cut in it. The size is typed and saved right there (Save or Enter). With several projects, a Project dropdown picks which one, its own size shows, and the notes beside the PDF follow it. Offline, the size is shown read-only.
+- Project tabs with their sizes (Sprint 4 item 5): under "Pattern by <designer>", one tab per project the file is in, each showing its size ("Winter coat · 16"). The selected tab's size is typed and saved just below (Save or Enter); switching tabs also switches the notes beside the PDF. "+ Add to project" sits after the tabs. Offline, sizes are read-only.
 - Print asks "Would you like your drawings included?" on the pattern page and in every ⋯ menu. With drawings, the file prints with her drawn lines on the pages; notes are never printed. `GET /api/v1/patterns/{id}/file` takes `drawings=true` for a print copy (the saved file is unchanged); a file that is locked or damaged answers 422 `drawings_not_printable`.
 - Split file at upload: tick "Split file" on the upload form, give each part a type and its pages, and each part is saved as "<title> - <type>", filed in the same projects. "Keep original" (on by default) keeps the whole file too. `POST /api/v1/patterns/{id}/split` gains mode `parts` with `kind`/`kind_name` per range and `keep_original`. The Split button is gone from the pattern page.
 - Print is in the ⋯ menu on files in My library and in project folders.

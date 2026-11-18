@@ -63,14 +63,13 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
       data: { name: "Winter dress" },
     });
     expect(second.status()).toBe(201);
-    const secondProject = (await second.json()) as { id: number };
     await page.reload();
     const projectColumn = page.getByRole("complementary", { name: "Linen dress notes, page 1" });
     await expect(projectColumn).toBeVisible();
     await page
-      .getByRole("region", { name: "Project and size" })
-      .getByRole("combobox", { name: "Project" })
-      .selectOption(String(secondProject.id));
+      .getByRole("tablist", { name: "Projects" })
+      .getByRole("tab", { name: /^Winter dress/ })
+      .click();
     const show = page.getByRole("group", { name: "Notes to show" });
     await show.getByRole("button", { name: /^Other notes/ }).click();
     const otherNotes = page.getByRole("complementary", { name: "Other notes, page 1" });
