@@ -112,6 +112,21 @@ class PatternNotDeletedError(BusinessRuleError):
     code = "pattern_not_deleted"
 
 
+# --- Offline downloads (Sprint 4 items 7 and 8) ------------------------------
+
+
+class AlreadyAvailableOfflineError(BusinessRuleError):
+    """ "Make available offline" was asked for a PDF or project that already is."""
+
+    code = "already_available_offline"
+
+
+class NotAvailableOfflineError(BusinessRuleError):
+    """ "Remove download" was asked for a PDF or project that is not available offline."""
+
+    code = "not_available_offline"
+
+
 # --- Clips ------------------------------------------------------------------
 
 

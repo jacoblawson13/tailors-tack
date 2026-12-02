@@ -14,6 +14,8 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.core.errors import (
+    AlreadyAvailableOfflineError,
+    NotAvailableOfflineError,
     PatternAlreadyInProjectError,
     PatternNotFoundError,
     PatternNotInProjectError,
@@ -87,9 +89,16 @@ class ProjectService:
         page: int,
         page_size: int,
         top_level: bool = False,
+        available_offline: bool | None = None,
     ) -> ProjectPage:
         return self._projects.list_for_owner(
-            owner.id, q=q, sort=sort, page=page, page_size=page_size, top_level=top_level
+            owner.id,
+            q=q,
+            sort=sort,
+            page=page,
+            page_size=page_size,
+            top_level=top_level,
+            available_offline=available_offline,
         )
 
     def list_folders(
@@ -132,6 +141,26 @@ class ProjectService:
         project = self.get(owner, project_id)
         if name is not None:
             project.name = name
+        self._db.commit()
+        return project
+
+    def make_available_offline(self, owner: User, project_id: int) -> Project:
+        """Remember on her account that every device should keep this project offline,
+        with every PDF in it and in the folders inside it."""
+        project = self.get(owner, project_id)
+        if project.available_offline:
+            raise AlreadyAvailableOfflineError(f"'{project.name}' is already available offline.")
+        project.available_offline = True
+        self._db.commit()
+        return project
+
+    def remove_download(self, owner: User, project_id: int) -> Project:
+        """Stop keeping this project offline; each device deletes its copies when it next
+        checks, except PDFs she chose on their own or that another chosen project holds."""
+        project = self.get(owner, project_id)
+        if not project.available_offline:
+            raise NotAvailableOfflineError(f"'{project.name}' is not available offline.")
+        project.available_offline = False
         self._db.commit()
         return project
 

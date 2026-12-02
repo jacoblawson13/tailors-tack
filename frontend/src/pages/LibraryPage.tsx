@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { errorMessage, type Pattern } from "../api/client";
 import { useDeletePattern, usePatterns } from "../api/queries";
+import { useOfflineDownloads } from "../api/useOfflineDownloads";
 import { ActionMenu, MenuButton, useActionMenu } from "../components/ActionMenu";
 import { AssignProjectsDialog } from "../components/AssignProjectsDialog";
 import { BulkProjectsDialog, type ChosenFile } from "../components/BulkProjectsDialog";
@@ -10,6 +11,7 @@ import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
 import { KindBadge } from "../components/KindBadge";
+import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternPreview } from "../components/PatternPreview";
 import { PrintDialog } from "../components/PrintDialog";
 import { LibraryClips } from "../components/LibraryClips";
@@ -270,7 +272,7 @@ export function LibraryPage() {
                 ? "Try another title, designer or tag, or clear your search."
                 : online
                   ? "Add a pattern, its instructions or any other file and it will appear here."
-                  : "Open a file while online to save a copy for offline reading."}
+                  : "While online, choose Make available offline from a file’s or project’s ⋯ menu to read it here without a connection."}
             </p>
             {online && (
               <Link to="/patterns/new" className="mt-4 inline-block text-thread underline">
@@ -356,6 +358,8 @@ function PatternRow({
   const [confirming, setConfirming] = useState(false);
   const remove = useDeletePattern();
   const returnFocus = useRef(false);
+  const downloads = useOfflineDownloads();
+  const offlineItem = downloads.menuItem("file", pattern.id);
 
   // After Cancel, focus goes back to the ⋯ button whose menu asked the question.
   useEffect(() => {
@@ -394,6 +398,10 @@ function PatternRow({
               >
                 {pattern.title}
               </Link>
+              <OfflineBadge
+                status={downloads.fileStatus(pattern.id)}
+                className="ml-1.5 align-middle"
+              />
             </h2>
             <p className="flex flex-wrap items-center gap-x-2 text-muted">
               <KindBadge kind={pattern.kind} kindName={pattern.kind_name} />
@@ -436,7 +444,7 @@ function PatternRow({
             {!confirming && <MenuButton menu={menu} label={`More for ${pattern.title}`} />}
           </div>
         )}
-        {menu.open && (
+        {menu.open && !readOnly && (
           <ActionMenu
             menu={menu}
             label={pattern.title}
@@ -448,6 +456,7 @@ function PatternRow({
                   setPrinting(true);
                 },
               },
+              ...(offlineItem ? [offlineItem] : []),
               {
                 label: "Add to projects…",
                 onSelect: () => {

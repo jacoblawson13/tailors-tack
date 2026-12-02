@@ -1,4 +1,12 @@
-import type { Note, Pattern, Project, User } from "../api/client";
+import type {
+  FiledPattern,
+  Note,
+  OwnProject,
+  Pattern,
+  Project,
+  ProjectDetail,
+  User,
+} from "../api/client";
 
 /** A complete, read-only offline copy. Never store a partly downloaded PDF or notes list. */
 export interface SavedPattern {
@@ -19,6 +27,33 @@ const STORE = "saved-patterns";
 const CATALOG_STORE = "saved-pattern-metadata";
 const SESSION_STORE = "offline-reader";
 const SESSION_KEY = "current";
+/** What she chose to keep on this device: whole projects and single files. */
+const CHOICE_STORE = "offline-choices";
+/** Read-only copies of downloaded projects and the folders inside them. */
+const PROJECT_STORE = "saved-projects";
+const DATABASE_VERSION = 3;
+
+export type OfflineChoiceKind = "project" | "file";
+
+/** One "Make available offline" she turned on. */
+export interface OfflineChoice {
+  ownerId: number;
+  kind: OfflineChoiceKind;
+  itemId: number;
+  chosenAt: string;
+}
+
+/** A downloaded project or a folder inside one, as it was when last downloaded. */
+export interface SavedProject {
+  ownerId: number;
+  projectId: number;
+  /** The project she chose; for that project itself this is its own id. */
+  chosenId: number;
+  project: ProjectDetail;
+  folders: OwnProject[];
+  files: FiledPattern[];
+  savedAt: string;
+}
 
 interface OfflineReaderSession {
   key: string;
@@ -44,8 +79,8 @@ export function revokeOfflineWrites(): void {
 /** IndexedDB supports large PDF Blobs; localStorage does not. */
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 2);
-    request.onupgradeneeded = () => {
+    const request = indexedDB.open(DATABASE, DATABASE_VERSION);
+    request.onupgradeneeded = (event) => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE)) {
         database.createObjectStore(STORE, { keyPath: ["ownerId", "patternId"] });
@@ -73,6 +108,19 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!database.objectStoreNames.contains(SESSION_STORE)) {
         database.createObjectStore(SESSION_STORE, { keyPath: "key" });
+      }
+      if (!database.objectStoreNames.contains(CHOICE_STORE)) {
+        database.createObjectStore(CHOICE_STORE, { keyPath: ["ownerId", "kind", "itemId"] });
+      }
+      if (!database.objectStoreNames.contains(PROJECT_STORE)) {
+        database.createObjectStore(PROJECT_STORE, { keyPath: ["ownerId", "projectId"] });
+      }
+      if (event.oldVersion >= 1 && event.oldVersion < 3) {
+        // Before version 3 every file was saved automatically. Downloads are now her
+        // choice, so give the device its storage back; nothing was chosen yet.
+        const upgrade = request.transaction;
+        upgrade?.objectStore(STORE).clear();
+        upgrade?.objectStore(CATALOG_STORE).clear();
       }
     };
     request.onerror = () => {
@@ -191,12 +239,14 @@ export async function rememberOfflineUser(user: User, expectedGeneration: number
           // Someone else signed in on this browser: never retain the prior account's PDFs.
           transaction.objectStore(STORE).clear();
           transaction.objectStore(CATALOG_STORE).clear();
+          transaction.objectStore(CHOICE_STORE).clear();
+          transaction.objectStore(PROJECT_STORE).clear();
         }
         store.put({ key: SESSION_KEY, user } satisfies OfflineReaderSession);
       };
     },
     SESSION_STORE,
-    [STORE, CATALOG_STORE],
+    [STORE, CATALOG_STORE, CHOICE_STORE, PROJECT_STORE],
   );
 }
 
@@ -241,9 +291,11 @@ export async function clearOfflinePatterns(): Promise<void> {
       store.clear();
       transaction.objectStore(CATALOG_STORE).clear();
       transaction.objectStore(SESSION_STORE).clear();
+      transaction.objectStore(CHOICE_STORE).clear();
+      transaction.objectStore(PROJECT_STORE).clear();
     },
     STORE,
-    [CATALOG_STORE, SESSION_STORE],
+    [CATALOG_STORE, SESSION_STORE, CHOICE_STORE, PROJECT_STORE],
   );
 }
 
@@ -277,5 +329,122 @@ export async function pruneOfflinePatterns(
     },
     STORE,
     [CATALOG_STORE],
+  );
+}
+
+function ownerRange(ownerId: number): IDBKeyRange {
+  return IDBKeyRange.bound([ownerId], [ownerId, []]);
+}
+
+/** Every project and file she chose to keep on this device. */
+export async function listOfflineChoices(ownerId: number): Promise<OfflineChoice[]> {
+  if (typeof indexedDB === "undefined") return [];
+  return inStore<OfflineChoice[]>(
+    "readonly",
+    (store, setResult) => {
+      const request = store.getAll(ownerRange(ownerId));
+      request.onsuccess = () => {
+        setResult(request.result as OfflineChoice[]);
+      };
+    },
+    CHOICE_STORE,
+  );
+}
+
+/** Turn "Make available offline" on or off for one project or file. */
+export async function setOfflineChoice(
+  ownerId: number,
+  kind: OfflineChoiceKind,
+  itemId: number,
+  chosen: boolean,
+  expectedGeneration: number,
+): Promise<void> {
+  if (expectedGeneration !== writeGeneration) return;
+  await inStore<undefined>(
+    "readwrite",
+    (store) => {
+      if (expectedGeneration !== writeGeneration) return;
+      if (chosen) {
+        store.put({
+          ownerId,
+          kind,
+          itemId,
+          chosenAt: new Date().toISOString(),
+        } satisfies OfflineChoice);
+      } else {
+        store.delete([ownerId, kind, itemId]);
+      }
+    },
+    CHOICE_STORE,
+  );
+}
+
+/** Downloaded projects and the folders in them, for reading while offline. */
+export async function listOfflineProjects(ownerId: number): Promise<SavedProject[]> {
+  if (typeof indexedDB === "undefined") return [];
+  return inStore<SavedProject[]>(
+    "readonly",
+    (store, setResult) => {
+      const request = store.getAll(ownerRange(ownerId));
+      request.onsuccess = () => {
+        setResult(request.result as SavedProject[]);
+      };
+    },
+    PROJECT_STORE,
+  );
+}
+
+/**
+ * Replace everything downloaded under one chosen project in a single step, so a
+ * folder that left it does not linger and a half-read project is never saved.
+ */
+export async function saveOfflineProjects(
+  ownerId: number,
+  chosenId: number,
+  records: SavedProject[],
+  expectedGeneration: number,
+): Promise<void> {
+  if (expectedGeneration !== writeGeneration) return;
+  await inStore<undefined>(
+    "readwrite",
+    (store, _setResult, transaction) => {
+      const request = store.openCursor(ownerRange(ownerId));
+      request.onsuccess = () => {
+        if (expectedGeneration !== writeGeneration) {
+          transaction.abort();
+          return;
+        }
+        const cursor = request.result;
+        if (cursor) {
+          if ((cursor.value as SavedProject).chosenId === chosenId) cursor.delete();
+          cursor.continue();
+          return;
+        }
+        for (const record of records) store.put(record);
+      };
+    },
+    PROJECT_STORE,
+  );
+}
+
+/** Forget downloaded projects she no longer keeps, or that no longer exist. */
+export async function pruneOfflineProjects(
+  ownerId: number,
+  keepChosenIds: ReadonlySet<number>,
+  expectedGeneration: number,
+): Promise<void> {
+  if (expectedGeneration !== writeGeneration || typeof indexedDB === "undefined") return;
+  await inStore<undefined>(
+    "readwrite",
+    (store) => {
+      const request = store.openCursor(ownerRange(ownerId));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (!keepChosenIds.has((cursor.value as SavedProject).chosenId)) cursor.delete();
+        cursor.continue();
+      };
+    },
+    PROJECT_STORE,
   );
 }

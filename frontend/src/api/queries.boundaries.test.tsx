@@ -16,7 +16,6 @@ import {
   useClips,
   useCurrentUser,
   useNotes,
-  useOfflineCopy,
   usePattern,
   usePatternFile,
   usePatterns,
@@ -36,7 +35,6 @@ import {
   seedClip,
   seedNote,
   seedPatterns,
-  seedProject,
   seedStroke,
   seedUser,
 } from "../test/handlers";
@@ -293,69 +291,6 @@ describe("pattern details and PDF bytes", () => {
 });
 
 describe("offline snapshot completeness", () => {
-  it("rejects an unavailable offline copy instead of marking the pattern saved", async () => {
-    const user = seedUser();
-    const pattern = ownPattern(user);
-    vi.mocked(getOfflineUser).mockResolvedValue(user);
-    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, new Blob(["pdf"])));
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true);
-    });
-    expect(result.current.error?.message).toContain("not fully saved");
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
-  });
-
-  it("does not download anything when the PDF is not yet available", () => {
-    seedUser();
-    const { result } = renderQuery(() => useOfflineCopy(2, undefined, undefined));
-    expect(result.current.fetchStatus).toBe("idle");
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
-  });
-
-  it("rejects an incomplete notes pagination response, never persisting a partial copy", async () => {
-    const user = seedUser();
-    const pattern = ownPattern(user);
-    const note = seedNote(pattern.id);
-    server.use(
-      http.get("*/api/v1/patterns/:id/notes", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page"));
-        if (page === 1)
-          return HttpResponse.json({ items: [note], total: 2, page: 1, page_size: 100 });
-        return HttpResponse.json({ items: [], total: 2, page: 2, page_size: 100 });
-      }),
-    );
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, new Blob(["pdf"])));
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true);
-    });
-    expect(result.current.error?.message).toContain("Incomplete notes list");
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
-  });
-
-  it("rejects an incomplete projects pagination response, never persisting a partial copy", async () => {
-    const user = seedUser();
-    const pattern = ownPattern(user);
-    const project = seedProject(pattern.id);
-    server.use(
-      http.get("*/api/v1/patterns/:id/projects", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page"));
-        if (page === 1)
-          return HttpResponse.json({ items: [project], total: 2, page: 1, page_size: 100 });
-        return HttpResponse.json({ items: [], total: 2, page: 2, page_size: 100 });
-      }),
-    );
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, new Blob(["pdf"])));
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true);
-    });
-    expect(result.current.error?.message).toContain("Incomplete projects list");
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
-  });
-
   it("returns an empty notes list for a saved pattern with no notes on this page", async () => {
     const user = seedUser();
     const pattern = ownPattern(user);

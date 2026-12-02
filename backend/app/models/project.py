@@ -1,7 +1,17 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, Integer, String, Text, text, true
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+    Text,
+    false,
+    text,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -33,6 +43,9 @@ class Project(Base):
         ForeignKey("projects.id", ondelete="CASCADE"), index=True, default=None
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    # She chose "Make available offline" (Sprint 4 item 7): every device she signs in
+    # on downloads every PDF in it and in the folders inside it.
+    available_offline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Set when she deletes the folder: it and the folders inside wait in Recently
     # Deleted for 30 days, as patterns do, then are removed for good.
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)

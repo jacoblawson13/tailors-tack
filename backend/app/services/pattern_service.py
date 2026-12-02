@@ -14,9 +14,11 @@ from typing import BinaryIO
 from sqlalchemy.orm import Session
 
 from app.core.errors import (
+    AlreadyAvailableOfflineError,
     DuplicatePatternTitleError,
     FileTooLargeError,
     NotAPdfError,
+    NotAvailableOfflineError,
     PatternNotDeletedError,
     PatternNotFoundError,
     PdfNotAloneError,
@@ -200,6 +202,7 @@ class PatternService:
         page: int,
         page_size: int,
         deleted: bool = False,
+        available_offline: bool | None = None,
     ) -> PatternPage:
         """Her library, or with `deleted`, her Recently Deleted."""
         return self._patterns.list_for_owner(
@@ -209,6 +212,7 @@ class PatternService:
             page=page,
             page_size=page_size,
             deleted_after=_cutoff(utc_now()) if deleted else None,
+            available_offline=available_offline,
         )
 
     def get(self, owner: User, pattern_id: int) -> Pattern:
@@ -245,6 +249,24 @@ class PatternService:
         if kind is not None:
             pattern.kind = kind
             pattern.kind_name = _kind_name_for(kind, kind_name)
+        self._db.commit()
+        return pattern
+
+    def make_available_offline(self, owner: User, pattern_id: int) -> Pattern:
+        """Remember on her account that every device should keep this PDF offline."""
+        pattern = self.get(owner, pattern_id)
+        if pattern.available_offline:
+            raise AlreadyAvailableOfflineError(f"'{pattern.title}' is already available offline.")
+        pattern.available_offline = True
+        self._db.commit()
+        return pattern
+
+    def remove_download(self, owner: User, pattern_id: int) -> Pattern:
+        """Stop keeping this PDF offline; each device deletes its copy when it next checks."""
+        pattern = self.get(owner, pattern_id)
+        if not pattern.available_offline:
+            raise NotAvailableOfflineError(f"'{pattern.title}' is not available offline.")
+        pattern.available_offline = False
         self._db.commit()
         return pattern
 

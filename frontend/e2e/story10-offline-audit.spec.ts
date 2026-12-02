@@ -43,7 +43,7 @@ async function savedNoteBodies(page: Page, ownerId: number, patternId: number): 
   return page.evaluate(
     ({ ownerId, patternId }) =>
       new Promise<string[]>((resolve, reject) => {
-        const request = indexedDB.open("tailors-tac-offline", 2);
+        const request = indexedDB.open("tailors-tac-offline", 3);
         request.onerror = () => {
           reject(request.error ?? new Error("Offline DB unavailable."));
         };
@@ -92,6 +92,8 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   await createNoteProject(page, found.id);
   await page.goto(`/patterns/${String(found.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  // Downloads are opt-in (Sprint 4 item 8): choose to keep this file on the device.
+  await page.getByRole("button", { name: "Make available offline" }).click();
   await page.getByRole("button", { name: "Edit notes" }).click();
   await addNote(page, 1, firstNote);
   await changePage(page, 2);
@@ -127,7 +129,7 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   await context.setOffline(false);
 });
 
-test("offline storage unavailable: the reader does not falsely claim it was saved", async ({
+test("offline storage unavailable: the reader does not offer a download it can't keep", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -148,6 +150,6 @@ test("offline storage unavailable: the reader does not falsely claim it was save
   if (!found) throw new Error("New test pattern was not found.");
   await page.goto(`/patterns/${String(found.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByRole("note")).toContainText("Offline saving is unavailable");
-  await expect(page.getByText("Saved on this device for offline reading.")).toHaveCount(0);
+  await expect(page.getByRole("note")).toContainText("can’t keep files for offline reading");
+  await expect(page.getByRole("button", { name: "Make available offline" })).toHaveCount(0);
 });

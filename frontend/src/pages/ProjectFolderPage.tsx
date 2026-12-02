@@ -10,7 +10,9 @@ import { Button } from "../components/Button";
 import { FolderTile } from "../components/FolderTile";
 import { NewProjectForm } from "../components/NewProjectForm";
 import { OutcomeLine } from "../components/Outcome";
+import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternTile } from "../components/PatternTile";
+import { OfflineProjectFolder } from "./OfflineProjects";
 import { PatternMaterialsEditor } from "../components/PatternMaterialsEditor";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
@@ -19,12 +21,14 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 /** Inside one project: the folders and patterns in it, like a folder in Google Drive. */
 export function ProjectFolderPage() {
   const id = Number(useParams().projectId);
+  const online = useOnlineStatus();
+  // Offline, a downloaded project opens from this device, read-only.
+  if (!online) return <OfflineProjectFolder key={id} id={id} />;
   // A fresh page per folder, so a message or open form never follows her into another.
   return <FolderPage key={id} id={id} />;
 }
 
 function FolderPage({ id }: { id: number }) {
-  const online = useOnlineStatus();
   const project = useProject(id);
   const navigate = useNavigate();
   const arrived = (useLocation().state as { outcome?: Outcome } | null)?.outcome ?? null;
@@ -53,13 +57,6 @@ function FolderPage({ id }: { id: number }) {
     (target === "new" ? newButton : outcomeRef).current?.focus();
   });
 
-  if (!online) {
-    return (
-      <p role="status" className="text-muted">
-        Projects need a connection. Reconnect to see or start them.
-      </p>
-    );
-  }
   if (project.isPending) {
     return (
       <p role="status" className="text-muted">
@@ -105,6 +102,7 @@ function FolderPage({ id }: { id: number }) {
             <h1 id="folder-heading" className="text-2xl font-semibold break-words">
               {here.name}
             </h1>
+            <OfflineBadge status={menus.downloads.projectStatus(here.id)} />
             <MenuButton menu={headerMenu} label={`More for ${here.name}`} />
             {headerMenu.open && (
               <ActionMenu
@@ -255,6 +253,7 @@ function Contents({
                 project={folder}
                 onDrop={(item) => void folders.drop(item, folder)}
                 menuItems={menus.folderMenu(folder)}
+                badge={<OfflineBadge status={menus.downloads.projectStatus(folder.id)} />}
               />
             ))}
           </ul>
@@ -276,6 +275,7 @@ function Contents({
                 kindName={filed.pattern_kind_name}
                 detail={`Size ${filed.size ?? "not recorded"}`}
                 fromProjectId={projectId}
+                badge={<OfflineBadge status={menus.downloads.fileStatus(filed.pattern_id)} />}
                 menuItems={menus.patternMenu(
                   { id: filed.pattern_id, title: filed.pattern_title, size: filed.size },
                   { id: projectId, name: projectName },

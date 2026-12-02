@@ -19,6 +19,7 @@ export function PatternTile({
   kindName,
   fromProjectId,
   menuItems,
+  badge,
   children,
 }: {
   patternId: number;
@@ -32,6 +33,8 @@ export function PatternTile({
   /** The project this tile is shown in. */
   fromProjectId: number;
   menuItems: MenuItem[];
+  /** The green download circle, when the file is kept offline. */
+  badge?: ReactNode;
   children?: ReactNode;
 }) {
   const menu = useActionMenu();
@@ -56,8 +59,11 @@ export function PatternTile({
         >
           <PatternPreview patternId={patternId} />
           <span className="min-w-0">
-            <span className="block font-semibold break-words text-thread underline underline-offset-4">
-              {title}
+            <span className="flex items-center gap-1.5">
+              <span className="block font-semibold break-words text-thread underline underline-offset-4">
+                {title}
+              </span>
+              {badge}
             </span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
               <KindBadge kind={kind} kindName={kindName} />

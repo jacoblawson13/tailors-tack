@@ -8,9 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import (
+    AlreadyAvailableOfflineError,
     DuplicatePatternTitleError,
     FileTooLargeError,
     NotAPdfError,
+    NotAvailableOfflineError,
     PatternNotDeletedError,
     PatternNotFoundError,
     PdfNotAloneError,
@@ -657,3 +659,46 @@ def test_remove_expired_with_nothing_expired_removes_nothing(
     assert service.remove_expired() == 0
     assert service.remove_expired(now=utc_now() + timedelta(days=30)) == 1
     assert stored_files(storage_dir) == []
+
+
+# --- Make available offline (Sprint 4 item 8) ----------------------------------------
+
+
+def test_make_available_offline_then_remove_download(
+    service: PatternService, owner: User, db_session: Session
+) -> None:
+    pattern = _upload(service, owner)
+
+    service.make_available_offline(owner, pattern.id)
+    db_session.expire_all()
+    assert db_session.get(Pattern, pattern.id).available_offline is True  # type: ignore[union-attr]
+
+    service.remove_download(owner, pattern.id)
+    db_session.expire_all()
+    assert db_session.get(Pattern, pattern.id).available_offline is False  # type: ignore[union-attr]
+
+
+def test_make_available_offline_refuses_one_already_offline(
+    service: PatternService, owner: User
+) -> None:
+    pattern = _upload(service, owner)
+    service.make_available_offline(owner, pattern.id)
+
+    with pytest.raises(AlreadyAvailableOfflineError):
+        service.make_available_offline(owner, pattern.id)
+
+
+def test_remove_download_refuses_one_not_offline(service: PatternService, owner: User) -> None:
+    pattern = _upload(service, owner)
+
+    with pytest.raises(NotAvailableOfflineError):
+        service.remove_download(owner, pattern.id)
+
+
+def test_someone_elses_pattern_is_not_found_for_offline(
+    service: PatternService, owner: User, other: User
+) -> None:
+    pattern = _upload(service, owner)
+
+    with pytest.raises(PatternNotFoundError):
+        service.make_available_offline(other, pattern.id)

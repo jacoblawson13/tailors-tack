@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 
 import { errorMessage, type OwnProject } from "../api/client";
 import { useMyProjects, useUnfilePattern } from "../api/queries";
+import { useOfflineDownloads } from "../api/useOfflineDownloads";
 import { folderAndInside } from "../lib/projectTree";
 import type { useFolderDrop } from "../lib/useFolderDrop";
 import type { MenuItem } from "./ActionMenu";
@@ -58,6 +59,7 @@ export function useItemMenus(
   const navigate = useNavigate();
   const all = useMyProjects();
   const unfile = useUnfilePattern();
+  const downloads = useOfflineDownloads();
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => {
     setOpen(null);
@@ -67,11 +69,18 @@ export function useItemMenus(
     folders.setOutcome({ ok: true, text });
   };
 
+  /** "Make available offline" or "Remove download", when it applies. */
+  const offlineItem = (kind: "project" | "file", id: number): MenuItem[] => {
+    const item = downloads.menuItem(kind, id);
+    return item ? [item] : [];
+  };
+
   const folderMenu = (project: OwnProject): MenuItem[] => [
     {
       label: "Open",
       onSelect: () => void navigate(`/projects/${String(project.id)}`),
     },
+    ...offlineItem("project", project.id),
     {
       label: "Rename…",
       onSelect: () => {
@@ -107,6 +116,7 @@ export function useItemMenus(
         setOpen({ kind: "print", patternId: pattern.id, title: pattern.title });
       },
     },
+    ...offlineItem("file", pattern.id),
     {
       label: "Add to projects…",
       onSelect: () => {
@@ -228,5 +238,5 @@ export function useItemMenus(
       />
     ) : null;
 
-  return { folderMenu, patternMenu, dialog };
+  return { folderMenu, patternMenu, dialog, downloads };
 }

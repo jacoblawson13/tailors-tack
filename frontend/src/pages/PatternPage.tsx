@@ -11,7 +11,6 @@ import {
   saveReadingPositionForBrowserExit,
   useCurrentUser,
   useDesignerTags,
-  useOfflineCopy,
   useUpdateDesignerTags,
   usePattern,
   usePatternFile,
@@ -25,6 +24,8 @@ import { PdfViewer } from "../components/PdfViewer";
 import { PrintDialog } from "../components/PrintDialog";
 import { ProjectSizeBar } from "../components/ProjectSizeBar";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
+import { useOfflineDownloads } from "../api/useOfflineDownloads";
+import { OfflineBadge, offlineLabel } from "../components/OfflineBadge";
 
 function readId(raw: string | undefined): number | null {
   const id = Number(raw);
@@ -45,7 +46,9 @@ function Pattern({ id }: { id: number }) {
   const ownerId = user?.id;
   const pattern = usePattern(id);
   const file = usePatternFile(id);
-  const offlineCopy = useOfflineCopy(id, pattern.data, file.data);
+  const downloads = useOfflineDownloads();
+  const offline = downloads.fileStatus(id);
+  const offlineToggle = downloads.menuItem("file", id);
   const navigate = useNavigate();
   const saveReadingPosition = useSaveReadingPosition(id);
   const savePosition = saveReadingPosition.mutate;
@@ -215,38 +218,53 @@ function Pattern({ id }: { id: number }) {
       </button>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 id="pattern-heading" className="text-2xl font-semibold break-words">
-            {pattern.data.title}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 id="pattern-heading" className="text-2xl font-semibold break-words">
+              {pattern.data.title}
+            </h1>
+            <OfflineBadge status={offline} />
+          </div>
           <p className="flex flex-wrap items-center gap-x-2 text-muted">
             <KindBadge kind={pattern.data.kind} kindName={pattern.data.kind_name} />
             {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
           </p>
           <ProjectSizeBar patternId={id} title={pattern.data.title} />
         </div>
-        {online && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              disabled={!file.isSuccess}
-              onClick={() => {
-                setPrinting(true);
-              }}
-            >
-              Print
+        <div className="flex flex-wrap gap-2">
+          {offlineToggle && (
+            <Button variant="secondary" onClick={offlineToggle.onSelect}>
+              {offlineToggle.label}
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setDetailsSaved("");
-                setEditing(true);
-              }}
-            >
-              Edit details
-            </Button>
-          </div>
-        )}
+          )}
+          {online && (
+            <>
+              <Button
+                variant="secondary"
+                disabled={!file.isSuccess}
+                onClick={() => {
+                  setPrinting(true);
+                }}
+              >
+                Print
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setDetailsSaved("");
+                  setEditing(true);
+                }}
+              >
+                Edit details
+              </Button>
+            </>
+          )}
+        </div>
       </div>
+      {offline.inChosenProject && !offline.chosen && (
+        <p className="mt-1 text-sm text-muted">
+          {offlineLabel(offline)} with a project you made available offline.
+        </p>
+      )}
       <p
         ref={detailsSavedRef}
         role="status"
@@ -287,20 +305,9 @@ function Pattern({ id }: { id: number }) {
           {signOutSaveError}
         </p>
       )}
-      {offlineCopy.isSuccess && (
-        <p role="status" className="mt-2 text-sm text-muted">
-          Saved on this device for offline reading.
-        </p>
-      )}
       {online && typeof indexedDB === "undefined" && (
-        <p role="note" aria-live="polite" className="mt-2 text-sm text-muted">
-          Offline saving is unavailable in this browser. This pattern will not be available to
-          reopen offline.
-        </p>
-      )}
-      {offlineCopy.isError && online && (
-        <p role="alert" className="mt-2 text-sm text-muted">
-          Could not save this pattern for offline reading. It remains readable while open.
+        <p role="note" className="mt-2 text-sm text-muted">
+          This browser can’t keep files for offline reading.
         </p>
       )}
       {online && (

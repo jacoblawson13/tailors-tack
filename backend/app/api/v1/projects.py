@@ -93,16 +93,29 @@ def list_projects(
         bool,
         Query(
             description="Her Recently Deleted instead: each folder she deleted in the last "
-            "30 days, without the folders that went with it. `q` and `top_level` are ignored."
+            "30 days, without the folders that went with it. `q`, `top_level` and "
+            "`available_offline` are ignored."
         ),
     ] = False,
+    available_offline: Annotated[
+        bool | None,
+        Query(
+            description="Only projects she did (true) or did not (false) make available offline."
+        ),
+    ] = None,
 ) -> Page[ProjectRead]:
     """All her projects, oldest first by default, wherever they are filed."""
     if deleted:
         result = service.list_deleted(user, sort=sort, page=page, page_size=page_size)
     else:
         result = service.list(
-            user, q=q, sort=sort, page=page, page_size=page_size, top_level=top_level
+            user,
+            q=q,
+            sort=sort,
+            page=page,
+            page_size=page_size,
+            top_level=top_level,
+            available_offline=available_offline,
         )
     return Page[ProjectRead](
         items=_reads(service, user, result.items),
@@ -118,6 +131,39 @@ def read_project(
 ) -> ProjectDetailRead:
     """One project, with the folders above it for the breadcrumb."""
     return _detail(service, user, service.get(user, project_id))
+
+
+@router.post(
+    "/{project_id}/make-available-offline",
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "It is already available offline (`already_available_offline`)",
+        }
+    },
+)
+def make_project_available_offline(
+    project_id: int, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDetailRead:
+    """Keep this project, and every PDF in it and its folders, on every device she signs
+    in on (Sprint 4 item 7)."""
+    return _detail(service, user, service.make_available_offline(user, project_id))
+
+
+@router.post(
+    "/{project_id}/remove-download",
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "It is not available offline (`not_available_offline`)",
+        }
+    },
+)
+def remove_project_download(
+    project_id: int, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectDetailRead:
+    """Stop keeping this project offline. Each device deletes its copies when it next checks."""
+    return _detail(service, user, service.remove_download(user, project_id))
 
 
 @router.patch(

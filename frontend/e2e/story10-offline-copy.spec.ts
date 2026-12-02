@@ -12,7 +12,7 @@ async function savedCopy(page: Page, ownerId: number, patternId: number) {
   return page.evaluate(
     ({ ownerId, patternId }) =>
       new Promise<{ pdfSize: number; noteBodies: string[] } | null>((resolve, reject) => {
-        const open = indexedDB.open("tailors-tac-offline", 2);
+        const open = indexedDB.open("tailors-tac-offline", 3);
         open.onerror = () => {
           reject(open.error ?? new Error("Could not open offline test database."));
         };
@@ -72,6 +72,8 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
 
   await createNoteProject(page, pattern.id);
   await page.goto(`/patterns/${String(pattern.id)}`);
+  // Downloads are opt-in (Sprint 4 item 8): choose to keep this file on the device.
+  await page.getByRole("button", { name: "Make available offline" }).click();
   await page.getByRole("button", { name: "Edit notes" }).click();
   await page.getByRole("button", { name: "Add a note for Test sewing project" }).click();
   await page

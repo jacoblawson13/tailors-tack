@@ -13,7 +13,6 @@ import {
   queryKeys,
   useCurrentUser,
   useNotes,
-  useOfflineCopy,
   usePattern,
   usePatternFile,
   usePatterns,
@@ -337,90 +336,6 @@ describe("offline notes and projects remain private and complete", () => {
     });
     expect(result.current.data).toBeUndefined();
     expect(getOfflinePattern).not.toHaveBeenCalled();
-  });
-});
-
-describe("complete offline snapshots", () => {
-  it("recognizes an already saved snapshot while disconnected without downloading it again", async () => {
-    const user = seedUser();
-    const pattern = createPattern(user);
-    const saved = copy(user, pattern);
-    vi.mocked(getOfflineUser).mockResolvedValue(user);
-    vi.mocked(getOfflinePattern).mockResolvedValue(saved);
-    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, saved.pdf));
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-    expect(result.current.data).toBe(saved.savedAt);
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
-  });
-
-  it("reports a storage failure instead of claiming an offline PDF was saved", async () => {
-    const user = seedUser();
-    const pattern = createPattern(user);
-    vi.mocked(getOfflineUser).mockResolvedValue(user);
-    vi.mocked(getOfflinePattern).mockRejectedValue(new Error("IndexedDB unavailable"));
-    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, new Blob(["PDF"])));
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true);
-    });
-    expect(result.current.error?.message).toContain("IndexedDB unavailable");
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
-  });
-
-  it("collects every note and project from multiple pages before saving a snapshot", async () => {
-    const user = seedUser();
-    const pattern = createPattern(user);
-    const notes = [seedNote(pattern.id), seedNote(pattern.id, { page_number: 4 })];
-    const projects = [seedProject(pattern.id), seedProject(pattern.id, { name: "Second make" })];
-    const pdf = new Blob(["PDF"], { type: "application/pdf" });
-    server.use(
-      http.get("*/api/v1/patterns/:id/notes", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page"));
-        return HttpResponse.json({ items: [notes[page - 1]], total: 2, page, page_size: 100 });
-      }),
-      http.get("*/api/v1/patterns/:id/projects", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page"));
-        return HttpResponse.json({ items: [projects[page - 1]], total: 2, page, page_size: 100 });
-      }),
-    );
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, pdf));
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-    expect(saveOfflinePattern).toHaveBeenCalledOnce();
-    expect(vi.mocked(saveOfflinePattern).mock.calls[0]?.slice(0, 5)).toEqual([
-      user.id,
-      pattern,
-      pdf,
-      notes,
-      projects,
-    ]);
-    expect(typeof vi.mocked(saveOfflinePattern).mock.calls[0]?.[5]).toBe("number");
-  });
-
-  it("never saves a partial snapshot when a later note page is denied", async () => {
-    const user = seedUser();
-    const pattern = createPattern(user);
-    const note = seedNote(pattern.id);
-    server.use(
-      http.get("*/api/v1/patterns/:id/notes", ({ request }) => {
-        const page = Number(new URL(request.url).searchParams.get("page"));
-        if (page === 1) return HttpResponse.json({ items: [note], total: 2, page, page_size: 100 });
-        return HttpResponse.json({ code: "forbidden", detail: "Access denied" }, { status: 403 });
-      }),
-    );
-
-    const { result } = renderQuery(() => useOfflineCopy(pattern.id, pattern, new Blob(["PDF"])));
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true);
-    });
-    expect(saveOfflinePattern).not.toHaveBeenCalled();
   });
 });
 

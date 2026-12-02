@@ -60,6 +60,8 @@ class ProjectRead(BaseModel):
     # Patterns in her library (not Recently Deleted) and folders directly inside.
     pattern_count: int
     folder_count: int
+    # She chose "Make available offline"; every device she signs in on downloads it.
+    available_offline: bool
     created_at: datetime
     # Set only in Recently Deleted: when she deleted it, and when it goes for good.
     deleted_at: datetime | None
@@ -73,6 +75,7 @@ class ProjectRead(BaseModel):
             parent_id=project.parent_id,
             pattern_count=pattern_count,
             folder_count=folder_count,
+            available_offline=project.available_offline,
             created_at=project.created_at,
             deleted_at=project.deleted_at,
             purge_at=project.purge_at,

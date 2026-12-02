@@ -276,6 +276,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/make-available-offline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make Pattern Available Offline
+     * @description Keep this PDF on every device she signs in on (Sprint 4 item 8).
+     */
+    post: operations["make_pattern_available_offline_api_v1_patterns__pattern_id__make_available_offline_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/notes": {
     parameters: {
       query?: never;
@@ -377,6 +397,26 @@ export interface paths {
      */
     put: operations["update_reading_position_api_v1_patterns__pattern_id__reading_position_put"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/patterns/{pattern_id}/remove-download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove Pattern Download
+     * @description Stop keeping this PDF offline. Each device deletes its copy when it next checks.
+     */
+    post: operations["remove_pattern_download_api_v1_patterns__pattern_id__remove_download_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -645,6 +685,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/projects/{project_id}/make-available-offline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make Project Available Offline
+     * @description Keep this project, and every PDF in it and its folders, on every device she signs
+     *     in on (Sprint 4 item 7).
+     */
+    post: operations["make_project_available_offline_api_v1_projects__project_id__make_available_offline_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/projects/{project_id}/move": {
     parameters: {
       query?: never;
@@ -772,6 +833,26 @@ export interface paths {
     get: operations["list_folders_api_v1_projects__project_id__projects_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/remove-download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove Project Download
+     * @description Stop keeping this project offline. Each device deletes its copies when it next checks.
+     */
+    post: operations["remove_project_download_api_v1_projects__project_id__remove_download_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1368,6 +1449,8 @@ export interface components {
     };
     /** PatternRead */
     PatternRead: {
+      /** Available Offline */
+      available_offline: boolean;
       /**
        * Created At
        * Format: date-time
@@ -1486,6 +1569,8 @@ export interface components {
      * @description One project, with the folders above it, outermost first.
      */
     ProjectDetailRead: {
+      /** Available Offline */
+      available_offline: boolean;
       /**
        * Created At
        * Format: date-time
@@ -1530,6 +1615,8 @@ export interface components {
      * @description A project, with what a folder tile shows. The counts are worked out on every read.
      */
     ProjectRead: {
+      /** Available Offline */
+      available_offline: boolean;
       /**
        * Created At
        * Format: date-time
@@ -1913,6 +2000,8 @@ export interface operations {
         page_size?: number;
         /** @description List her Recently Deleted instead of her library. */
         deleted?: boolean;
+        /** @description Only PDFs she did (true) or did not (false) make available offline. */
+        available_offline?: boolean | null;
       };
       header?: never;
       path?: never;
@@ -2784,6 +2873,64 @@ export interface operations {
       };
     };
   };
+  make_pattern_available_offline_api_v1_patterns__pattern_id__make_available_offline_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description It is already available offline (`already_available_offline`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   list_notes_api_v1_patterns__pattern_id__notes_get: {
     parameters: {
       query?: {
@@ -3249,6 +3396,64 @@ export interface operations {
         };
       };
       /** @description Page must be at least 1 */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  remove_pattern_download_api_v1_patterns__pattern_id__remove_download_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description It is not available offline (`not_available_offline`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
       422: {
         headers: {
           [name: string]: unknown;
@@ -3912,8 +4117,10 @@ export interface operations {
         page_size?: number;
         /** @description Only projects that are not inside another folder. */
         top_level?: boolean;
-        /** @description Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q` and `top_level` are ignored. */
+        /** @description Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q`, `top_level` and `available_offline` are ignored. */
         deleted?: boolean;
+        /** @description Only projects she did (true) or did not (false) make available offline. */
+        available_offline?: boolean | null;
       };
       header?: never;
       path?: never;
@@ -4143,6 +4350,64 @@ export interface operations {
       };
       /** @description No such project or pattern in her library */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  make_project_available_offline_api_v1_projects__project_id__make_available_offline_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectDetailRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description It is already available offline (`already_available_offline`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -4646,6 +4911,64 @@ export interface operations {
       };
       /** @description No such project or pattern in her library */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  remove_project_download_api_v1_projects__project_id__remove_download_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectDetailRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description It is not available offline (`not_available_offline`) */
+      409: {
         headers: {
           [name: string]: unknown;
         };

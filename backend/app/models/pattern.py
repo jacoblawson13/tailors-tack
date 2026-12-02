@@ -2,7 +2,7 @@ import hashlib
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import JSON, ForeignKey, Index, String, text
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -59,6 +59,9 @@ class Pattern(Base):
     # The name of the file on her device, kept only for display.
     original_filename: Mapped[str] = mapped_column(String(255))
     last_viewed_page: Mapped[int | None] = mapped_column(default=None)
+    # She chose "Make available offline" (Sprint 4 item 8). Kept on her account, not
+    # the device, so every device she signs in on downloads it.
+    available_offline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     # Set when she deletes it. Null means it is in her library. Whether it is still
     # in Recently Deleted, and when it goes for good, are worked out from this.

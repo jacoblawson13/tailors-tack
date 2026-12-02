@@ -108,6 +108,7 @@ export function seedPatterns(count: number, ownerId: number): void {
       file_size_bytes: 2_124_237,
       original_filename: `pattern-${String(i)}.pdf`,
       last_viewed_page: null,
+      available_offline: false,
       created_at: new Date(Date.UTC(2026, 0, i)).toISOString(),
       deleted_at: null,
       purge_at: null,
@@ -137,6 +138,7 @@ export function seedDeletedPattern(
     file_size_bytes: 2_124_237,
     original_filename: "deleted.pdf",
     last_viewed_page: null,
+    available_offline: false,
     created_at: "2026-09-01T12:00:00.000Z",
     deleted_at: new Date(deletedAt).toISOString(),
     purge_at: new Date(deletedAt + RECENTLY_DELETED_MS).toISOString(),
@@ -227,6 +229,7 @@ export function seedOwnProject(
     ownerId,
     name: "Summer outfit",
     parent_id: null,
+    available_offline: false,
     deleted_at: null,
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
     ...changes,
@@ -390,6 +393,7 @@ function publicOwnProject(project: StoredProject): OwnProject {
     folder_count: fake.ownProjects.filter(
       (p) => p.parent_id === project.id && p.deleted_at === null,
     ).length,
+    available_offline: project.available_offline,
     created_at: project.created_at,
     deleted_at: project.deleted_at,
     purge_at:
@@ -457,6 +461,7 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     file_revision: pattern.file_revision ?? `revision-${String(pattern.id)}`,
     original_filename: pattern.original_filename,
     last_viewed_page: pattern.last_viewed_page,
+    available_offline: pattern.available_offline,
     created_at: pattern.created_at,
     deleted_at: pattern.deleted_at,
     purge_at: pattern.purge_at,
@@ -607,10 +612,12 @@ export const handlers: RequestHandler[] = [
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     const deleted = url.searchParams.get("deleted") === "true";
+    const offline = url.searchParams.get("available_offline");
     const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
     // Library: newest added first. Recently Deleted: newest deletion first.
     const mine = fake.patterns
       .filter((p) => p.ownerId === user.id && (deleted ? inRecentlyDeleted(p) : !p.deleted_at))
+      .filter((p) => offline === null || p.available_offline === (offline === "true"))
       .filter(
         (p) =>
           !q ||
@@ -722,6 +729,7 @@ export const handlers: RequestHandler[] = [
       file_size_bytes: files.reduce((sum, f) => sum + f.size, 0),
       original_filename: storedName,
       last_viewed_page: null,
+      available_offline: false,
       created_at: new Date().toISOString(),
       deleted_at: null,
       purge_at: null,
@@ -1418,6 +1426,35 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json(publicPattern(pattern));
   }),
 
+  ...(["make-available-offline", "remove-download"] as const).flatMap((action) => {
+    const on = action === "make-available-offline";
+    const [code, detail] = on
+      ? ["already_available_offline", "It is already available offline."]
+      : ["not_available_offline", "It is not available offline."];
+    return [
+      http.post(`${API}/patterns/:id/${action}`, ({ params }) => {
+        const user = currentUser();
+        if (!user) return notSignedIn();
+        const pattern = ownPattern(user, params.id);
+        if (!pattern) return patternNotFound(params.id);
+        if (pattern.available_offline === on) return error(409, code, detail);
+        pattern.available_offline = on;
+        return HttpResponse.json(publicPattern(pattern));
+      }),
+      http.post(`${API}/projects/:id/${action}`, ({ params }) => {
+        const user = currentUser();
+        if (!user) return notSignedIn();
+        const project = fake.ownProjects.find(
+          (p) => p.id === Number(params.id) && p.ownerId === user.id && p.deleted_at === null,
+        );
+        if (!project) return error(404, "project_not_found", "No such project.");
+        if (project.available_offline === on) return error(409, code, detail);
+        project.available_offline = on;
+        return HttpResponse.json(projectDetail(project));
+      }),
+    ];
+  }),
+
   http.get(`${API}/patterns/:id/file`, ({ params }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
@@ -1452,11 +1489,13 @@ export const handlers: RequestHandler[] = [
         .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""));
       return HttpResponse.json(pageOf(request, deleted.map(publicOwnProject)));
     }
+    const offline = url.searchParams.get("available_offline");
     const projects = fake.ownProjects
       .filter(
         (p) =>
           p.ownerId === user.id && p.deleted_at === null && (!topLevel || p.parent_id === null),
       )
+      .filter((p) => offline === null || p.available_offline === (offline === "true"))
       .sort(
         url.searchParams.get("sort") === "name"
           ? byProjectName
@@ -1707,6 +1746,7 @@ export const handlers: RequestHandler[] = [
       ownerId: user.id,
       name,
       legacyFabricPending: null,
+      available_offline: false,
       parent_id: parentId,
       created_at: new Date().toISOString(),
       deleted_at: null,

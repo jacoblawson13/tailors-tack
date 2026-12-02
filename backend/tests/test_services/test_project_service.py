@@ -5,6 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import (
+    AlreadyAvailableOfflineError,
+    NotAvailableOfflineError,
     PatternAlreadyInProjectError,
     PatternNotFoundError,
     PatternNotInProjectError,
@@ -379,3 +381,55 @@ def test_remove_expired_with_nothing_expired_removes_nothing(
     service.create(owner, name="Live")
 
     assert service.remove_expired() == 0
+
+
+# --- Make available offline (Sprint 4 item 7) --------------------------------------
+
+
+def test_make_available_offline_remembers_it_on_the_project(
+    service: ProjectService, owner: User, db_session: Session
+) -> None:
+    project = service.create(owner, name="Winter coat")
+
+    service.make_available_offline(owner, project.id)
+
+    db_session.expire_all()
+    assert db_session.get(Project, project.id).available_offline is True  # type: ignore[union-attr]
+
+
+def test_make_available_offline_refuses_a_project_already_offline(
+    service: ProjectService, owner: User
+) -> None:
+    project = service.create(owner, name="Winter coat")
+    service.make_available_offline(owner, project.id)
+
+    with pytest.raises(AlreadyAvailableOfflineError):
+        service.make_available_offline(owner, project.id)
+
+
+def test_remove_download_refuses_a_project_not_offline(
+    service: ProjectService, owner: User
+) -> None:
+    project = service.create(owner, name="Winter coat")
+
+    with pytest.raises(NotAvailableOfflineError):
+        service.remove_download(owner, project.id)
+
+
+def test_list_can_keep_only_projects_available_offline(
+    service: ProjectService, owner: User
+) -> None:
+    chosen = service.create(owner, name="Winter coat")
+    service.create(owner, name="Summer top")
+    service.make_available_offline(owner, chosen.id)
+
+    result = service.list(
+        owner,
+        q=None,
+        sort=ProjectSort.CREATED_AT,
+        page=1,
+        page_size=25,
+        available_offline=True,
+    )
+
+    assert [p.name for p in result.items] == ["Winter coat"]

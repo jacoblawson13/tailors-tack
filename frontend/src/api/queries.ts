@@ -2,23 +2,21 @@
  * Every server read and write the UI makes, as TanStack Query hooks.
  * Components never call fetch or the API client directly.
  */
-import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
 import type { PatternKind } from "../lib/patternKind";
 import type { components } from "./schema";
 
+import { requestOfflineSync, resetDownloadProgress } from "./offlineDownloads";
 import {
   clearOfflinePatterns,
   getOfflinePattern,
   getOfflineUser,
   listOfflinePatterns,
   offlineWriteGeneration,
-  pruneOfflinePatterns,
   rememberOfflineUser,
   revokeOfflineWrites,
-  saveOfflinePattern,
 } from "../lib/offlineStorage";
 
 import {
@@ -36,7 +34,6 @@ import {
   type FiledPatternPage,
   type OwnProject,
   type OwnProjectPage,
-  type Project,
   type ProjectDeleteResult,
   type ProjectDetail,
   type ProjectPage,
@@ -186,7 +183,8 @@ export function useSignOut() {
         queryClient.removeQueries({ queryKey: queryKeys.patterns });
         queryClient.removeQueries({ queryKey: queryKeys.designerTags });
         queryClient.removeQueries({ queryKey: queryKeys.kindNames });
-        queryClient.removeQueries({ queryKey: ["offline-copy"] });
+        resetDownloadProgress();
+        queryClient.removeQueries({ queryKey: ["offline-downloads"] });
         queryClient.setQueryData(queryKeys.currentUser, null);
         void navigate("/sign-in", { replace: true, flushSync: true, state: returnState });
       }
@@ -478,72 +476,6 @@ export function usePatternFile(id: number, enabled = true) {
     // when the viewer closes. IndexedDB, not the query cache, owns persistence.
     staleTime: Infinity,
     gcTime: 0,
-  });
-}
-
-/** Fetch a complete read-only snapshot, even when notes and project lists span many pages. */
-async function fetchSnapshotDetails(
-  patternId: number,
-  signal?: AbortSignal,
-): Promise<{ notes: Note[]; projects: Project[] }> {
-  const notes: Note[] = [];
-  for (let page = 1; ; page += 1) {
-    const response = unwrap(
-      await api.GET("/api/v1/patterns/{pattern_id}/notes", {
-        params: {
-          path: { pattern_id: patternId },
-          query: { page, page_size: NOTES_PAGE_SIZE, sort: "created_at" },
-        },
-        signal,
-      }),
-    );
-    notes.push(...response.items);
-    if (notes.length >= response.total) break;
-    if (response.items.length === 0) throw new Error("Incomplete notes list.");
-  }
-  const projects: Project[] = [];
-  for (let page = 1; ; page += 1) {
-    const response = unwrap(
-      await api.GET("/api/v1/patterns/{pattern_id}/projects", {
-        params: {
-          path: { pattern_id: patternId },
-          query: { page, page_size: PROJECTS_PAGE_SIZE, sort: "created_at" },
-        },
-        signal,
-      }),
-    );
-    projects.push(...response.items);
-    if (projects.length >= response.total) break;
-    if (response.items.length === 0) throw new Error("Incomplete projects list.");
-  }
-  return { notes, projects };
-}
-
-/** Complete read-only snapshot of notes; used to make every page available offline. */
-export function useOfflineCopy(
-  patternId: number,
-  pattern: Pattern | undefined,
-  pdf: Blob | undefined,
-) {
-  const { data: owner } = useCurrentUser();
-  return useQuery({
-    queryKey: ["offline-copy", owner?.id, patternId],
-    networkMode: "always",
-    enabled: Boolean(owner && pattern && pdf && typeof indexedDB !== "undefined"),
-    retry: false,
-    staleTime: Infinity,
-    queryFn: async () => {
-      if (!owner || !pattern || !pdf) throw new Error("Pattern is not loaded.");
-      if (!navigator.onLine) {
-        const cached = await getOfflinePattern(owner.id, patternId);
-        if (!cached) throw new Error("This pattern was not fully saved before going offline.");
-        return cached.savedAt;
-      }
-      const generation = offlineWriteGeneration();
-      const { notes, projects } = await fetchSnapshotDetails(patternId);
-      await saveOfflinePattern(owner.id, pattern, pdf, notes, projects, generation);
-      return new Date().toISOString();
-    },
   });
 }
 
@@ -947,7 +879,7 @@ function useRefreshProjects() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: ["projects"] });
-    void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
+    refreshDownloads(queryClient);
     void queryClient.invalidateQueries({
       queryKey: queryKeys.patterns,
       predicate: (query) => query.queryKey[2] === "projects",
@@ -1258,12 +1190,18 @@ export function useFileNewPattern() {
   });
 }
 
+/** A download holds copies of notes and projects: refresh them after her edits. */
+function refreshDownloads(queryClient: QueryClient): void {
+  const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
+  if (ownerId !== undefined && navigator.onLine) void requestOfflineSync(ownerId);
+}
+
 /** Any change to a note refreshes the notes of every page of that pattern. */
 function useRefreshNotes(patternId: number) {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.notes(patternId) });
-    void queryClient.invalidateQueries({ queryKey: ["offline-copy"] });
+    refreshDownloads(queryClient);
   };
 }
 
@@ -1600,145 +1538,4 @@ export function useRemoveFromBoard(patternId: number, whiteboardId: number) {
       void queryClient.invalidateQueries({ queryKey: key });
     },
   });
-}
-
-export type LibrarySyncStatus =
-  | { state: "idle" }
-  | { state: "syncing"; completed: number; total: number }
-  | { state: "ready"; total: number }
-  | { state: "partial"; completed: number; total: number };
-
-/** Only the library shell starts this; PDF reader route always takes priority. */
-export function useAutomaticOfflineLibrary(
-  userId: number | undefined,
-  canRun: boolean,
-  navigationKey: string = "",
-): LibrarySyncStatus {
-  const [status, setStatus] = useState<LibrarySyncStatus>({ state: "idle" });
-  useEffect(() => {
-    if (!canRun || userId === undefined || typeof indexedDB === "undefined") return;
-    const controller = new AbortController();
-    const generation = offlineWriteGeneration();
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let cancelled = false;
-
-    async function yieldToReader(): Promise<void> {
-      if (document.visibilityState === "hidden") {
-        await new Promise<void>((resolve) => {
-          const wake = () => {
-            document.removeEventListener("visibilitychange", wake);
-            controller.signal.removeEventListener("abort", wake);
-            resolve();
-          };
-          document.addEventListener("visibilitychange", wake, { once: true });
-          controller.signal.addEventListener("abort", wake, { once: true });
-        });
-      }
-      await new Promise<void>((resolve) => {
-        if (typeof window.requestIdleCallback === "function") {
-          window.requestIdleCallback(
-            () => {
-              resolve();
-            },
-            { timeout: 600 },
-          );
-        } else {
-          window.setTimeout(resolve, 250);
-        }
-      });
-      if (cancelled || controller.signal.aborted || generation !== offlineWriteGeneration()) {
-        throw new DOMException("Sync cancelled", "AbortError");
-      }
-    }
-
-    async function syncOnce(): Promise<void> {
-      if (userId === undefined) return;
-      await yieldToReader();
-      // Do not accept an offline/provisional identity as proof of authorization.
-      const verified = unwrap(await api.GET("/api/v1/users/me", { signal: controller.signal }));
-      if (verified.id !== userId) return;
-
-      const all: Pattern[] = [];
-      for (let page = 1; ; page += 1) {
-        const response = unwrap(
-          await api.GET("/api/v1/patterns", {
-            params: { query: { page, page_size: 100, sort: "-created_at" } },
-            signal: controller.signal,
-          }),
-        );
-        all.push(...response.items);
-        if (all.length >= response.total) break;
-        if (!response.items.length) throw new Error("Incomplete library listing.");
-        await yieldToReader();
-      }
-      // Prune only after fetching the *entire* authorized catalog successfully.
-      await pruneOfflinePatterns(userId, new Set(all.map((pattern) => pattern.id)), generation);
-      let completed = 0;
-      setStatus({ state: "syncing", completed, total: all.length });
-      for (const pattern of all) {
-        await yieldToReader();
-        const cached = await getOfflinePattern(userId, pattern.id);
-        // Files are immutable in today's upload API. A server change of file_key
-        // changes file_revision; metadata-only edits don't redownload the PDF.
-        const matchingPdf = Boolean(
-          cached &&
-          pattern.file_revision &&
-          cached.fileRevision === pattern.file_revision &&
-          cached.pdf.size === pattern.file_size_bytes,
-        );
-        let pdf: Blob;
-        try {
-          pdf =
-            matchingPdf && cached
-              ? cached.pdf
-              : unwrap(
-                  await api.GET("/api/v1/patterns/{pattern_id}/file", {
-                    params: { path: { pattern_id: pattern.id } },
-                    parseAs: "blob",
-                    signal: controller.signal,
-                  }),
-                );
-          if (pdf.size !== pattern.file_size_bytes) throw new Error("Incomplete PDF download.");
-          await yieldToReader();
-          const { notes, projects } = await fetchSnapshotDetails(pattern.id, controller.signal);
-          if (generation !== offlineWriteGeneration() || cancelled) return;
-          await saveOfflinePattern(userId, pattern, pdf, notes, projects, generation);
-          completed += 1;
-        } catch (error) {
-          if (controller.signal.aborted || cancelled) return;
-          // QuotaExceededError, server errors and individual PDFs leave the old
-          // full snapshots intact; never claim that the library is ready.
-          if (error instanceof ApiError && [401, 403].includes(error.status)) return;
-        }
-        setStatus({ state: "syncing", completed, total: all.length });
-      }
-      setStatus(
-        completed === all.length
-          ? { state: "ready", total: all.length }
-          : { state: "partial", completed, total: all.length },
-      );
-    }
-
-    function schedule(delay: number): void {
-      timeout = setTimeout(() => {
-        if (cancelled || !navigator.onLine) return;
-        void syncOnce()
-          .catch(() => {
-            if (!cancelled && !controller.signal.aborted) {
-              setStatus({ state: "partial", completed: 0, total: 0 });
-            }
-          })
-          .finally(() => {
-            if (!cancelled && !controller.signal.aborted) schedule(5 * 60 * 1000);
-          });
-      }, delay);
-    }
-    schedule(1200);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      if (timeout !== undefined) clearTimeout(timeout);
-    };
-  }, [userId, canRun, navigationKey]);
-  return canRun ? status : { state: "idle" };
 }

@@ -141,9 +141,16 @@ class PatternRepository:
         page: int,
         page_size: int,
         deleted_after: datetime | None = None,
+        available_offline: bool | None = None,
     ) -> PatternPage:
-        """Her library, or with `deleted_after` set, her Recently Deleted."""
+        """Her library, or with `deleted_after` set, her Recently Deleted.
+
+        `available_offline` keeps only those she did (True) or did not (False) choose
+        to make available offline.
+        """
         filters: list[ColumnElement[bool]] = [Pattern.owner_id == owner_id]
+        if available_offline is not None:
+            filters.append(Pattern.available_offline.is_(available_offline))
         if deleted_after is None:
             filters.append(Pattern.deleted_at.is_(None))
         else:
