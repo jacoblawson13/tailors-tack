@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { OwnProject } from "../api/client";
@@ -52,16 +52,20 @@ export function FolderTile({
   project,
   onDrop,
   menuItems,
+  badge,
 }: {
   project: OwnProject;
-  onDrop: (item: DragItem) => void;
+  /** Left out where nothing can be dropped, such as while offline. */
+  onDrop?: (item: DragItem) => void;
   menuItems: MenuItem[];
+  /** The green download circle, when the project is kept offline. */
+  badge?: ReactNode;
 }) {
   const menu = useActionMenu();
-  const target = useDropTarget(onDrop);
+  const target = useDropTarget((item) => onDrop?.(item));
   return (
     <li
-      draggable
+      draggable={Boolean(onDrop)}
       onDragStart={(event) => {
         startDrag(event.dataTransfer, {
           kind: "project",
@@ -70,10 +74,11 @@ export function FolderTile({
         });
       }}
       onContextMenu={(event) => {
+        if (menuItems.length === 0) return;
         event.preventDefault();
         menu.openAt(event.clientX, event.clientY);
       }}
-      {...target.handlers}
+      {...(onDrop ? target.handlers : {})}
       className={`group flex items-center gap-2 rounded-2xl border bg-white p-4 shadow-[0_3px_15px_rgb(7_70_106/0.05)] transition-all hover:-translate-y-0.5 hover:border-sky/60 hover:shadow-[0_8px_24px_rgb(7_70_106/0.10)] focus-within:border-thread ${
         target.over ? "border-2 border-sky bg-wash" : "border-line"
       }`}
@@ -87,12 +92,15 @@ export function FolderTile({
           <FolderIcon className="size-8" />
         </span>
         <span className="min-w-0">
-          <span className="block font-semibold break-words text-ink">{project.name}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="block font-semibold break-words text-ink">{project.name}</span>
+            {badge}
+          </span>
           <span className="block text-sm text-muted">{contentsLabel(project)}</span>
         </span>
       </Link>
       {target.over && <span className="sr-only">Drop to put it in {project.name}</span>}
-      <MenuButton menu={menu} label={`More for ${project.name}`} />
+      {menuItems.length > 0 && <MenuButton menu={menu} label={`More for ${project.name}`} />}
       {menu.open && <ActionMenu menu={menu} label={project.name} items={menuItems} />}
     </li>
   );

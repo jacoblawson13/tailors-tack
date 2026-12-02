@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 import { Button } from "./Button";
 import { SignOutGuardContext, type SignOutHandler } from "./SignOutGuard";
 
 import { errorMessage } from "../api/client";
-import { queryKeys, useAutomaticOfflineLibrary, useCurrentUser, useSignOut } from "../api/queries";
+import { queryKeys, useCurrentUser, useSignOut } from "../api/queries";
+import { useKeepDownloadsFresh } from "../api/useOfflineDownloads";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
@@ -19,13 +20,8 @@ export function Layout() {
   const { data: user } = useCurrentUser();
   const signOut = useSignOut();
   const online = useOnlineStatus();
-  const location = useLocation();
-  const reading = /^\/patterns\/[1-9]\d*$/.test(location.pathname);
-  const offlineLibrary = useAutomaticOfflineLibrary(
-    user?.id,
-    Boolean(user && online && !reading && !signOut.isPending),
-    location.key,
-  );
+  // Only what she chose is downloaded; this keeps those copies up to date.
+  useKeepDownloadsFresh(user?.id, Boolean(user && !signOut.isPending));
   const queryClient = useQueryClient();
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -100,39 +96,24 @@ export function Layout() {
             </Link>
             {user && (
               <>
-                {/* Library stays available offline; the other destinations require the server. */}
+                {/* Library and downloaded projects stay available offline; Upload needs the server. */}
                 <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-t border-line py-0.5 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:justify-center sm:border-0 sm:py-0">
                   <NavLink to="/patterns" end className={navLink}>
                     Library
                   </NavLink>
+                  <NavLink to="/projects" className={navLink}>
+                    Projects
+                  </NavLink>
                   {online && (
-                    <>
-                      <NavLink to="/projects" className={navLink}>
-                        Projects
-                      </NavLink>
-                      <NavLink to="/patterns/new" className={navLink}>
-                        Upload
-                      </NavLink>
-                    </>
+                    <NavLink to="/patterns/new" className={navLink}>
+                      Upload
+                    </NavLink>
                   )}
                 </div>
                 <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-2 sm:col-start-3">
                   <span className="hidden whitespace-nowrap text-sm text-muted xl:inline">
                     {online ? "Signed in as" : "Offline reader:"} {user.username}
                   </span>
-                  {online && offlineLibrary.state !== "idle" && (
-                    <span
-                      role="status"
-                      className="hidden max-w-44 text-xs text-muted lg:inline"
-                      aria-live="polite"
-                    >
-                      {offlineLibrary.state === "syncing"
-                        ? `Saving library offline · ${String(offlineLibrary.completed)}/${String(offlineLibrary.total)}`
-                        : offlineLibrary.state === "ready"
-                          ? "Offline library ready"
-                          : `Offline library incomplete · ${String(offlineLibrary.completed)}/${String(offlineLibrary.total)}`}
-                    </span>
-                  )}
                   <Button
                     type="button"
                     variant="secondary"

@@ -7,7 +7,9 @@ import { Button } from "../components/Button";
 import { FolderTile } from "../components/FolderTile";
 import { NewProjectForm } from "../components/NewProjectForm";
 import { OutcomeLine } from "../components/Outcome";
+import { OfflineBadge } from "../components/OfflineBadge";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
+import { OfflineProjectsList } from "./OfflineProjects";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
@@ -17,6 +19,21 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
  * folder to put it there, or use its ⋯ menu.
  */
 export function ProjectsPage() {
+  const online = useOnlineStatus();
+  if (!online) {
+    return (
+      <section aria-labelledby="projects-heading">
+        <h1 id="projects-heading" className="text-3xl font-semibold tracking-tight">
+          Projects
+        </h1>
+        <OfflineProjectsList />
+      </section>
+    );
+  }
+  return <OnlineProjects />;
+}
+
+function OnlineProjects() {
   const online = useOnlineStatus();
   const [params, setParams] = useSearchParams();
   const projects = useTopProjects();
@@ -83,12 +100,6 @@ export function ProjectsPage() {
           </div>
         </div>
 
-        {!online && (
-          <p role="status" className="mt-4 text-sm text-muted">
-            Projects need a connection. Reconnect to see or start them.
-          </p>
-        )}
-
         {online && adding && (
           <div className="mt-5">
             <NewProjectForm
@@ -144,6 +155,7 @@ export function ProjectsPage() {
                       project={project}
                       onDrop={(item) => void folders.drop(item, project)}
                       menuItems={menus.folderMenu(project)}
+                      badge={<OfflineBadge status={menus.downloads.projectStatus(project.id)} />}
                     />
                   ))}
                 </ul>
