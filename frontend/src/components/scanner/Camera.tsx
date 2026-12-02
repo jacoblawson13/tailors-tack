@@ -135,9 +135,10 @@ export function Camera({ onCapture, onPhoto, automatic, onAutomaticChange }: Cam
     if (cameraState !== "ready" || photoLoading) return;
     const video = videoRef.current;
     if (!video) return;
-    const detect = createDetector();
+    let detect: ReturnType<typeof createDetector> | undefined;
     let previous: Quad | null = null;
     let stableSince = 0;
+    let lastSeen = 0;
     let captured = false;
     let lastWidth = 0;
     let lastHeight = 0;
@@ -145,20 +146,30 @@ export function Camera({ onCapture, onPhoto, automatic, onAutomaticChange }: Cam
       if (captured || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
       const { videoWidth: width, videoHeight: height } = video;
       try {
+        detect ??= createDetector();
         const corners = detect(video, width, height);
+        const now = performance.now();
         if (lastWidth !== width || lastHeight !== height) {
           lastWidth = width;
           lastHeight = height;
           setSize({ width, height });
           previous = null;
         }
-        setGuide(corners);
-        const now = performance.now();
-        if (!corners || !previous || !steadyDocument(previous, corners)) {
+        if (!corners) {
+          // Ignore a single missed sample as autofocus or exposure settles.
+          if (now - lastSeen >= 280) {
+            previous = null;
+            setGuide(null);
+          }
+          return;
+        }
+        if (!previous || now - lastSeen >= 350 || !steadyDocument(previous, corners)) {
           stableSince = now;
           previous = corners;
         }
-        if (automatic && corners && now - stableSince >= 700) {
+        lastSeen = now;
+        setGuide(corners);
+        if (automatic && now - stableSince >= 560) {
           captured = true;
           onCapture(copyImage(video, width, height), corners);
         }
@@ -212,7 +223,10 @@ export function Camera({ onCapture, onPhoto, automatic, onAutomaticChange }: Cam
 
   function manualCapture() {
     const video = videoRef.current;
-    if (!video?.videoWidth || !video.videoHeight) return;
+    if (!video?.videoWidth || !video.videoHeight || video.readyState < 2) {
+      setMessage("The camera is still getting its first frame. Try again in a moment.");
+      return;
+    }
     try {
       onCapture(copyImage(video, video.videoWidth, video.videoHeight), null);
     } catch {
