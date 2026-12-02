@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { errorMessage } from "../api/client";
 import { useFilePattern, useMyProjects, useProjects, useUnfilePattern } from "../api/queries";
-import { folderPath, projectTree } from "../lib/projectTree";
+import { addableProjects, folderPath } from "../lib/projectTree";
 import { validateProjectSize } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
@@ -41,7 +41,9 @@ export function AssignProjectsDialog({
 
   const filedIds = new Set(current.data?.items.map((p) => p.id) ?? []);
   const ticked = chosen ?? filedIds;
-  const projects = all.data?.items ?? [];
+  const everyProject = all.data?.items ?? [];
+  // Only top-level projects, plus any folder it is already in so it can be taken out.
+  const projects = addableProjects(everyProject, filedIds);
 
   const toggle = (id: number) => {
     const next = new Set(ticked);
@@ -116,10 +118,10 @@ export function AssignProjectsDialog({
           <fieldset>
             <legend className="sr-only">Projects</legend>
             <ul className="space-y-1">
-              {projectTree(projects).map(({ project, depth }) => {
-                const path = folderPath(projects, project);
+              {projects.map((project) => {
+                const path = folderPath(everyProject, project);
                 return (
-                  <li key={project.id} style={{ paddingLeft: `${String(depth * 1.5)}rem` }}>
+                  <li key={project.id}>
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 hover:bg-wash">
                       <input
                         type="checkbox"
@@ -135,7 +137,7 @@ export function AssignProjectsDialog({
                         {path && (
                           <>
                             {" "}
-                            <span className="sr-only">(in {path})</span>
+                            <span className="text-sm text-muted">(in {path})</span>
                           </>
                         )}
                       </span>

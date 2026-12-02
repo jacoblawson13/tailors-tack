@@ -81,6 +81,25 @@ describe("Selecting several files in My library", () => {
     expect(screen.getByRole("checkbox", { name: "Select Pattern 1" })).not.toBeChecked();
   });
 
+  it("offers only top-level projects, never a folder inside one", async () => {
+    const { owner, user } = await openLibrary();
+    const fall = seedOwnProject(owner.id, { name: "Fall 2026" });
+    const inner = seedOwnProject(owner.id, { name: "Test", parent_id: fall.id });
+    seedOwnProject(owner.id, { name: "test2", parent_id: inner.id });
+    seedOwnProject(owner.id, { name: "Winter" });
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Pattern 1" }));
+    await user.click(within(bar()).getByRole("button", { name: "Add to project" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add 1 file to projects" });
+
+    await within(dialog).findByRole("checkbox", { name: "Fall 2026" });
+    expect(
+      within(dialog)
+        .getAllByRole("checkbox")
+        .map((box) => box.closest("label")?.textContent),
+    ).toEqual(["Fall 2026", "Winter"]);
+  });
+
   it("starts a new project with the ticked files", async () => {
     const { user } = await openLibrary();
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 2" }));

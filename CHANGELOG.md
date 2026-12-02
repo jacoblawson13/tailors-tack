@@ -11,6 +11,7 @@
 
 ### Changed
 - The project picker and the size line moved out of the left notes column to under the file's title.
+- Adding a file to projects (Assign to project, Add to projects in My library, and Move to…) lists only top-level projects, not the folders inside them. A folder the file is already in still shows in Assign so it can be unticked.
 - The folded Projects section beside Designer Tags is removed. Its size, materials and Assign to project now live in the project tabs under the title.
 - User-facing wording says "file" instead of "PDF" except where the format matters.
 - The upload form is shorter: file first, no numbered steps, Designer Tags and projects folded under "Tags and projects".

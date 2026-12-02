@@ -553,6 +553,23 @@ describe("Menus on folders and patterns", () => {
     );
   });
 
+  it("moves a file only to a top-level project, never a folder inside one", async () => {
+    const { owner, one } = seedLibrary();
+    const summer = seedOwnProject(owner.id, { name: "Summer" });
+    seedOwnProject(owner.id, { name: "Dresses", parent_id: summer.id });
+    seedOwnProject(owner.id, { name: "Winter" });
+    seedFiled(summer.id, one.id, "12");
+    renderRoute(`/projects/${String(summer.id)}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "More for Pattern 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Move to…" }));
+    const dialog = screen.getByRole("dialog", { name: "Move “Pattern 1”" });
+
+    expect(await within(dialog).findByRole("radio", { name: "Winter" })).toBeVisible();
+    expect(within(dialog).queryByRole("radio", { name: /Dresses/ })).not.toBeInTheDocument();
+  });
+
   it("moves a pattern to another project with Move to…, keeping its size", async () => {
     const { owner, one } = seedLibrary();
     const summer = seedOwnProject(owner.id, { name: "Summer" });

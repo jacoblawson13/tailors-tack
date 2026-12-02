@@ -191,6 +191,7 @@ export function useItemMenus(
       <ChooseFolderDialog
         title={`Move “${open.title}”`}
         allowTop={false}
+        topLevelOnly
         exclude={new Set([open.fromProjectId])}
         onClose={close}
         onChoose={(target) => {

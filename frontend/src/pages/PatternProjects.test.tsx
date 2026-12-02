@@ -212,17 +212,24 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("names a folder's parents for screen readers, so two of the same name differ", async () => {
+  it("offers only top-level projects, plus a folder it is already in so it can come out", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
+    const fall = seedOwnProject(owner.id, { name: "Fall 2026" });
+    const inner = seedOwnProject(owner.id, { name: "Test", parent_id: fall.id });
+    seedOwnProject(owner.id, { name: "test2", parent_id: inner.id });
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    const dresses = seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    seedFiled(dresses.id, PATTERN, "12");
     const user = userEvent.setup();
     const dialog = await openAssign(user);
 
-    expect(
-      await within(dialog).findByRole("checkbox", { name: "Dresses (in Sewing)" }),
-    ).toBeVisible();
+    expect(await within(dialog).findByRole("checkbox", { name: "Fall 2026" })).toBeVisible();
+    expect(within(dialog).queryByRole("checkbox", { name: /^Test/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: /^test2/ })).not.toBeInTheDocument();
+    // Filed in a folder before this rule: shown, ticked and named with its parent.
+    expect(within(dialog).getByRole("checkbox", { name: "Dresses (in Sewing)" })).toBeChecked();
+    expect(within(dialog).getByText("(in Sewing)")).toBeVisible();
   });
 
   it("starts a new project in the window, ticked, and saves its size (AT-7.1)", async () => {
