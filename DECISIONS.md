@@ -1180,3 +1180,21 @@ Backlog: "Allow users to change the selected Size while viewing a PDF, located a
 **The left notes column no longer has its own picker or size line,** so there is one project picker on the page.
 
 **Free text, no backend change.** The size still lives on the (project, file) pair (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`). If item 1 (Project-Specific Sizing, a teammate's) moves where size is stored, only this control's query and mutation change.
+
+## 2026-12-02 — Opt-in offline downloads (Sprint 4 items 7 and 8)
+
+Backlog item 7: "Make Project Available Offline". Item 8: download single files for offline use, with a green indicator on anything downloaded. Jacob (2026-11-18): opt-in and Spotify-style, the user manages storage, and it **replaces** Patch 3's automatic offline library above. Jacob (2026-12-02): offline, downloaded projects show on the Projects page and can be opened; the circle fills in while downloading and becomes a check inside the ring when done.
+
+**Nothing downloads on its own.** "Make available offline" is in the ⋯ menu of every project and folder, and of every file (My library, inside projects), plus a button on the file page. Once on, it reads "Remove download". The automatic whole-library sync (`useAutomaticOfflineLibrary`) and the save-on-open copy (`useOfflineCopy`) are removed. Why: a library of 100 MB pattern files filled devices (the reason Jacob gave). Alternative not taken: keeping auto-sync with a size cap; it still chooses for her.
+
+**A downloaded project keeps every file in it and in the folders inside it,** and stays up to date while online: a file added later is downloaded, a changed file is downloaded again (same `file_revision` check as before), and notes and project details are refreshed after her edits. A file kept by a project has no "Remove download" of its own; she removes the project's download instead. A file she also chose on its own stays when the project's download is removed. Alternative: only the project's own files, not its folders. Not taken: "make this project available offline" reads as everything in it, and item 4 (Remove folders, a teammate's) may remove folders anyway.
+
+**The circle.** An outline ring that fills clockwise as bytes arrive (a project fills as its files finish), then a check inside the ring once everything is saved. Waiting is a dashed ring; a failed download is an amber ring with "!" and tries again on the next pass. Each state has its own shape and a spoken label ("Downloading, 40%", "Downloaded"), so it does not rely on colour.
+
+**Device storage only; no backend change.** IndexedDB `tailors-tac-offline` goes to version 3 with two new stores: `offline-choices` (what she chose) and `saved-projects` (a read-only copy of each downloaded project and its folders). Upgrading from version 2 deletes the copies the old auto-sync saved, so people get their storage back and re-pick what they want; the signed-in identity is kept. Choices and downloads are still cleared at sign-out and when a different account signs in on the device, as before. Alternative: keep old copies. Not taken: nobody chose them.
+
+**Removing a download works offline.** It only deletes local copies, so it needs no server.
+
+**Download progress is a small external store read with `useSyncExternalStore`,** not TanStack Query or a state library: it is device-local progress, not server state. What is chosen and saved is read from IndexedDB through a TanStack query.
+
+**Not done:** a storage-used total, and removing everything at once. Not asked for; easy to add if the product owner wants them.

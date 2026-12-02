@@ -12,7 +12,7 @@ async function offlineSnapshot(page: Page, ownerId: number, patternId: number) {
   return page.evaluate(
     ({ ownerId, patternId }) =>
       new Promise<{ bytes: number; notes: string[] } | null>((resolve, reject) => {
-        const request = indexedDB.open("tailors-tac-offline", 2);
+        const request = indexedDB.open("tailors-tac-offline", 3);
         request.onerror = () => {
           reject(request.error ?? new Error("Unable to open offline storage."));
         };
@@ -73,6 +73,8 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   await createNoteProject(page, pattern.id);
   await page.goto(`/patterns/${String(pattern.id)}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  // Downloads are opt-in (Sprint 4 item 8): choose to keep this file on the device.
+  await page.getByRole("button", { name: "Make available offline" }).click();
   await page.getByRole("button", { name: "Edit notes" }).click();
   await page.getByRole("button", { name: "Add a note for Test sewing project" }).click();
   await page.getByLabel("New note for Test sewing project, page 1").fill(noteBody);
@@ -105,7 +107,7 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
 
   await reopened.getByRole("link", { name: title }).click();
   await expect(reopened.getByRole("heading", { name: title })).toBeVisible();
-  await expect(reopened.getByText("Saved on this device for offline reading.")).toBeVisible();
+  await expect(reopened.getByRole("img", { name: "Downloaded" })).toBeVisible();
   // Confirm PDF.js actually painted a page instead of merely showing the PDF title.
   await expect
     .poll(async () =>

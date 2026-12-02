@@ -44,7 +44,8 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
     const bar = await openTabs();
 
     const heading = screen.getByRole("heading", { level: 1, name: "Pattern 1" });
-    expect(heading.parentElement).toContainElement(bar);
+    // The heading shares a row with its download circle; the tabs are in the same title block.
+    expect(heading.parentElement?.parentElement).toContainElement(bar);
     const controls = screen.getByRole("toolbar", { name: "Reader controls" });
     expect(bar.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(controls.parentElement).not.toContainElement(bar);

@@ -32,7 +32,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     expect(status).toHaveTextContent("Saved files are readable; editing resumes when connected.");
   });
 
-  it("keeps the Library destination available while offline", async () => {
+  it("keeps Library and downloaded Projects available offline, but not Upload", async () => {
     online = false;
     seedUser();
     renderRoute("/patterns");
@@ -42,7 +42,12 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
       "href",
       "/patterns",
     );
-    expect(within(main).queryByRole("link", { name: "Projects" })).not.toBeInTheDocument();
+    // Projects she downloaded can be read offline (Sprint 4 item 7); uploading needs the server.
+    expect(within(main).getByRole("link", { name: "Projects" })).toHaveAttribute(
+      "href",
+      "/projects",
+    );
+    expect(within(main).queryByRole("link", { name: "Upload" })).not.toBeInTheDocument();
   });
 
   it("shows the message on disconnection and clears it when connectivity returns", async () => {

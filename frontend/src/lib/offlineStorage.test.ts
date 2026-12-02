@@ -3,11 +3,18 @@ import {
   clearOfflinePatterns,
   getOfflinePattern,
   getOfflineUser,
+  listOfflineChoices,
   listOfflinePatterns,
+  listOfflineProjects,
   offlineWriteGeneration,
+  pruneOfflinePatterns,
+  pruneOfflineProjects,
   rememberOfflineUser,
   revokeOfflineWrites,
   saveOfflinePattern,
+  saveOfflineProjects,
+  setOfflineChoice,
+  type SavedProject,
 } from "./offlineStorage";
 
 const PDF = new Blob(["%PDF-1.4\nOffline pattern"], { type: "application/pdf" });
@@ -70,13 +77,17 @@ function project(patternId: number): Project {
  */
 class MemoryIndexedDB {
   private readonly stores = new Map<string, Map<string, unknown>>();
+  private readonly keyPaths = new Map<string, string | string[]>();
   private readonly database: IDBDatabase;
+  /** The schema version on "disk"; 0 means the database was never created. */
+  version = 0;
   openFailure: "none" | "blocked" | "error" = "none";
   transactionFailure = false;
 
   constructor() {
-    const createStore = (name: string): IDBObjectStore => {
+    const createStore = (name: string, options: { keyPath: string | string[] }): IDBObjectStore => {
       this.stores.set(name, new Map());
+      this.keyPaths.set(name, options.keyPath);
       return {} as IDBObjectStore;
     };
     this.database = {
@@ -94,12 +105,23 @@ class MemoryIndexedDB {
     } as unknown as IDBDatabase;
   }
 
-  open(): IDBOpenDBRequest {
+  /** Put records straight into a store, as an older version of the app left them. */
+  seed(name: string, keyPath: string | string[], records: Record<string, unknown>[]): void {
+    if (!this.stores.has(name)) {
+      this.stores.set(name, new Map());
+      this.keyPaths.set(name, keyPath);
+    }
+    for (const record of records) {
+      this.stores.get(name)?.set(JSON.stringify(keyOf(keyPath, record)), record);
+    }
+  }
+
+  open(_name: string, version: number): IDBOpenDBRequest {
     const request = {
       result: this.database,
       transaction: null as IDBTransaction | null,
       error: null as DOMException | null,
-      onupgradeneeded: null as (() => void) | null,
+      onupgradeneeded: null as ((event: { oldVersion: number }) => void) | null,
       onsuccess: null as (() => void) | null,
       onerror: null as (() => void) | null,
       onblocked: null as (() => void) | null,
@@ -113,9 +135,11 @@ class MemoryIndexedDB {
         request.onerror?.();
         return;
       }
-      if (this.stores.size === 0) {
+      if (version > this.version) {
+        const oldVersion = this.version;
+        this.version = version;
         request.transaction = this.makeTransaction([]);
-        request.onupgradeneeded?.();
+        request.onupgradeneeded?.({ oldVersion });
       }
       queueMicrotask(() => {
         request.onsuccess?.();
@@ -166,36 +190,73 @@ class MemoryIndexedDB {
           });
           return request as unknown as IDBRequest<T>;
         };
+        const keyPath = this.keyPaths.get(name) ?? "key";
+        const inRange = (record: unknown, range?: IDBKeyRange) => {
+          if (!range) return true;
+          const bounds = range as unknown as { lower: unknown; upper: unknown };
+          const key = keyOf(keyPath, record as Record<string, unknown>);
+          return compareKeys(key, bounds.lower) >= 0 && compareKeys(key, bounds.upper) <= 0;
+        };
         return {
           get: (key: IDBValidKey) => enqueue(() => records.get(JSON.stringify(key))),
           put: (record: unknown) =>
             enqueue(() => {
-              const item = record as { key?: string; ownerId?: number; patternId?: number };
-              const key = item.key ?? [item.ownerId, item.patternId];
+              const key = keyOf(keyPath, record as Record<string, unknown>);
               records.set(JSON.stringify(key), record);
               return key;
+            }),
+          delete: (key: IDBValidKey) =>
+            enqueue(() => {
+              records.delete(JSON.stringify(key));
+              return undefined;
             }),
           clear: () =>
             enqueue(() => {
               records.clear();
               return undefined;
             }),
-          getAll: (range: IDBKeyRange) =>
-            enqueue(() => {
-              const bounds = range as unknown as {
-                lower: [number, number];
-                upper: [number, number];
-              };
-              return Array.from(records.values()).filter((record) => {
-                const entry = record as { ownerId: number; patternId: number };
-                return (
-                  entry.ownerId === bounds.lower[0] &&
-                  entry.patternId >= bounds.lower[1] &&
-                  entry.patternId <= bounds.upper[1]
-                );
+          // Like a browser, results come back in key order.
+          getAll: (range?: IDBKeyRange) =>
+            enqueue(() =>
+              Array.from(records.entries())
+                .sort(([left], [right]) =>
+                  compareKeys(JSON.parse(left) as unknown, JSON.parse(right) as unknown),
+                )
+                .map(([, record]) => record)
+                .filter((record) => inRange(record, range)),
+            ),
+          openCursor: (range?: IDBKeyRange) => {
+            const entries = Array.from(records.entries())
+              .filter(([, record]) => inRange(record, range))
+              .sort(([left], [right]) =>
+                compareKeys(JSON.parse(left) as unknown, JSON.parse(right) as unknown),
+              );
+            let index = 0;
+            // The one request the caller holds; each continue() reports back through it.
+            const holder: { request?: { result: unknown; onsuccess: (() => void) | null } } = {};
+            const step = (): IDBRequest =>
+              enqueue(() => {
+                const entry = entries[index];
+                if (!entry) return null;
+                return {
+                  value: entry[1],
+                  delete: () => records.delete(entry[0]),
+                  continue: () => {
+                    index += 1;
+                    const next = step();
+                    next.onsuccess = () => {
+                      const request = holder.request;
+                      if (!request) return;
+                      request.result = next.result;
+                      request.onsuccess?.();
+                    };
+                  },
+                };
               });
-            }),
-          openCursor: () => enqueue(() => null),
+            const request = step();
+            holder.request = request as unknown as typeof holder.request;
+            return request;
+          },
         } as unknown as IDBObjectStore;
       },
     };
@@ -210,13 +271,32 @@ class MemoryIndexedDB {
   }
 }
 
+/** A record's key, read from its store's keyPath like a browser does. */
+function keyOf(keyPath: string | string[], record: Record<string, unknown>): unknown {
+  return Array.isArray(keyPath) ? keyPath.map((part) => record[part]) : record[keyPath];
+}
+
+/** IndexedDB key order: numbers, then strings, then arrays compared item by item. */
+function compareKeys(left: unknown, right: unknown): number {
+  const rank = (key: unknown) => (Array.isArray(key) ? 2 : typeof key === "string" ? 1 : 0);
+  if (rank(left) !== rank(right)) return rank(left) - rank(right);
+  if (Array.isArray(left) && Array.isArray(right)) {
+    for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+      const order = compareKeys(left[index], right[index]);
+      if (order !== 0) return order;
+    }
+    return left.length - right.length;
+  }
+  return left === right ? 0 : (left as number | string) < (right as number | string) ? -1 : 1;
+}
+
 let database: MemoryIndexedDB;
 
 beforeEach(() => {
   database = new MemoryIndexedDB();
   vi.stubGlobal("indexedDB", database);
   vi.stubGlobal("IDBKeyRange", {
-    bound: (lower: [number, number], upper: [number, number]) => ({ lower, upper }),
+    bound: (lower: unknown, upper: unknown) => ({ lower, upper }),
   });
 });
 
@@ -379,5 +459,115 @@ describe("offline storage failures", () => {
     await expect(
       saveOfflinePattern(1, pattern(8, "Coat"), PDF, [], [], offlineWriteGeneration()),
     ).rejects.toThrow("Storage transactions are unavailable");
+  });
+});
+
+function savedProject(ownerId: number, projectId: number, chosenId: number): SavedProject {
+  return {
+    ownerId,
+    projectId,
+    chosenId,
+    project: {
+      id: projectId,
+      name: `Project ${String(projectId)}`,
+      parent_id: projectId === chosenId ? null : chosenId,
+      pattern_count: 1,
+      folder_count: 0,
+      created_at: "2026-10-01T12:00:00Z",
+      deleted_at: null,
+      purge_at: null,
+      path: [],
+    },
+    folders: [],
+    files: [],
+    savedAt: "2026-12-01T12:00:00Z",
+  };
+}
+
+describe("what she chose to keep offline (Sprint 4 items 7 and 8)", () => {
+  it("remembers chosen projects and files per account, and forgets one turned off", async () => {
+    await setOfflineChoice(1, "project", 5, true, offlineWriteGeneration());
+    await setOfflineChoice(1, "file", 8, true, offlineWriteGeneration());
+    await setOfflineChoice(2, "file", 8, true, offlineWriteGeneration());
+
+    const mine = await listOfflineChoices(1);
+    expect(mine.map(({ kind, itemId }) => [kind, itemId])).toEqual([
+      ["file", 8],
+      ["project", 5],
+    ]);
+
+    await setOfflineChoice(1, "file", 8, false, offlineWriteGeneration());
+    expect((await listOfflineChoices(1)).map((choice) => choice.itemId)).toEqual([5]);
+    expect((await listOfflineChoices(2)).map((choice) => choice.itemId)).toEqual([8]);
+  });
+
+  it("ignores a choice made after sign-out revoked writes", async () => {
+    const stale = offlineWriteGeneration();
+    revokeOfflineWrites();
+    await setOfflineChoice(1, "file", 8, true, stale);
+
+    expect(await listOfflineChoices(1)).toEqual([]);
+  });
+
+  it("replaces only the folders downloaded under the same chosen project", async () => {
+    await saveOfflineProjects(
+      1,
+      5,
+      [savedProject(1, 5, 5), savedProject(1, 6, 5)],
+      offlineWriteGeneration(),
+    );
+    await saveOfflineProjects(1, 9, [savedProject(1, 9, 9)], offlineWriteGeneration());
+    // Folder 6 left project 5 since the last download.
+    await saveOfflineProjects(1, 5, [savedProject(1, 5, 5)], offlineWriteGeneration());
+
+    const ids = (await listOfflineProjects(1)).map((record) => record.projectId);
+    expect(ids).toEqual([5, 9]);
+  });
+
+  it("prunes downloaded projects and files that nothing keeps any more", async () => {
+    await saveOfflineProjects(1, 5, [savedProject(1, 5, 5)], offlineWriteGeneration());
+    await saveOfflineProjects(1, 9, [savedProject(1, 9, 9)], offlineWriteGeneration());
+    await saveOfflinePattern(1, pattern(8, "Kept"), PDF, [], [], offlineWriteGeneration());
+    await saveOfflinePattern(1, pattern(12, "Gone"), PDF, [], [], offlineWriteGeneration());
+
+    await pruneOfflineProjects(1, new Set([9]), offlineWriteGeneration());
+    await pruneOfflinePatterns(1, new Set([8]), offlineWriteGeneration());
+
+    expect((await listOfflineProjects(1)).map((record) => record.projectId)).toEqual([9]);
+    expect((await listOfflinePatterns(1)).map((item) => item.id)).toEqual([8]);
+  });
+
+  it("clears choices and downloaded projects at sign-out and when someone else signs in", async () => {
+    await rememberOfflineUser(user(1), offlineWriteGeneration());
+    await setOfflineChoice(1, "project", 5, true, offlineWriteGeneration());
+    await saveOfflineProjects(1, 5, [savedProject(1, 5, 5)], offlineWriteGeneration());
+    await rememberOfflineUser(user(2), offlineWriteGeneration());
+
+    expect(await listOfflineChoices(1)).toEqual([]);
+    expect(await listOfflineProjects(1)).toEqual([]);
+
+    await setOfflineChoice(2, "file", 8, true, offlineWriteGeneration());
+    await clearOfflinePatterns();
+    expect(await listOfflineChoices(2)).toEqual([]);
+  });
+
+  it("deletes the copies the old automatic sync saved, but keeps who is signed in", async () => {
+    database.version = 2;
+    database.seed(
+      "saved-patterns",
+      ["ownerId", "patternId"],
+      [{ ownerId: 1, patternId: 8, pattern: pattern(8, "Auto-saved") }],
+    );
+    database.seed(
+      "saved-pattern-metadata",
+      ["ownerId", "patternId"],
+      [{ ownerId: 1, patternId: 8, pattern: pattern(8, "Auto-saved") }],
+    );
+    database.seed("offline-reader", "key", [{ key: "current", user: user(1) }]);
+
+    expect(await listOfflinePatterns(1)).toEqual([]);
+    expect(await getOfflinePattern(1, 8)).toBeUndefined();
+    expect(await getOfflineUser()).toEqual(user(1));
+    expect(database.version).toBe(3);
   });
 });
