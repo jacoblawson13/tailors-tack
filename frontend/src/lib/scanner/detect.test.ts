@@ -68,6 +68,39 @@ describe("document boundary detection", () => {
     });
   });
 
+  it("finds tilted paper on a worktop less than 45 levels darker", () => {
+    const image = scene(tilted);
+    for (let offset = 0; offset < image.data.length; offset += 4) {
+      const paper = (image.data[offset] ?? 0) > 200;
+      const light = Math.round((offset / image.data.length) * 14);
+      image.data.set(
+        [
+          paper ? 228 + light : 201 + light,
+          paper ? 224 + light : 197 + light,
+          paper ? 215 + light : 188 + light,
+          255,
+        ],
+        offset,
+      );
+    }
+    const detected = detectEdges(image);
+    expect(detected).not.toBeNull();
+    detected?.forEach(({ x, y }, index) => {
+      expect(Math.abs(x - (tilted[index]?.x ?? 0))).toBeLessThan(0.02);
+      expect(Math.abs(y - (tilted[index]?.y ?? 0))).toBeLessThan(0.02);
+    });
+  });
+
+  it("leaves a partially offscreen page for manual cropping", () => {
+    const clipped: Quad = [
+      { x: -0.1, y: 0.15 },
+      { x: 0.65, y: 0.15 },
+      { x: 0.65, y: 0.85 },
+      { x: -0.1, y: 0.85 },
+    ];
+    expect(detectEdges(scene(clipped))).toBeNull();
+  });
+
   it("leaves frame-filling photos for manual cropping", () => {
     expect(detectEdges(scene(wholeImage))).toBeNull();
   });

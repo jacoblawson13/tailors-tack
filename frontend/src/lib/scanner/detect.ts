@@ -53,7 +53,7 @@ function quadrilateral(hull: Point[]): Quad | null {
   return [0, 1, 2, 3].map((offset) => corners[(start + offset) % 4]!) as Quad;
 }
 
-function edgeMask({ data, width, height }: ImageData) {
+function edgeMask({ data, width, height }: ImageData, minimumStrength: number) {
   const edges = new Uint8Array(width * height);
   // Compare across the edge in RGB so colored paper can be detected even at equal luminance.
   for (let y = 2; y < height - 2; y++) {
@@ -66,7 +66,7 @@ function edgeMask({ data, width, height }: ImageData) {
         const vertical = data[pixel + width * 8]! - data[pixel - width * 8]!;
         strength = Math.max(strength, Math.abs(horizontal) + Math.abs(vertical));
       }
-      if (strength >= 45) edges[i] = Math.min(strength, 255);
+      if (strength >= minimumStrength) edges[i] = Math.min(strength, 255);
     }
   }
   return edges;
@@ -135,7 +135,15 @@ function normalize(quad: Quad, width: number, height: number) {
 
 export function detectEdges(image: ImageData): Quad | null {
   const { width, height } = image;
-  const edges = edgeMask(image);
+  // Use the stronger edges first. A second pass can find white paper against
+  // pale fabric or a light worktop without making the first pass chase noise.
+  return (
+    findBoundary(edgeMask(image, 45), width, height) ??
+    findBoundary(edgeMask(image, 18), width, height)
+  );
+}
+
+function findBoundary(edges: Uint8Array, width: number, height: number): Quad | null {
   const visited = new Uint8Array(edges.length);
   const queue = new Int32Array(edges.length);
   let best: Quad | null = null;
@@ -170,9 +178,9 @@ export function detectEdges(image: ImageData): Quad | null {
     const corners = quadrilateral(hull);
     if (!corners) continue;
     const fraction = area(corners) / (width * height);
-    if (fraction < 0.13 || fraction > 0.94 || area(corners) / area(hull) < 0.83) continue;
+    if (fraction < 0.1 || fraction > 0.96 || area(corners) / area(hull) < 0.83) continue;
     // Frame-touching contours may be incomplete. Let the user crop those manually.
-    if (corners.some(({ x, y }) => x < 4 || y < 4 || x > width - 5 || y > height - 5)) continue;
+    if (corners.some(({ x, y }) => x <= 2 || y <= 2 || x >= width - 3 || y >= height - 3)) continue;
     const support = Math.min(
       ...corners.map((p, i) => edgeSupport(edges, width, height, p, corners[(i + 1) % 4]!)),
     );
@@ -206,5 +214,5 @@ export function createDetector() {
 }
 
 export function steadyDocument(previous: Quad, current: Quad) {
-  return current.every((point, index) => distance(point, previous[index]!) < 0.022);
+  return current.every((point, index) => distance(point, previous[index]!) < 0.032);
 }
