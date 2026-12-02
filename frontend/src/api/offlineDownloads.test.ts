@@ -115,19 +115,74 @@ describe("making a single file available offline (item 8)", () => {
     expect(device.patterns.get(chosen.id)?.notes).toEqual([note]);
   });
 
-  it("deletes the copy when the download is removed, even while offline", async () => {
+  it("saves the choice on her account and deletes the copy when it is removed", async () => {
     const user = seedUser();
     const [chosen] = patterns(1, user.id);
     if (!chosen) throw new Error("Expected a file");
     await chooseOffline(user.id, { kind: "file", itemId: chosen.id }, true);
-    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    expect(chosen.available_offline).toBe(true);
     const before = fileRequests.length;
 
     await chooseOffline(user.id, { kind: "file", itemId: chosen.id }, false);
 
+    expect(chosen.available_offline).toBe(false);
     expect(device.patterns.size).toBe(0);
     expect(device.choices.size).toBe(0);
     expect(fileRequests.length).toBe(before);
+  });
+
+  it("downloads on this device what she chose on another device", async () => {
+    const user = seedUser();
+    const [chosenElsewhere, notChosen] = patterns(2, user.id);
+    if (!chosenElsewhere || !notChosen) throw new Error("Expected two files");
+    chosenElsewhere.available_offline = true; // Chosen on her iPad.
+
+    await requestOfflineSync(user.id);
+
+    expect([...device.patterns.keys()]).toEqual([chosenElsewhere.id]);
+    expect([...device.choices.keys()]).toEqual([`file:${String(chosenElsewhere.id)}`]);
+  });
+
+  it("deletes this device's copy when she removed the download on another device", async () => {
+    const user = seedUser();
+    const [chosen] = patterns(1, user.id);
+    if (!chosen) throw new Error("Expected a file");
+    await chooseOffline(user.id, { kind: "file", itemId: chosen.id }, true);
+    chosen.available_offline = false; // Removed on her iPad.
+
+    await requestOfflineSync(user.id);
+
+    expect(device.patterns.size).toBe(0);
+    expect(device.choices.size).toBe(0);
+  });
+
+  it("treats a change another device already made as done", async () => {
+    const user = seedUser();
+    const [chosen] = patterns(1, user.id);
+    if (!chosen) throw new Error("Expected a file");
+    chosen.available_offline = true; // The server answers 409 already_available_offline.
+
+    await chooseOffline(user.id, { kind: "file", itemId: chosen.id }, true);
+
+    expect(getDownloadProgress().choiceError).toBeNull();
+    expect(device.patterns.has(chosen.id)).toBe(true);
+  });
+
+  it("says so, and changes nothing on the device, when the choice can't be saved", async () => {
+    const user = seedUser();
+    const [chosen] = patterns(1, user.id);
+    if (!chosen) throw new Error("Expected a file");
+    server.use(
+      http.post("*/api/v1/patterns/:id/make-available-offline", () =>
+        HttpResponse.json({ code: "server_error", detail: "Try again." }, { status: 500 }),
+      ),
+    );
+
+    await chooseOffline(user.id, { kind: "file", itemId: chosen.id }, true);
+
+    expect(getDownloadProgress().choiceError).toContain("Couldn’t make it available offline.");
+    expect(device.choices.size).toBe(0);
+    expect(device.patterns.size).toBe(0);
   });
 
   it("forgets a chosen file that was deleted on the server", async () => {
@@ -196,12 +251,7 @@ describe("making a single file available offline (item 8)", () => {
     const user = seedUser();
     const [chosen] = patterns(1, user.id);
     if (!chosen) throw new Error("Expected a file");
-    device.choices.set(`file:${String(chosen.id)}`, {
-      ownerId: user.id,
-      kind: "file",
-      itemId: chosen.id,
-      chosenAt: "now",
-    });
+    chosen.available_offline = true;
     server.use(
       http.get("*/api/v1/patterns/:id/file", () => {
         device.generation += 1; // Sign-out lands mid-download.

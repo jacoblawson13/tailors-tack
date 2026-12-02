@@ -6,7 +6,8 @@ import { SignOutGuardContext, type SignOutHandler } from "./SignOutGuard";
 
 import { errorMessage } from "../api/client";
 import { queryKeys, useCurrentUser, useSignOut } from "../api/queries";
-import { useKeepDownloadsFresh } from "../api/useOfflineDownloads";
+import { dismissChoiceError } from "../api/offlineDownloads";
+import { useDownloadProgress, useKeepDownloadsFresh } from "../api/useOfflineDownloads";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
@@ -22,6 +23,7 @@ export function Layout() {
   const online = useOnlineStatus();
   // Only what she chose is downloaded; this keeps those copies up to date.
   useKeepDownloadsFresh(user?.id, Boolean(user && !signOut.isPending));
+  const { choiceError } = useDownloadProgress();
   const queryClient = useQueryClient();
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -167,6 +169,17 @@ export function Layout() {
             <p role="alert" className="mb-4">
               {errorMessage(signOut.error)}
             </p>
+          )}
+          {choiceError && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-danger/30 bg-white p-3"
+            >
+              <p>{choiceError}</p>
+              <Button variant="secondary" onClick={dismissChoiceError}>
+                Dismiss
+              </Button>
+            </div>
           )}
           <Outlet />
         </main>

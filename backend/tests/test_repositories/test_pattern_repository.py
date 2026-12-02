@@ -377,3 +377,19 @@ def test_deleted_pattern_does_not_hold_its_title(db_session: Session, owner: Use
     _add(db_session, owner, "Chloe")
 
     assert _titles(db_session, owner) == ["Chloe"]
+
+
+# --- Make available offline (Sprint 4 item 8) ----------------------------------------
+
+
+def test_list_keeps_only_patterns_available_offline_or_only_those_not(
+    db_session: Session, owner: User, other: User
+) -> None:
+    _add(db_session, owner, "Chosen").available_offline = True
+    _add(db_session, owner, "Not chosen")
+    _add(db_session, other, "Someone else's").available_offline = True
+    db_session.commit()
+
+    assert _titles(db_session, owner, available_offline=True) == ["Chosen"]
+    assert _titles(db_session, owner, available_offline=False) == ["Not chosen"]
+    assert _titles(db_session, owner) == ["Chosen", "Not chosen"]

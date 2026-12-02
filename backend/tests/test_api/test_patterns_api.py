@@ -56,6 +56,7 @@ async def test_upload_returns_201_with_location_and_pattern(signed_in: httpx.Asy
         "file_revision",
         "original_filename",
         "last_viewed_page",
+        "available_offline",
         "created_at",
         "deleted_at",
         "purge_at",

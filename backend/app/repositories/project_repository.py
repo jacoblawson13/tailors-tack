@@ -182,6 +182,7 @@ class ProjectRepository:
         top_level: bool = False,
         parent_id: int | None = None,
         deleted_after: datetime | None = None,
+        available_offline: bool | None = None,
     ) -> ProjectPage:
         """Her projects. `top_level` keeps only those in no folder; `parent_id` only
         those directly inside that folder.
@@ -202,6 +203,8 @@ class ProjectRepository:
             filters += [Project.deleted_at > deleted_after, ~went_with_parent]
         if top_level:
             filters.append(Project.parent_id.is_(None))
+        if available_offline is not None:
+            filters.append(Project.available_offline.is_(available_offline))
         if parent_id is not None:
             filters.append(Project.parent_id == parent_id)
         if q:

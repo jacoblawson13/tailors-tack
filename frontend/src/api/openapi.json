@@ -1213,6 +1213,10 @@
       },
       "PatternRead": {
         "properties": {
+          "available_offline": {
+            "title": "Available Offline",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1323,6 +1327,7 @@
           "file_size_bytes",
           "original_filename",
           "last_viewed_page",
+          "available_offline",
           "created_at",
           "deleted_at",
           "purge_at"
@@ -1512,6 +1517,10 @@
       "ProjectDetailRead": {
         "description": "One project, with the folders above it, outermost first.",
         "properties": {
+          "available_offline": {
+            "title": "Available Offline",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1582,6 +1591,7 @@
           "parent_id",
           "pattern_count",
           "folder_count",
+          "available_offline",
           "created_at",
           "deleted_at",
           "purge_at",
@@ -1627,6 +1637,10 @@
       "ProjectRead": {
         "description": "A project, with what a folder tile shows. The counts are worked out on every read.",
         "properties": {
+          "available_offline": {
+            "title": "Available Offline",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1690,6 +1704,7 @@
           "parent_id",
           "pattern_count",
           "folder_count",
+          "available_offline",
           "created_at",
           "deleted_at",
           "purge_at"
@@ -2562,6 +2577,24 @@
               "description": "List her Recently Deleted instead of her library.",
               "title": "Deleted",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only PDFs she did (true) or did not (false) make available offline.",
+            "in": "query",
+            "name": "available_offline",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only PDFs she did (true) or did not (false) make available offline.",
+              "title": "Available Offline"
             }
           }
         ],
@@ -3837,6 +3870,79 @@
         ]
       }
     },
+    "/api/v1/patterns/{pattern_id}/make-available-offline": {
+      "post": {
+        "description": "Keep this PDF on every device she signs in on (Sprint 4 item 8).",
+        "operationId": "make_pattern_available_offline_api_v1_patterns__pattern_id__make_available_offline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "It is already available offline (`already_available_offline`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Make Pattern Available Offline",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
     "/api/v1/patterns/{pattern_id}/notes": {
       "get": {
         "description": "This pattern's notes, oldest first by default. Never another pattern's.",
@@ -4597,6 +4703,79 @@
           }
         },
         "summary": "Update Reading Position",
+        "tags": [
+          "patterns"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/remove-download": {
+      "post": {
+        "description": "Stop keeping this PDF offline. Each device deletes its copy when it next checks.",
+        "operationId": "remove_pattern_download_api_v1_patterns__pattern_id__remove_download_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "It is not available offline (`not_available_offline`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Remove Pattern Download",
         "tags": [
           "patterns"
         ]
@@ -5666,15 +5845,33 @@
             }
           },
           {
-            "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q` and `top_level` are ignored.",
+            "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q`, `top_level` and `available_offline` are ignored.",
             "in": "query",
             "name": "deleted",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q` and `top_level` are ignored.",
+              "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q`, `top_level` and `available_offline` are ignored.",
               "title": "Deleted",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only projects she did (true) or did not (false) make available offline.",
+            "in": "query",
+            "name": "available_offline",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only projects she did (true) or did not (false) make available offline.",
+              "title": "Available Offline"
             }
           }
         ],
@@ -5978,6 +6175,79 @@
           }
         },
         "summary": "Delete Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/make-available-offline": {
+      "post": {
+        "description": "Keep this project, and every PDF in it and its folders, on every device she signs\nin on (Sprint 4 item 7).",
+        "operationId": "make_project_available_offline_api_v1_projects__project_id__make_available_offline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "It is already available offline (`already_available_offline`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Make Project Available Offline",
         "tags": [
           "projects"
         ]
@@ -6758,6 +7028,79 @@
           }
         },
         "summary": "List Folders",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/remove-download": {
+      "post": {
+        "description": "Stop keeping this project offline. Each device deletes its copies when it next checks.",
+        "operationId": "remove_project_download_api_v1_projects__project_id__remove_download_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "It is not available offline (`not_available_offline`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Remove Project Download",
         "tags": [
           "projects"
         ]

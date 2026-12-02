@@ -7,6 +7,7 @@ const project = (id: number, name: string, parent_id: number | null = null): Own
   parent_id,
   pattern_count: 0,
   folder_count: 0,
+  available_offline: false,
   created_at: "2026-10-28T00:00:00Z",
   deleted_at: null,
   purge_at: null,

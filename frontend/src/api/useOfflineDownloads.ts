@@ -152,10 +152,11 @@ export function useOfflineDownloads() {
 
   /**
    * The ⋯ menu item, or null when there is nothing to offer: no offline storage,
-   * not signed in, kept by a project, or offline with nothing to remove.
+   * not signed in, kept by a project, or offline (the choice is saved on her
+   * account, so changing it needs a connection).
    */
   const menuItem = (kind: "project" | "file", id: number): MenuItem | null => {
-    if (!supported || ownerId === undefined || !data) return null;
+    if (!supported || ownerId === undefined || !data || !online) return null;
     const status = kind === "file" ? fileStatus(id) : projectStatus(id);
     if (status.chosen) {
       return {
@@ -163,7 +164,7 @@ export function useOfflineDownloads() {
         onSelect: () => void chooseOffline(ownerId, { kind, itemId: id }, false),
       };
     }
-    if (status.inChosenProject || !online) return null;
+    if (status.inChosenProject) return null;
     return {
       label: "Make available offline",
       onSelect: () => void chooseOffline(ownerId, { kind, itemId: id }, true),

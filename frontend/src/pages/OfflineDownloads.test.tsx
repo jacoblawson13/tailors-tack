@@ -3,8 +3,9 @@
  * a green circle that fills while downloading and shows a check once downloaded,
  * and downloaded projects readable on the Projects page while offline.
  */
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 
 import type { User } from "../api/client";
 import { resetDownloadProgress } from "../api/offlineDownloads";
@@ -28,6 +29,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // TanStack Query hears the "offline" event too and would pause the next test's queries.
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   if (original) Object.defineProperty(navigator, "onLine", original);
   else Reflect.deleteProperty(navigator, "onLine");
@@ -108,6 +111,43 @@ describe("a single file (item 8)", () => {
 
     await screen.findByRole("button", { name: "Make available offline" });
     expect(device.patterns.size).toBe(0);
+  });
+});
+
+describe("choices follow her account to every device", () => {
+  it("downloads what she chose elsewhere as soon as she is signed in here", async () => {
+    const owner = seedUser();
+    const [chosen, other] = files(2, owner);
+    if (!chosen || !other) throw new Error("Expected two files");
+    chosen.available_offline = true; // Chosen on another device, or before signing out.
+    renderRoute("/patterns");
+
+    const row = (await screen.findByRole("link", { name: chosen.title })).closest("li");
+    if (!row) throw new Error("Expected a library row");
+    expect(await within(row).findByRole("img", { name: "Downloaded" })).toBeVisible();
+    expect([...device.patterns.keys()]).toEqual([chosen.id]);
+  });
+
+  it("offers no change to downloads while offline, since the choice is saved online", async () => {
+    const owner = seedUser();
+    const [pattern] = files(1, owner);
+    if (!pattern) throw new Error("Expected a file");
+    renderRoute(`/patterns/${String(pattern.id)}`);
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Make available offline" }));
+    await screen.findByRole("button", { name: "Remove download" });
+
+    device.user = owner;
+    online = false;
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Remove download" })).toBeNull();
+    });
+    expect(screen.getByRole("img", { name: "Downloaded" })).toBeVisible();
   });
 });
 

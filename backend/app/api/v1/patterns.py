@@ -133,9 +133,21 @@ def list_patterns(
     deleted: Annotated[
         bool, Query(description="List her Recently Deleted instead of her library.")
     ] = False,
+    available_offline: Annotated[
+        bool | None,
+        Query(description="Only PDFs she did (true) or did not (false) make available offline."),
+    ] = None,
 ) -> Page[PatternRead]:
     """The signed-in user's patterns. Never anyone else's. Newest first by default."""
-    result = service.list(user, q=q, sort=sort, page=page, page_size=page_size, deleted=deleted)
+    result = service.list(
+        user,
+        q=q,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+        deleted=deleted,
+        available_offline=available_offline,
+    )
     return Page[PatternRead](
         items=[PatternRead.model_validate(p) for p in result.items],
         total=result.total,
@@ -207,6 +219,45 @@ def update_reading_position(
     """Save the last page viewed for this pattern."""
     pattern = service.update_reading_position(user, pattern_id, position.page)
     return PatternRead.model_validate(pattern)
+
+
+_OFFLINE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "No such pattern in her library"},
+}
+
+
+@router.post(
+    "/{pattern_id}/make-available-offline",
+    responses={
+        **_OFFLINE_RESPONSES,
+        409: {
+            "model": ErrorResponse,
+            "description": "It is already available offline (`already_available_offline`)",
+        },
+    },
+)
+def make_pattern_available_offline(
+    pattern_id: int, user: CurrentUser, service: PatternServiceDep
+) -> PatternRead:
+    """Keep this PDF on every device she signs in on (Sprint 4 item 8)."""
+    return PatternRead.model_validate(service.make_available_offline(user, pattern_id))
+
+
+@router.post(
+    "/{pattern_id}/remove-download",
+    responses={
+        **_OFFLINE_RESPONSES,
+        409: {
+            "model": ErrorResponse,
+            "description": "It is not available offline (`not_available_offline`)",
+        },
+    },
+)
+def remove_pattern_download(
+    pattern_id: int, user: CurrentUser, service: PatternServiceDep
+) -> PatternRead:
+    """Stop keeping this PDF offline. Each device deletes its copy when it next checks."""
+    return PatternRead.model_validate(service.remove_download(user, pattern_id))
 
 
 @router.delete(

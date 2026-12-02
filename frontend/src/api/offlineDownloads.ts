@@ -1,10 +1,13 @@
 /**
  * Opt-in offline downloads (Sprint 4 items 7 and 8).
  *
- * She chooses what to keep on this device, Spotify-style: a whole project (with the
- * folders inside it) or a single file. This module downloads exactly what she chose,
- * keeps it up to date while online, and deletes copies nothing asks for any more.
- * Nothing is downloaded on its own.
+ * She chooses what to keep offline, Spotify-style: a whole project (with the folders
+ * inside it) or a single file. The choice is saved on her account
+ * (`available_offline`), so every device she signs in on downloads the same things.
+ * This device keeps a copy of the list so it still knows what it holds while
+ * offline. This module downloads exactly what she chose, keeps it up to date while
+ * online, and deletes copies nothing asks for any more. Nothing is downloaded on
+ * its own.
  *
  * Progress lives in a tiny external store read with useSyncExternalStore, so the
  * ring on a file can fill as its bytes arrive. It is device-local download state,
@@ -26,6 +29,7 @@ import {
 import {
   api,
   ApiError,
+  errorMessage,
   unwrap,
   type FiledPattern,
   type Note,
@@ -45,6 +49,8 @@ export interface DownloadProgress {
   failed: ReadonlySet<number>;
   /** Bumped whenever something was saved or removed, so the lists re-read storage. */
   revision: number;
+  /** Why the last "Make available offline" or "Remove download" didn't save, if it didn't. */
+  choiceError: string | null;
 }
 
 let progress: DownloadProgress = {
@@ -52,6 +58,7 @@ let progress: DownloadProgress = {
   files: new Map(),
   failed: new Set(),
   revision: 0,
+  choiceError: null,
 };
 const listeners = new Set<() => void>();
 
@@ -71,12 +78,23 @@ export function getDownloadProgress(): DownloadProgress {
   return progress;
 }
 
+/** Close the message about a choice that didn't save. */
+export function dismissChoiceError(): void {
+  publish({ choiceError: null });
+}
+
 /** Back to the start, for a sign-out and between tests. */
 export function resetDownloadProgress(): void {
   controller?.abort();
   controller = null;
   rerun = null;
-  progress = { running: false, files: new Map(), failed: new Set(), revision: 0 };
+  progress = {
+    running: false,
+    files: new Map(),
+    failed: new Set(),
+    revision: 0,
+    choiceError: null,
+  };
   for (const listener of listeners) listener();
 }
 
@@ -115,20 +133,110 @@ export function requestOfflineSync(ownerId: number): Promise<void> {
     });
 }
 
-/** Turn "Make available offline" on or off, then download or delete to match. */
+/**
+ * Turn "Make available offline" on or off on her account, then download or delete
+ * on this device to match. Needs a connection: the choice lives on the server.
+ */
 export async function chooseOffline(
   ownerId: number,
   choice: Pick<OfflineChoice, "kind" | "itemId">,
   chosen: boolean,
 ): Promise<void> {
+  try {
+    await saveChoiceOnAccount(choice, chosen);
+    publish({ choiceError: null });
+  } catch (error) {
+    publish({
+      choiceError: `${chosen ? "Couldn’t make it available offline." : "Couldn’t remove the download."} ${errorMessage(error)}`,
+    });
+    return;
+  }
   await setOfflineChoice(ownerId, choice.kind, choice.itemId, chosen, offlineWriteGeneration());
   publish({ revision: progress.revision + 1 });
   if (!chosen) {
-    // Removing works offline too: nothing needs the server to forget a copy.
     await pruneUnchosen(ownerId, offlineWriteGeneration());
     publish({ revision: progress.revision + 1 });
   }
-  if (navigator.onLine) await requestOfflineSync(ownerId);
+  await requestOfflineSync(ownerId);
+}
+
+/** A 409 means another device already made the same change, which is what she wants. */
+async function saveChoiceOnAccount(
+  { kind, itemId }: Pick<OfflineChoice, "kind" | "itemId">,
+  chosen: boolean,
+): Promise<void> {
+  try {
+    if (kind === "file") {
+      const params = { path: { pattern_id: itemId } };
+      unwrap(
+        chosen
+          ? await api.POST("/api/v1/patterns/{pattern_id}/make-available-offline", { params })
+          : await api.POST("/api/v1/patterns/{pattern_id}/remove-download", { params }),
+      );
+    } else {
+      const params = { path: { project_id: itemId } };
+      unwrap(
+        chosen
+          ? await api.POST("/api/v1/projects/{project_id}/make-available-offline", { params })
+          : await api.POST("/api/v1/projects/{project_id}/remove-download", { params }),
+      );
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return;
+    throw error;
+  }
+}
+
+/**
+ * Make this device's copy of the list match her account: what she chose on another
+ * device is added, and what she removed anywhere is dropped.
+ */
+async function mirrorAccountChoices(
+  ownerId: number,
+  signal: AbortSignal,
+  generation: number,
+): Promise<void> {
+  const files = await allPages<Pattern>(
+    async (page) =>
+      unwrap(
+        await api.GET("/api/v1/patterns", {
+          params: { query: { available_offline: true, page, page_size: PAGE_SIZE } },
+          signal,
+        }),
+      ),
+    "offline files",
+  );
+  const projects = await allPages<OwnProject>(
+    async (page) =>
+      unwrap(
+        await api.GET("/api/v1/projects", {
+          params: { query: { available_offline: true, page, page_size: PAGE_SIZE } },
+          signal,
+        }),
+      ),
+    "offline projects",
+  );
+  const onAccount = new Set([
+    ...files.map((file) => `file:${String(file.id)}`),
+    ...projects.map((project) => `project:${String(project.id)}`),
+  ]);
+  const onDevice = await listOfflineChoices(ownerId);
+  const here = new Set(onDevice.map((c) => `${c.kind}:${String(c.itemId)}`));
+  for (const choice of onDevice) {
+    if (!onAccount.has(`${choice.kind}:${String(choice.itemId)}`)) {
+      await setOfflineChoice(ownerId, choice.kind, choice.itemId, false, generation);
+    }
+  }
+  for (const file of files) {
+    if (!here.has(`file:${String(file.id)}`)) {
+      await setOfflineChoice(ownerId, "file", file.id, true, generation);
+    }
+  }
+  for (const project of projects) {
+    if (!here.has(`project:${String(project.id)}`)) {
+      await setOfflineChoice(ownerId, "project", project.id, true, generation);
+    }
+  }
 }
 
 /**
@@ -270,6 +378,13 @@ async function syncOfflineDownloads(ownerId: number, signal: AbortSignal): Promi
     await pruneUnchosen(ownerId, generation);
     return;
   }
+  try {
+    await mirrorAccountChoices(ownerId, signal, generation);
+  } catch (error) {
+    // Signed out: stop. Anything else: carry on with the list this device has.
+    if (isDenied(error) || !stillCurrent()) return;
+  }
+  if (!stillCurrent()) return;
   const choices = await listOfflineChoices(ownerId);
 
   // 1. Projects: what is in each one now. A project that is gone stops being chosen;

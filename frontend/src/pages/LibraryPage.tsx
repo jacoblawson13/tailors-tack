@@ -444,20 +444,6 @@ function PatternRow({
             {!confirming && <MenuButton menu={menu} label={`More for ${pattern.title}`} />}
           </div>
         )}
-        {readOnly && offlineItem && (
-          // Offline, the only change she can make is freeing up this device's storage.
-          <MenuButton menu={menu} label={`More for ${pattern.title}`} />
-        )}
-        {menu.open && readOnly && (
-          <ActionMenu
-            menu={menu}
-            label={pattern.title}
-            items={[
-              { label: "Open", onSelect: () => void navigate(`/patterns/${String(pattern.id)}`) },
-              ...(offlineItem ? [offlineItem] : []),
-            ]}
-          />
-        )}
         {menu.open && !readOnly && (
           <ActionMenu
             menu={menu}
