@@ -15,6 +15,7 @@ import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternPreview } from "../components/PatternPreview";
 import { PrintDialog } from "../components/PrintDialog";
 import { LibraryClips } from "../components/LibraryClips";
+import { PatternScanner } from "../components/scanner/PatternScanner";
 import { formatDate, formatFileSize } from "../lib/format";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
@@ -48,6 +49,7 @@ export function LibraryPage() {
   const notSplit = addedState?.notSplit;
   const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const deletedRef = useRef<HTMLParagraphElement>(null);
   const [assigned, setAssigned] = useState("");
   // Files ticked for a bulk action. They stay ticked across pages and searches.
@@ -75,6 +77,15 @@ export function LibraryPage() {
             <Link to="/patterns/deleted" className="text-thread underline underline-offset-4">
               Recently Deleted
             </Link>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setScannerOpen(true);
+              }}
+            >
+              Scan Document
+            </Button>
             <Link
               to="/patterns/new"
               className="inline-flex min-h-10 items-center rounded-control bg-thread px-3 font-semibold text-white"
@@ -84,6 +95,14 @@ export function LibraryPage() {
           </div>
         )}
       </div>
+
+      {scannerOpen && (
+        <PatternScanner
+          onClose={() => {
+            setScannerOpen(false);
+          }}
+        />
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <nav
