@@ -1197,7 +1197,7 @@ Backlog item 7: "Make Project Available Offline". Item 8: download single files 
 
 **Device storage.** IndexedDB `tailors-tac-offline` goes to version 3 with two new stores: `offline-choices` (what she chose) and `saved-projects` (a read-only copy of each downloaded project and its folders). Upgrading from version 2 deletes the copies the old auto-sync saved, so people get their storage back and re-pick what they want; the signed-in identity is kept. Choices and downloads are still cleared at sign-out and when a different account signs in on the device, as before. Alternative: keep old copies. Not taken: nobody chose them.
 
-**Removing a download works offline.** It only deletes local copies, so it needs no server.
+**Changing a choice needs a connection,** because it is saved on her account. Offline, downloaded files still open; the menus just offer no change.
 
 **Download progress is a small external store read with `useSyncExternalStore`,** not TanStack Query or a state library: it is device-local progress, not server state. What is chosen and saved is read from IndexedDB through a TanStack query.
 
