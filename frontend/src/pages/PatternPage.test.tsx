@@ -55,35 +55,27 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 1 of 24")).toBeVisible();
   });
 
-  it("places metadata disclosures side by side without moving the reader", async () => {
+  it("keeps Designer Tags as the only disclosure, since projects live in the tabs", async () => {
     const url = seedOwnPattern();
+    seedProject(2, { name: "Wedding" });
     renderRoute(url);
-    const tagsButton = await screen.findByRole("button", { name: "Designer Tags" });
-    const tags = tagsButton.closest("section");
-    expect(tags?.parentElement).toHaveClass("xl:grid", "xl:grid-cols-2");
+    expect(await screen.findByRole("button", { name: "Designer Tags" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Wedding, size 12" })).toBeVisible();
+    // The old Projects dropdown beside Designer Tags is gone (Sprint 4 item 5).
+    expect(screen.queryByRole("button", { name: "Projects" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: "Projects" })).toHaveLength(1);
     expect(await screen.findByRole("region", { name: "File pages" })).toBeInTheDocument();
   });
 
   it("shows Designer Tags expanded by default and preserves selections when collapsed", async () => {
     const url = seedOwnPattern();
     seededPattern(0).designer_tags = ["Bridal", "Couture"];
-    seedProject(2, { name: "Wedding" });
     const user = userEvent.setup();
     const first = renderRoute(url);
 
-    const projects = await screen.findByRole("button", { name: "Projects" });
-    const tags = screen.getByRole("button", { name: "Designer Tags" });
-    expect(projects).toHaveAttribute("aria-expanded", "false");
+    const tags = await screen.findByRole("button", { name: "Designer Tags" });
     expect(tags).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("checkbox", { name: "Bridal" })).toBeChecked();
-    await waitFor(() => {
-      expect(projects).toHaveAccessibleDescription("Wedding");
-    });
-    expect(screen.queryByRole("button", { name: "Assign to project" })).not.toBeInTheDocument();
-
-    await user.click(projects);
-    expect(projects).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Assign to project" })).toBeVisible();
 
     await user.click(screen.getByRole("checkbox", { name: "Workwear" }));
     await user.click(tags);
@@ -94,14 +86,10 @@ describe("Pattern page", () => {
     expect(tags).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("checkbox", { name: "Workwear" })).toBeChecked();
 
-    // This browser remembers she left Projects open, and Designer Tags open.
+    // This browser remembers she left Designer Tags open.
     first.unmount();
     renderRoute(url);
-    expect(await screen.findByRole("button", { name: "Projects" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Designer Tags" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "Designer Tags" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );

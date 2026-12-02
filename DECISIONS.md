@@ -1175,8 +1175,8 @@ Backlog: "Allow users to change the selected Size while viewing a PDF, located a
 
 **"+ Add to project" sits after the tabs** and opens the same window as Assign to project. A file in no project shows a one-line hint and that button instead of tabs.
 
-**On the Projects cards, Size is a box shaped like Materials** (Jacob, 2026-11-18: the old Size line looked jagged next to Materials). Heading left, Change size right, value below.
+**The tabs are the one place for this file's projects** (Jacob, 2026-12-02). The selected tab holds its size, then a Materials line below it (the same editor as the project folder), and "+ Add to project" adds the file to more projects. The folded "Projects" section beside Designer Tags is removed: it repeated the tabs and looked out of place. Alternative not taken: keeping that section for its per-project cards; every thing it did (size, materials, Assign) is now in the tabs. Adding only to top-level projects is Gray's change to the Assign window, so it is not touched here.
 
-**The left notes column no longer has its own picker or size line,** so there is one project picker on the page. The "Change size" button in the folded Projects section stays, because that section lists every project.
+**The left notes column no longer has its own picker or size line,** so there is one project picker on the page.
 
 **Free text, no backend change.** The size still lives on the (project, file) pair (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`). If item 1 (Project-Specific Sizing, a teammate's) moves where size is stored, only this control's query and mutation change.

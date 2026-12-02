@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import { errorMessage, type Project } from "../api/client";
 import { useProjects, useUpdateFiledSize } from "../api/queries";
@@ -6,16 +6,18 @@ import { useSelectedProjectId } from "../lib/useSelectedProject";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { validateProjectSize } from "../lib/validation";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
+import { PatternMaterialsEditor } from "./PatternMaterialsEditor";
 import { Button } from "./Button";
 import { FieldError, fieldClasses } from "./TextField";
 
 /**
- * Top of the file page, under "Pattern by …" (Sprint 4, backlog item 5): one tab
- * per project the file is in, each showing that project's size, so every size is
- * visible at once. The selected tab's size is typed and saved just below it.
- * The selected project lives in the URL (`?project=`), so the notes columns follow
- * the tabs. "+ Add to project" opens the same window as Assign to project.
- * The size belongs to the (project, file) pair, as before.
+ * Top of the file page, under "Pattern by …" (Sprint 4, backlog item 5): the one
+ * place for this file's projects. One tab per project the file is in, each showing
+ * that project's size, so every size is visible at once. The selected tab holds its
+ * size (typed and saved in place) and, below it, its materials. "+ Add to project"
+ * opens the Assign to project window. The selected project lives in the URL
+ * (`?project=`), so the notes columns follow the tabs. Size and materials belong
+ * to the (project, file) pair.
  */
 export function ProjectSizeBar({ patternId, title }: { patternId: number; title: string }) {
   const online = useOnlineStatus();
@@ -25,10 +27,42 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
   const [assigning, setAssigning] = useState(false);
   const baseId = useId();
   const tabRefs = useRef(new Map<number, HTMLButtonElement>());
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const focusStatus = useRef(false);
 
-  // Loading and load errors are already explained in the Projects section and
-  // beside the PDF; repeating them here would only add noise.
-  if (!projects.isSuccess) return null;
+  // After the Assign window saves, move focus to the message that says what changed.
+  useEffect(() => {
+    if (!focusStatus.current) return;
+    focusStatus.current = false;
+    statusRef.current?.focus();
+  });
+
+  if (projects.isPending) {
+    return (
+      <section aria-label="Projects" className="mt-3">
+        <p role="status" className="text-sm text-muted">
+          Loading projects…
+        </p>
+      </section>
+    );
+  }
+  if (projects.isError) {
+    return (
+      <section aria-label="Projects" className="mt-3">
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          <p>We couldn’t load this file’s projects. {errorMessage(projects.error)}</p>
+          <Button
+            variant="secondary"
+            className="!min-h-9 !px-2"
+            disabled={projects.isRefetching}
+            onClick={() => void projects.refetch()}
+          >
+            {projects.isRefetching ? "Trying again…" : "Try again"}
+          </Button>
+        </div>
+      </section>
+    );
+  }
   const list = projects.data.items;
   const project = list.find((p) => p.id === selectedProjectId) ?? list[0] ?? null;
 
@@ -53,6 +87,7 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
       }}
       onSaved={(text) => {
         setAssigning(false);
+        focusStatus.current = true;
         setSaved(text);
       }}
     />
@@ -60,12 +95,17 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
 
   if (!project) {
     return (
-      <section aria-label="Project sizes" className="mt-3 flex flex-wrap items-center gap-2">
+      <section aria-label="Projects" className="mt-3 flex flex-wrap items-center gap-2">
         <p className="text-sm text-muted">
           Add this file to a project to record the size you are cutting.
         </p>
         {assign}
-        <p role="status" className="w-full text-sm font-medium empty:hidden">
+        <p
+          ref={statusRef}
+          role="status"
+          tabIndex={-1}
+          className="w-full text-sm font-medium empty:hidden"
+        >
           {saved}
         </p>
         {dialog}
@@ -107,7 +147,7 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
   }
 
   return (
-    <section aria-label="Project sizes" className="mt-3 min-w-0">
+    <section aria-label="Projects" className="mt-3 min-w-0">
       <div className="flex min-w-0 flex-wrap items-end gap-1 border-b-2 border-thread">
         <div role="tablist" aria-label="Projects" className="flex min-w-0 flex-wrap gap-1">
           {list.map((p, index) => {
@@ -166,9 +206,18 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
             setSaved("");
           }}
         />
-        <p role="status" className="text-sm font-medium empty:hidden">
+        <p ref={statusRef} role="status" tabIndex={-1} className="text-sm font-medium empty:hidden">
           {saved}
         </p>
+        <PatternMaterialsEditor
+          key={`${String(project.id)}:${JSON.stringify(project.materials)}:${project.material_notes}`}
+          projectId={project.id}
+          patternId={patternId}
+          projectName={project.name}
+          materials={project.materials}
+          materialNotes={project.material_notes}
+          className="mt-1 w-full border-t border-line pt-2 text-sm"
+        />
       </div>
       {dialog}
     </section>

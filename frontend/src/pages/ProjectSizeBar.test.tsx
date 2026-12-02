@@ -28,7 +28,11 @@ function seedFiledPattern({ more = false } = {}) {
 
 async function openTabs(path = `/patterns/${String(PATTERN)}`) {
   renderRoute(path);
-  return screen.findByRole("region", { name: "Project sizes" });
+  await screen.findByRole("region", { name: "Projects" });
+  await waitFor(() => {
+    expect(screen.queryByText("Loading projects…")).not.toBeInTheDocument();
+  });
+  return screen.getByRole("region", { name: "Projects" });
 }
 
 const savedSize = (projectId: number) =>
@@ -140,11 +144,6 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
     expect(
       await within(bar).findByRole("tab", { name: "Winter coat, size 14 graded to 16" }),
     ).toBeVisible();
-    // The Projects section further down shows the same saved value.
-    const projects = screen.getByRole("region", { name: "Projects" });
-    await waitFor(() => {
-      expect(within(projects).getByText("14 graded to 16")).toBeInTheDocument();
-    });
   });
 
   it("saves when she presses Enter, and clears the size when the box is emptied", async () => {
