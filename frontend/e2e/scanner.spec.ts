@@ -65,30 +65,33 @@ async function choosePhoto(page: Page, svg: string, name: string) {
   });
 }
 
-test("captures stable letter-sized paper and saves reordered photo pages through the PDF upload", async ({
+test("captures a low-contrast page and saves reordered photo pages through the PDF upload", async ({
   page,
   browserName,
 }) => {
   // Use a real video stream sourced from a static canvas, which simulates a held-still page.
-  await page.addInitScript((sample) => {
-    Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), "getUserMedia", {
-      value: async () => {
-        const image = new Image();
-        image.src = `data:image/svg+xml,${encodeURIComponent(sample)}`;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const stream = canvas.captureStream(15);
-        const context = canvas.getContext("2d");
-        const frame = window.setInterval(() => {
-          if (stream.active) context?.drawImage(image, 0, 0);
-          else window.clearInterval(frame);
-        }, 66);
-        return stream;
-      },
-    });
-  }, letter);
+  await page.addInitScript(
+    (sample) => {
+      Object.defineProperty(Object.getPrototypeOf(navigator.mediaDevices), "getUserMedia", {
+        value: async () => {
+          const image = new Image();
+          image.src = `data:image/svg+xml,${encodeURIComponent(sample)}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const stream = canvas.captureStream(15);
+          const context = canvas.getContext("2d");
+          const frame = window.setInterval(() => {
+            if (stream.active) context?.drawImage(image, 0, 0);
+            else window.clearInterval(frame);
+          }, 66);
+          return stream;
+        },
+      });
+    },
+    letter.replace("#344259", "#d5d0c4"),
+  );
   const dialog = await openScanner(page);
   let preview = dialog.getByRole("img", { name: "Corrected page preview" });
   const start = dialog.getByRole("button", { name: "Start preview" });
