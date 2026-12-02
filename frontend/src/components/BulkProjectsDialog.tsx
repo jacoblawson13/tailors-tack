@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ApiError, errorMessage, type OwnProject } from "../api/client";
 import { useFilePattern, useMyProjects } from "../api/queries";
-import { folderPath, projectTree } from "../lib/projectTree";
+import { addableProjects } from "../lib/projectTree";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -39,7 +39,7 @@ export function BulkProjectsDialog({
   const [adding, setAdding] = useState(startNew);
   const [saving, setSaving] = useState(false);
   const [failures, setFailures] = useState<string[]>([]);
-  const projects = all.data?.items ?? [];
+  const projects = addableProjects(all.data?.items ?? []);
 
   /** File every chosen file under each project; returns what went wrong. */
   async function fileAll(targets: readonly { id: number; name: string }[]): Promise<string[]> {
@@ -101,10 +101,9 @@ export function BulkProjectsDialog({
           <fieldset>
             <legend className="sr-only">Projects</legend>
             <ul className="space-y-1">
-              {projectTree(projects).map(({ project, depth }) => {
-                const path = folderPath(projects, project);
+              {projects.map((project) => {
                 return (
-                  <li key={project.id} style={{ paddingLeft: `${String(depth * 1.5)}rem` }}>
+                  <li key={project.id}>
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 hover:bg-wash">
                       <input
                         type="checkbox"
@@ -116,10 +115,7 @@ export function BulkProjectsDialog({
                         }}
                       />
                       <FolderIcon className="size-6 shrink-0" />
-                      <span className="break-words">
-                        {project.name}
-                        {path && <span className="sr-only"> (in {path})</span>}
-                      </span>
+                      <span className="break-words">{project.name}</span>
                     </label>
                   </li>
                 );

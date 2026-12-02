@@ -32,8 +32,7 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
   const projects = page.getByRole("region", { name: "Projects" });
 
   await test.step("create a project with a name and size", async () => {
-    await projects.getByRole("button", { name: "Projects", exact: true }).click();
-    await projects.getByRole("button", { name: "Assign to project" }).click();
+    await projects.getByRole("button", { name: "+ Add to project" }).click();
     const assign = page.getByRole("dialog", { name: `Assign “${title}” to projects` });
     await assign.getByRole("button", { name: "New project" }).click();
     await assign.getByLabel("Project name").fill("Linen dress");
@@ -42,6 +41,7 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await assign.getByLabel("Size you are cutting").fill("12");
     await assign.getByRole("button", { name: "Save", exact: true }).click();
     await expect(projects.getByText(/added to “Linen dress”/)).toBeVisible();
+    await expect(projects.getByRole("tab", { name: "Linen dress, size 12" })).toBeVisible();
   });
 
   await test.step("write a PDF note with its project-of-creation tag", async () => {
@@ -63,12 +63,13 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
       data: { name: "Winter dress" },
     });
     expect(second.status()).toBe(201);
-    const secondProject = (await second.json()) as { id: number };
     await page.reload();
     const projectColumn = page.getByRole("complementary", { name: "Linen dress notes, page 1" });
-    await projectColumn
-      .getByRole("combobox", { name: "Project" })
-      .selectOption(String(secondProject.id));
+    await expect(projectColumn).toBeVisible();
+    await page
+      .getByRole("tablist", { name: "Projects" })
+      .getByRole("tab", { name: /^Winter dress/ })
+      .click();
     const show = page.getByRole("group", { name: "Notes to show" });
     await show.getByRole("button", { name: /^Other notes/ }).click();
     const otherNotes = page.getByRole("complementary", { name: "Other notes, page 1" });

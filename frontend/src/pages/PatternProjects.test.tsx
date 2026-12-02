@@ -26,12 +26,6 @@ function seedOwnPattern(): void {
   seedPatterns(1, owner.id);
 }
 
-// These tests are about what is inside the Projects section, so she left it open
-// last time. Its folding is tested in PatternPage.test.tsx.
-beforeEach(() => {
-  window.localStorage.setItem("tailors-tack:pattern-projects-open", "open");
-});
-
 const projectsSection = () => screen.getByRole("region", { name: "Projects" });
 
 async function openProjects(path = `/patterns/${String(PATTERN)}`) {
@@ -55,7 +49,7 @@ async function fillProject(user: UserEvent, fields: { name?: string }) {
   return form;
 }
 
-describe("The Projects list on a pattern", () => {
+describe("The project tabs on a file", () => {
   it("says it is loading until the projects arrive", async () => {
     seedOwnPattern();
     seedProject(PATTERN, { name: "Arrived" });
@@ -68,15 +62,19 @@ describe("The Projects list on a pattern", () => {
     const projects = await openProjects();
 
     expect(within(projects).getByText("Loading projects…")).toBeVisible();
-    expect(await within(projects).findByRole("heading", { name: "Arrived" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Arrived, size 12" })).toBeVisible();
   });
 
-  it("says when the pattern is in no project yet", async () => {
+  it("says when the file is in no project yet", async () => {
     seedOwnPattern();
     const projects = await openProjects();
 
-    expect(await within(projects).findByText("Not in any project yet.")).toBeVisible();
-    expect(within(projects).getByRole("button", { name: "Assign to project" })).toBeVisible();
+    expect(
+      await within(projects).findByText(
+        "Add this file to a project to record the size you are cutting.",
+      ),
+    ).toBeVisible();
+    expect(within(projects).getByRole("button", { name: "+ Add to project" })).toBeVisible();
   });
 
   it("explains a failed load, and Try again loads the projects", async () => {
@@ -91,13 +89,13 @@ describe("The Projects list on a pattern", () => {
 
     const alert = await within(projects).findByRole("alert");
     expect(alert).toHaveTextContent(
-      "We couldn’t load this pattern’s projects. The server had a problem.",
+      "We couldn’t load this file’s projects. The server had a problem.",
     );
     server.resetHandlers();
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await within(projects).findByRole("heading", { name: "Back again" })).toBeVisible();
-    expect(within(projects).queryByRole("alert")).not.toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Back again, size 12" })).toBeVisible();
+    expect(within(projectsSection()).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows each make's name, size and materials, and says when one was not recorded (AT-7.3)", async () => {
@@ -108,24 +106,35 @@ describe("The Projects list on a pattern", () => {
       material_notes: "Washed linen, olive",
     });
     seedProject(PATTERN, { name: "Toile", size: null });
+    const user = userEvent.setup();
     const projects = await openProjects();
 
-    const linen = await within(projects).findByRole("listitem", { name: "Linen dress" });
-    expect(within(linen).getByText("12")).toBeVisible();
-    expect(within(linen).getByText("Washed linen, olive")).toBeVisible();
-    const toile = within(projects).getByRole("listitem", { name: "Toile" });
-    expect(within(toile).getByText("Not recorded")).toBeVisible();
+    expect(
+      await within(projects).findByRole("tab", { name: "Linen dress, size 12" }),
+    ).toBeVisible();
+    expect(within(projects).getByRole("tab", { name: "Toile, no size" })).toBeVisible();
+    const panel = within(projects).getByRole("tabpanel");
+    expect(within(panel).getByText("Washed linen, olive")).toBeVisible();
+
+    await user.click(within(projects).getByRole("tab", { name: /^Toile/ }));
+    const toile = within(projects).getByRole("tabpanel");
+    expect(within(toile).getByRole("textbox", { name: "Size for Toile" })).toHaveValue("");
+    expect(within(toile).getByRole("textbox", { name: "Size for Toile" })).toHaveAttribute(
+      "placeholder",
+      "Not recorded",
+    );
     expect(within(toile).getByText("No materials recorded.")).toBeVisible();
   });
 
-  it("only shows the projects of this pattern", async () => {
+  it("only shows the projects of this file", async () => {
     const owner = seedUser();
     seedPatterns(2, owner.id);
     seedProject(PATTERN, { name: "Dress make" });
     seedProject(PATTERN + 1, { name: "Other pattern's make" });
     const projects = await openProjects();
 
-    expect(await within(projects).findByRole("heading", { name: "Dress make" })).toBeVisible();
+    expect(await within(projects).findByRole("tab", { name: /^Dress make/ })).toBeVisible();
+    expect(within(projects).getAllByRole("tab")).toHaveLength(1);
     expect(within(projects).queryByText("Other pattern's make")).not.toBeInTheDocument();
   });
 });
@@ -164,84 +173,11 @@ describe("Per-pattern materials shared by the reader and project folder", () => 
   });
 });
 
-describe("Changing the size on a pattern's project card (product owner feedback)", () => {
-  /** Her pattern, filed in her project "Linen dress" at size 12. */
-  function seedFiledPattern() {
-    const owner = seedUser();
-    seedPatterns(1, owner.id);
-    const linen = seedOwnProject(owner.id, { name: "Linen dress" });
-    seedFiled(linen.id, PATTERN, "12");
-  }
-
-  it("edits the selected project's size directly below its reader project picker", async () => {
-    const owner = seedUser();
-    seedPatterns(1, owner.id);
-    const project = seedOwnProject(owner.id, { name: "Summer dress" });
-    seedFiled(project.id, PATTERN, "12");
-    const user = userEvent.setup();
-    renderRoute(`/patterns/${String(PATTERN)}`);
-    const projectNotes = await screen.findByRole("complementary", {
-      name: /Summer dress notes, page 1/,
-    });
-    // One project only: no picker to choose from.
-    expect(within(projectNotes).queryByLabelText("Project")).not.toBeInTheDocument();
-    expect(within(projectNotes).getByText("Size:").parentElement).toHaveTextContent("12");
-    await user.click(within(projectNotes).getByRole("button", { name: "Change size" }));
-    await user.clear(screen.getByLabelText("Size you are cutting (optional)"));
-    await user.type(screen.getByLabelText("Size you are cutting (optional)"), "14");
-    await user.click(screen.getByRole("button", { name: /^Save$/ }));
-    await waitFor(() => {
-      expect(within(projectNotes).getByText("Size:").parentElement).toHaveTextContent("14");
-    });
-  });
-
-  it("changes the size she is cutting, and says so", async () => {
-    seedFiledPattern();
-    const user = userEvent.setup();
-    const projects = await openProjects();
-
-    const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
-    const sizeValue = within(card).getByText("12").closest("dd");
-    expect(sizeValue).not.toBeNull();
-    expect(
-      within(sizeValue as HTMLElement).getByRole("button", { name: "Change size" }),
-    ).toBeVisible();
-    await user.click(within(card).getByRole("button", { name: "Change size" }));
-    const dialog = screen.getByRole("dialog", { name: "Size of “Pattern 1” in “Linen dress”" });
-    const field = within(dialog).getByLabelText(/^Size you are cutting/);
-    await user.clear(field);
-    await user.type(field, "14");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-
-    expect(
-      await within(projects).findByText("Saved size 14 for “Pattern 1” in “Linen dress”."),
-    ).toHaveFocus();
-    expect(await within(card).findByText("14")).toBeVisible();
-  });
-
-  it("clears the size when the box is left empty", async () => {
-    seedFiledPattern();
-    const user = userEvent.setup();
-    const projects = await openProjects();
-
-    const card = await within(projects).findByRole("listitem", { name: "Linen dress" });
-    await user.click(within(card).getByRole("button", { name: "Change size" }));
-    await user.clear(screen.getByLabelText(/^Size you are cutting/));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(
-      await within(projects).findByText("Cleared the size of “Pattern 1” in “Linen dress”."),
-    ).toBeVisible();
-    expect(await within(card).findAllByText("Not recorded")).not.toHaveLength(0);
-  });
-});
-
 describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
   /** Open the Assign window from the pattern page. Returns it. */
   async function openAssign(user: UserEvent) {
     const projects = await openProjects();
-    await within(projects).findByText(/Not in any project yet\.|Size/);
-    await user.click(within(projects).getByRole("button", { name: "Assign to project" }));
+    await user.click(await within(projects).findByRole("button", { name: "+ Add to project" }));
     return screen.getByRole("dialog", { name: "Assign “Pattern 1” to projects" });
   }
 
@@ -269,21 +205,31 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     // The old filing is still available for restoration.
     expect(fake.filed.find((f) => f.project_id === summer.id)?.active).toBe(false);
     expect(
-      await within(projectsSection()).findByRole("listitem", { name: "Winter" }),
+      await within(projectsSection()).findByRole("tab", { name: "Winter, no size" }),
     ).toBeVisible();
+    expect(
+      within(projectsSection()).queryByRole("tab", { name: /^Summer/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it("names a folder's parents for screen readers, so two of the same name differ", async () => {
+  it("offers only top-level projects, plus a folder it is already in so it can come out", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
+    const fall = seedOwnProject(owner.id, { name: "Fall 2026" });
+    const inner = seedOwnProject(owner.id, { name: "Test", parent_id: fall.id });
+    seedOwnProject(owner.id, { name: "test2", parent_id: inner.id });
     const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    const dresses = seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    seedFiled(dresses.id, PATTERN, "12");
     const user = userEvent.setup();
     const dialog = await openAssign(user);
 
-    expect(
-      await within(dialog).findByRole("checkbox", { name: "Dresses (in Sewing)" }),
-    ).toBeVisible();
+    expect(await within(dialog).findByRole("checkbox", { name: "Fall 2026" })).toBeVisible();
+    expect(within(dialog).queryByRole("checkbox", { name: /^Test/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: /^test2/ })).not.toBeInTheDocument();
+    // Filed in a folder before this rule: shown, ticked and named with its parent.
+    expect(within(dialog).getByRole("checkbox", { name: "Dresses (in Sewing)" })).toBeChecked();
+    expect(within(dialog).getByText("(in Sewing)")).toBeVisible();
   });
 
   it("starts a new project in the window, ticked, and saves its size (AT-7.1)", async () => {
@@ -299,9 +245,10 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     await user.type(within(dialog).getByLabelText("Size you are cutting"), "12");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    const card = await within(projectsSection()).findByRole("listitem", { name: "Linen dress" });
-    expect(within(card).getByText("12")).toBeVisible();
-    expect(within(card).getByText("No materials recorded.")).toBeVisible();
+    expect(
+      await within(projectsSection()).findByRole("tab", { name: "Linen dress, size 12" }),
+    ).toBeVisible();
+    expect(within(projectsSection()).getByText("No materials recorded.")).toBeVisible();
     expect(fake.filed.map((f) => [f.pattern_id, f.size])).toEqual([[PATTERN, "12"]]);
   });
 
@@ -324,14 +271,8 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await within(projectsSection()).findByText(/added to “Summer dress”/);
-    const cards = await within(projectsSection()).findAllByRole("listitem", {
-      name: "Summer dress",
-    });
-    const displayedSizes = cards.map((card) => within(card).getByText(/^(?:12|14)$/));
-    for (const size of displayedSizes) {
-      expect(size).toBeVisible();
-    }
-    expect(displayedSizes.map((size) => size.textContent)).toEqual(["12", "14"]);
+    const tabs = await within(projectsSection()).findAllByRole("tab", { name: /^Summer dress/ });
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Summer dress · 12", "Summer dress · 14"]);
   });
 
   it("asks for a name, tied to the name box, and starts nothing", async () => {
@@ -403,7 +344,7 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  it("Cancel and Escape close the window without saving, back on Assign to project", async () => {
+  it("Cancel and Escape close the window without saving, back on + Add to project", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
     seedOwnProject(owner.id, { name: "Dress" });
@@ -411,7 +352,7 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     let dialog = await openAssign(user);
     await user.click(await within(dialog).findByRole("checkbox", { name: "Dress" }));
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    const assign = within(projectsSection()).getByRole("button", { name: "Assign to project" });
+    const assign = within(projectsSection()).getByRole("button", { name: "+ Add to project" });
     expect(assign).toHaveFocus();
 
     await user.click(assign);
@@ -449,11 +390,10 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(projectNotes).queryByText("For every make")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("For every make")).toBeVisible();
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
-    // One project: nothing to pick, so no picker; the size stays editable.
+    // The project picker and size moved to the top of the page (Sprint 4 item 5).
     expect(
       within(projectNotes).queryByRole("combobox", { name: "Project" }),
     ).not.toBeInTheDocument();
-    expect(within(projectNotes).getByRole("button", { name: "Change size" })).toBeVisible();
   });
 
   it("saves a note for the project on the page she is reading (AT-7.5)", async () => {
@@ -522,9 +462,12 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(patternColumn()).getByText("One's note")).toBeVisible();
     expect(within(patternColumn()).getByText("Project One", { selector: "li p" })).toBeVisible();
 
-    const picker = within(twoNotes).getByRole("combobox", { name: "Project" });
-    expect(picker).toHaveDisplayValue("Project Two");
-    await user.selectOptions(picker, "Project One");
+    const tabs = screen.getByRole("tablist", { name: "Projects" });
+    expect(within(tabs).getByRole("tab", { name: /^Project Two/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.click(within(tabs).getByRole("tab", { name: /^Project One/ }));
 
     const oneNotes = await projectColumn("Project One");
     expect(await within(oneNotes).findByText("One's note")).toBeVisible();
@@ -547,9 +490,14 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(projectNotes).queryByText("Pattern-wide")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("Pattern-wide")).toBeVisible();
     expect(within(patternColumn()).queryByText("Project only")).not.toBeInTheDocument();
-    // The notes are always on show, so the project card has no button for them.
-    const card = within(projectsSection()).getByRole("listitem", { name: "Project One" });
-    expect(within(card).queryByRole("button", { name: /notes/ })).not.toBeInTheDocument();
+    // The notes are always on show, so the project tabs have no button for them.
+    expect(within(projectsSection()).getByRole("tab", { name: /^Project One/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      within(projectsSection()).queryByRole("button", { name: /notes/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("explains a failed project load beside the PDF, and Try again loads it", async () => {
@@ -624,15 +572,17 @@ describe("Projects while offline", () => {
     seedOwnPattern();
     seedProject(PATTERN, { name: "Linen dress" });
     const projects = await openProjects();
-    await within(projects).findByRole("heading", { name: "Linen dress" });
+    await within(projects).findByRole("tab", { name: "Linen dress, size 12" });
 
     online = false;
     act(() => {
       window.dispatchEvent(new Event("offline"));
     });
 
-    expect(within(projects).getByRole("heading", { name: "Linen dress" })).toBeVisible();
-    expect(within(projects).getByText("Projects are read-only while offline.")).toBeVisible();
-    expect(within(projects).queryByRole("button", { name: "New project" })).not.toBeInTheDocument();
+    expect(within(projects).getByRole("tab", { name: "Linen dress, size 12" })).toBeVisible();
+    expect(within(projects).getByText("Materials are read-only while offline.")).toBeVisible();
+    expect(
+      within(projects).queryByRole("button", { name: "+ Add to project" }),
+    ).not.toBeInTheDocument();
   });
 });

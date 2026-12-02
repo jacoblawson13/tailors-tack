@@ -1164,3 +1164,19 @@ Asked for by Jacob (2026-11-12): "when you print a PDF, none of the drawings are
 **A file that can't take drawings answers 422 `drawings_not_printable`,** the same status the splitter uses for a PDF it cannot open, with a message to print without drawings. A file locked only against editing (no password to open it, common for bought patterns) still works when it uses the older RC4 lock. A file with the newer AES lock needs the `cryptography` package, which is not in the locked stack, so for now it gets this error. Adding `cryptography` is a question for the team before it is added. Because Print opens the file in a new tab, that tab shows the error message as plain text; it is rare enough that a nicer page was not built.
 
 **Notes are not printed,** and the window says so.
+
+## 2026-11-18 — Project tabs with their sizes, under the file's title (Sprint 4 item 5)
+
+Backlog: "Allow users to change the selected Size while viewing a PDF, located at the top of the page beneath the project dropdown." Jacob (2026-11-18): typing the size is fine; it must be easy to find and clear which project's size is changing when a file is in several projects.
+
+**Under "Pattern by <designer>", each project the file is in is a tab showing its size ("Winter coat · 16"); the selected tab's size is typed and saved just below it.** Jacob compared seven placements over two concept rounds (toolbar button, project bar, notes column, a dropdown under the title, a "Making this for" card, a path chip, and tabs), tried the toolbar and dropdown versions on localhost, and chose tabs. Why tabs: they are the only option that shows every project's size at once, and the selected tab makes it plain which size is being edited. Alternatives not taken: a dropdown (one size at a time), the pinned toolbar (three rows tall in Draw mode), the notes column (felt hidden).
+
+**The tabs are a real tab list** (`role="tablist"`, arrow keys, Home and End, only the selected tab in the Tab order). Each tab is read as "Winter coat, size 16". Switching tabs sets `?project=`, so the notes columns follow, and opening the file from a project folder starts on that project's tab.
+
+**"+ Add to project" sits after the tabs** and opens the same window as Assign to project. A file in no project shows a one-line hint and that button instead of tabs.
+
+**The tabs are the one place for this file's projects** (Jacob, 2026-12-02). The selected tab holds its size, then a Materials line below it (the same editor as the project folder), and "+ Add to project" adds the file to more projects. The folded "Projects" section beside Designer Tags is removed: it repeated the tabs and looked out of place. Alternative not taken: keeping that section for its per-project cards; every thing it did (size, materials, Assign) is now in the tabs. Files go only into top-level projects (Jacob, 2026-12-02, after seeing subfolders in "Add 1 file to projects"). The Assign window, the library's Add to projects window and a file's Move to… list show top-level projects only, alphabetically, with no indented folders. The Assign window still lists a folder the file is already in, named "(in <parent>)", so it can be unticked; the alternative, hiding it, would leave no way to take the file out from the file page. Dragging a file onto a folder inside a project in the Projects view is unchanged. The coordinator had said Gray planned this picker change; Jacob asked for it here directly.
+
+**The left notes column no longer has its own picker or size line,** so there is one project picker on the page.
+
+**Free text, no backend change.** The size still lives on the (project, file) pair (`PATCH /api/v1/projects/{id}/patterns/{pattern_id}`). If item 1 (Project-Specific Sizing, a teammate's) moves where size is stored, only this control's query and mutation change.

@@ -3,12 +3,16 @@
 ## [Unreleased]
 
 ### Added
+- Project tabs with their sizes (Sprint 4 item 5): under "Pattern by <designer>", one tab per project the file is in, each showing its size ("Winter coat · 16"). The selected tab's size is typed and saved just below (Save or Enter); switching tabs also switches the notes beside the PDF. Below the size, a Materials line edits that project's materials for this file. "+ Add to project" sits after the tabs. Offline, sizes and materials are read-only.
 - Print asks "Would you like your drawings included?" on the pattern page and in every ⋯ menu. With drawings, the file prints with her drawn lines on the pages; notes are never printed. `GET /api/v1/patterns/{id}/file` takes `drawings=true` for a print copy (the saved file is unchanged); a file that is locked or damaged answers 422 `drawings_not_printable`.
 - Split file at upload: tick "Split file" on the upload form, give each part a type and its pages, and each part is saved as "<title> - <type>", filed in the same projects. "Keep original" (on by default) keeps the whole file too. `POST /api/v1/patterns/{id}/split` gains mode `parts` with `kind`/`kind_name` per range and `keep_original`. The Split button is gone from the pattern page.
 - Print is in the ⋯ menu on files in My library and in project folders.
 - Select several files in My library: each card has a checkbox, and a bar above the list offers Select all on this page, Add to projects…, New project with these…, Delete… and Clear. Delete moved from the card into its ⋯ menu.
 
 ### Changed
+- The project picker and the size line moved out of the left notes column to under the file's title.
+- Adding a file to projects (Assign to project, Add to projects in My library, and Move to…) lists only top-level projects, not the folders inside them. A folder the file is already in still shows in Assign so it can be unticked.
+- The folded Projects section beside Designer Tags is removed. Its size, materials and Assign to project now live in the project tabs under the title.
 - User-facing wording says "file" instead of "PDF" except where the format matters.
 - The upload form is shorter: file first, no numbered steps, Designer Tags and projects folded under "Tags and projects".
 - The notes columns drop their caption lines, show the project picker only for patterns in more than one project, and name a note's project only under Other notes.

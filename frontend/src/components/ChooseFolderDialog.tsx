@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { errorMessage } from "../api/client";
 import { useMyProjects } from "../api/queries";
-import { folderPath, projectTree } from "../lib/projectTree";
+import { addableProjects, folderPath, projectTree } from "../lib/projectTree";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { FolderIcon } from "./icons";
@@ -10,25 +10,32 @@ import { FolderIcon } from "./icons";
 /**
  * Pick one folder to move something into: the keyboard and touch way to do what
  * dragging onto a folder does. `allowTop` offers the top of Projects (for folders);
- * `exclude` leaves out folders it cannot go into.
+ * `exclude` leaves out folders it cannot go into. `topLevelOnly` (for files)
+ * lists only top-level projects, since files are never put in a folder inside one.
  */
 export function ChooseFolderDialog({
   title,
   allowTop,
   exclude,
+  topLevelOnly = false,
   onChoose,
   onClose,
 }: {
   title: string;
   allowTop: boolean;
   exclude: Set<number>;
+  topLevelOnly?: boolean;
   onChoose: (target: { id: number | null; name: string }) => void;
   onClose: () => void;
 }) {
   const all = useMyProjects();
   const [choice, setChoice] = useState<string>("");
   const projects = all.data?.items ?? [];
-  const rows = projectTree(projects).filter(({ project }) => !exclude.has(project.id));
+  const rows = (
+    topLevelOnly
+      ? addableProjects(projects).map((project) => ({ project, depth: 0 }))
+      : projectTree(projects)
+  ).filter(({ project }) => !exclude.has(project.id));
 
   return (
     <Dialog title={title} onClose={onClose}>

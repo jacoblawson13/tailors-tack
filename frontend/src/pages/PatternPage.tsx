@@ -23,7 +23,7 @@ import { clearOpenAtStart, markOpenAtStart, shouldOpenAtStart } from "../lib/rea
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { PdfViewer } from "../components/PdfViewer";
 import { PrintDialog } from "../components/PrintDialog";
-import { ProjectsPanel } from "../components/ProjectsPanel";
+import { ProjectSizeBar } from "../components/ProjectSizeBar";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 
 function readId(raw: string | undefined): number | null {
@@ -222,6 +222,7 @@ function Pattern({ id }: { id: number }) {
             <KindBadge kind={pattern.data.kind} kindName={pattern.data.kind_name} />
             {pattern.data.designer ? `by ${pattern.data.designer}` : "Designer not listed"}
           </p>
+          <ProjectSizeBar patternId={id} title={pattern.data.title} />
         </div>
         {online && (
           <div className="flex flex-wrap gap-2">
@@ -302,10 +303,11 @@ function Pattern({ id }: { id: number }) {
           Could not save this pattern for offline reading. It remains readable while open.
         </p>
       )}
-      <div className="min-w-0 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3">
-        {online && <DesignerTagsEditor pattern={pattern.data} />}
-        <ProjectsPanel patternId={id} title={pattern.data.title} />
-      </div>
+      {online && (
+        <div className="min-w-0 xl:max-w-[50%]">
+          <DesignerTagsEditor pattern={pattern.data} />
+        </div>
+      )}
       <div className="mt-4">
         {file.isPending ? (
           <p role="status" className="text-muted">

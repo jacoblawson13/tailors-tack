@@ -16,7 +16,6 @@ import { Alert } from "./Alert";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
 import { Button } from "./Button";
 import { ConfirmPanel } from "./ConfirmPanel";
-import { EditSizeDialog } from "./EditSizeDialog";
 import { FieldError, fieldClasses } from "./TextField";
 
 /** What she is doing in the notes. Every step but browsing belongs to one page. */
@@ -76,8 +75,6 @@ export function NotesColumns({
     null,
   );
   const [assigning, setAssigning] = useState(false);
-  const [sizeProjectId, setSizeProjectId] = useState<number | null>(null);
-  const [sizeMessage, setSizeMessage] = useState("");
   const [chosenTab, setChosenTab] = useState<Tab | null>(null);
   // Turning Edit notes off (or going offline) drops a half-finished step.
   const [couldEdit, setCouldEdit] = useState(canEdit);
@@ -90,7 +87,7 @@ export function NotesColumns({
   const shownPage = mode.kind === "browsing" ? currentPage : mode.pageNumber;
 
   const pattern = usePattern(patternId);
-  const [selectedProjectId, selectProject] = useSelectedProjectId();
+  const [selectedProjectId] = useSelectedProjectId();
   const projects = useProjects(patternId);
   const projectList = projects.data?.items ?? [];
   const project = projectList.find((p) => p.id === selectedProjectId) ?? projectList[0] ?? null;
@@ -291,44 +288,6 @@ export function NotesColumns({
           </h2>
           <span className="ml-auto shrink-0 text-xs text-muted">Page {pageLabel}</span>
         </div>
-        {project && (
-          <>
-            {/* Only worth a picker when the pattern is in more than one project. */}
-            {projectList.length > 1 && (
-              <ProjectPicker
-                projects={projectList}
-                selectedId={project.id}
-                onSelect={(projectId) => {
-                  selectProject(projectId);
-                  setSizeMessage("");
-                }}
-              />
-            )}
-            <div className="mt-2 mb-2 flex flex-wrap items-center gap-2 text-sm">
-              <p>
-                Size: <strong>{project.size ?? "Not recorded"}</strong>
-              </p>
-              {online && (
-                <Button
-                  variant="secondary"
-                  className="!min-h-9 !px-2 text-xs"
-                  aria-label="Change size"
-                  onClick={() => {
-                    setSizeMessage("");
-                    setSizeProjectId(project.id);
-                  }}
-                >
-                  Change
-                </Button>
-              )}
-              {sizeMessage && (
-                <p role="status" className="w-full">
-                  {sizeMessage}
-                </p>
-              )}
-            </div>
-          </>
-        )}
         {stillOnPage("project")}
         {statusLine("project")}
         <div className="mt-2">
@@ -432,22 +391,6 @@ export function NotesColumns({
         {!online && <p className="mt-4 text-sm text-muted">Notes are read-only while offline.</p>}
       </aside>
 
-      {sizeProjectId !== null && projectList.find((p) => p.id === sizeProjectId) && (
-        <EditSizeDialog
-          projectId={sizeProjectId}
-          projectName={projectList.find((p) => p.id === sizeProjectId)?.name ?? "Project"}
-          patternId={patternId}
-          patternTitle={pattern.data?.title ?? "this pattern"}
-          size={projectList.find((p) => p.id === sizeProjectId)?.size ?? null}
-          onClose={() => {
-            setSizeProjectId(null);
-          }}
-          onSaved={(message) => {
-            setSizeProjectId(null);
-            setSizeMessage(message);
-          }}
-        />
-      )}
       {assigning && (
         <AssignProjectsDialog
           patternId={patternId}
@@ -462,40 +405,6 @@ export function NotesColumns({
           }}
         />
       )}
-    </div>
-  );
-}
-
-/** Switch which project's notes the left column shows. */
-function ProjectPicker({
-  projects,
-  selectedId,
-  onSelect,
-}: {
-  projects: { id: number; name: string }[];
-  selectedId: number;
-  onSelect: (projectId: number) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="mt-2">
-      <label htmlFor={id} className="block text-sm font-medium">
-        Project
-      </label>
-      <select
-        id={id}
-        value={selectedId}
-        onChange={(event) => {
-          onSelect(Number(event.target.value));
-        }}
-        className={`mt-1 min-h-11 ${fieldClasses(undefined)}`}
-      >
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

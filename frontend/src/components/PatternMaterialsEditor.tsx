@@ -24,12 +24,15 @@ export function PatternMaterialsEditor({
   projectName,
   materialNotes,
   materials,
+  className = "mt-3 rounded-xl border border-line bg-white p-3 text-sm",
 }: {
   patternId: number;
   projectId: number;
   projectName: string;
   materialNotes: string;
   materials: Material[];
+  /** The box around it; the file page shows it as a plain row instead. */
+  className?: string;
 }) {
   const notesId = useId();
   const [notes, setNotes] = useState(materialNotes);
@@ -48,10 +51,7 @@ export function PatternMaterialsEditor({
   }
 
   return (
-    <section
-      aria-label={`Materials for ${projectName}`}
-      className="mt-3 rounded-xl border border-line bg-white p-3 text-sm"
-    >
+    <section aria-label={`Materials for ${projectName}`} className={className}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="font-semibold">Materials</h4>
         {online && !editing && (

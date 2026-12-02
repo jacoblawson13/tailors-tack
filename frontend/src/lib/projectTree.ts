@@ -60,3 +60,15 @@ export function folderPath(projects: readonly OwnProject[], project: OwnProject)
   }
   return names.join(" › ");
 }
+
+/**
+ * The projects a file can be added to: only top-level projects, never a folder
+ * inside one (Jacob, 2026-12-02), alphabetically. `keep` names folders to list
+ * anyway, such as one the file is already in, so it can still be taken out.
+ */
+export function addableProjects(
+  projects: readonly OwnProject[],
+  keep: ReadonlySet<number> = new Set(),
+): OwnProject[] {
+  return projects.filter((p) => p.parent_id === null || keep.has(p.id)).sort(byName);
+}
