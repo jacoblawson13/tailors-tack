@@ -32,7 +32,11 @@ def _reads(service: ProjectService, user: User, projects: list[Project]) -> list
     counts = service.counts(user, projects)
     return [
         ProjectRead.from_project(
-            p, pattern_count=counts[p.id].patterns, folder_count=counts[p.id].folders
+            p,
+            pattern_count=counts[p.id].patterns,
+            folder_count=counts[p.id].folders,
+            steps_done=counts[p.id].steps_done,
+            steps_total=counts[p.id].steps_total,
         )
         for p in projects
     ]
@@ -42,7 +46,11 @@ def _detail(service: ProjectService, user: User, project: Project) -> ProjectDet
     counts = service.counts(user, [project])[project.id]
     return ProjectDetailRead(
         **ProjectRead.from_project(
-            project, pattern_count=counts.patterns, folder_count=counts.folders
+            project,
+            pattern_count=counts.patterns,
+            folder_count=counts.folders,
+            steps_done=counts.steps_done,
+            steps_total=counts.steps_total,
         ).model_dump(),
         path=[ProjectCrumb.model_validate(p) for p in service.path(user, project)],
     )

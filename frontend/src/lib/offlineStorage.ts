@@ -1,4 +1,5 @@
 import type {
+  ChecklistStep,
   FiledPattern,
   Note,
   OwnProject,
@@ -52,6 +53,8 @@ export interface SavedProject {
   project: ProjectDetail;
   folders: OwnProject[];
   files: FiledPattern[];
+  /** Missing on downloads saved before checklists: shown as "reconnect to see it". */
+  steps?: ChecklistStep[];
   savedAt: string;
 }
 

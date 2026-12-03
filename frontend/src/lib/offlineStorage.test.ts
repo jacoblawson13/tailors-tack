@@ -474,6 +474,8 @@ function savedProject(ownerId: number, projectId: number, chosenId: number): Sav
       parent_id: projectId === chosenId ? null : chosenId,
       pattern_count: 1,
       folder_count: 0,
+      steps_done: 0,
+      steps_total: 0,
       available_offline: true,
       created_at: "2026-10-01T12:00:00Z",
       deleted_at: null,

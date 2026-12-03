@@ -6,6 +6,7 @@ import { Breadcrumbs } from "../components/Breadcrumbs";
 import { FolderTile } from "../components/FolderTile";
 import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternTile } from "../components/PatternTile";
+import { SavedChecklist } from "../components/ProjectChecklist";
 
 /**
  * Projects while offline: only the projects she made available offline, read-only,
@@ -98,6 +99,7 @@ export function OfflineProjectFolder({ id }: { id: number }) {
       <p role="status" className="mt-2 text-sm text-muted">
         Downloaded {new Date(record.savedAt).toLocaleString()}. Changes need a connection.
       </p>
+      <SavedChecklist steps={record.steps} />
       {folders.length === 0 && files.length === 0 && (
         <p className="mt-6 text-muted">This project was empty when it was downloaded.</p>
       )}

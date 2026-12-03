@@ -10,7 +10,14 @@ import { onlineManager } from "@tanstack/react-query";
 import type { User } from "../api/client";
 import { resetDownloadProgress } from "../api/offlineDownloads";
 import { OfflineBadge } from "../components/OfflineBadge";
-import { fake, seedFiled, seedOwnProject, seedPatterns, seedUser } from "../test/handlers";
+import {
+  fake,
+  seedFiled,
+  seedOwnProject,
+  seedPatterns,
+  seedSteps,
+  seedUser,
+} from "../test/handlers";
 import { device, resetDevice } from "../test/memoryOfflineStorage";
 import { renderRoute } from "../test/render";
 
@@ -201,6 +208,35 @@ describe("Projects while offline", () => {
     const inside = screen.getByRole("list", { name: "Files" });
     expect(within(inside).getByText("Size 16")).toBeVisible();
     expect(within(inside).getByRole("img", { name: "Downloaded" })).toBeVisible();
+  });
+
+  it("shows a downloaded project's checklist read-only, with what was done", async () => {
+    const owner = seedUser();
+    const kept = seedOwnProject(owner.id, { name: "Winter coat" });
+    seedSteps(kept.id, [{ text: "Cut the fabric", done: true }, "Sew"]);
+    renderRoute("/projects");
+    await chooseFromMenu("More for Winter coat", "Make available offline");
+    await screen.findByRole("img", { name: "Downloaded" });
+    device.user = owner;
+    online = false;
+    window.dispatchEvent(new Event("offline"));
+
+    await screen.findByText(/Showing the projects downloaded to this device/);
+    const folders = await screen.findByRole("list", { name: "Folders" });
+    expect(within(folders).getByText("1 of 2 steps done")).toBeVisible();
+    await userEvent.setup().click(within(folders).getByRole("link", { name: /Winter coat/ }));
+
+    const checklist = await screen.findByRole("region", { name: "Checklist" });
+    expect(within(checklist).getByText(/1 of 2 steps done/)).toBeVisible();
+    expect(within(checklist).getByText(/Ticking steps needs a connection/)).toBeVisible();
+    const steps = within(within(checklist).getByRole("list", { name: "Steps" })).getAllByRole(
+      "listitem",
+    );
+    expect(steps.map((step) => step.textContent)).toEqual([
+      "✓Cut the fabric, done",
+      "○Sew, not done",
+    ]);
+    expect(within(checklist).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("says how to download one when nothing is on this device", async () => {

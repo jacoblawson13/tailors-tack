@@ -5,6 +5,7 @@ import type { OwnProject } from "../api/client";
 import { isOurDrag, readDrag, startDrag, type DragItem } from "../lib/dragData";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
 import { FolderIcon } from "./icons";
+import { stepsLabel } from "./ProjectChecklist";
 
 /** "2 patterns · 1 folder": what is directly inside a project. */
 export function contentsLabel(project: OwnProject): string {
@@ -97,6 +98,12 @@ export function FolderTile({
             {badge}
           </span>
           <span className="block text-sm text-muted">{contentsLabel(project)}</span>
+          {/* Left out for a project with no steps, and for downloads saved before checklists. */}
+          {project.steps_total > 0 && (
+            <span className="block text-sm text-muted">
+              {stepsLabel(project.steps_done, project.steps_total)}
+            </span>
+          )}
         </span>
       </Link>
       {target.over && <span className="sr-only">Drop to put it in {project.name}</span>}

@@ -1,6 +1,6 @@
-# Pattern Clipper — Acceptance Tests: Project Lifecycle Checklist (DRAFT)
+# Pattern Clipper — Acceptance Tests: Project Lifecycle Checklist
 
-**Draft, not agreed.** These tests describe the team's proposed design in DECISIONS.md ("2026-12-03 — Project lifecycle checklist: questions before building"). They are written so building can start once the product owner answers follow-ups 45 to 55. Any test marked *(assumption)* is rewritten or removed if her answer differs. The backlog number is not settled; **12** is used below as a placeholder.
+**Built on the team's default design, not yet agreed with the product owner.** Franklin chose on 2026-12-03 to build it before her answers (DECISIONS.md, "2026-12-03 — Project lifecycle checklist (built on the default design)"). Any test marked *(assumption)* is rewritten or removed if her answers to follow-ups 45 to 55 differ. The backlog number is not settled; **12** is used below as a placeholder.
 
 ## Test Setup
 

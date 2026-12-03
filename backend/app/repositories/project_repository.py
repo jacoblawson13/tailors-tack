@@ -24,10 +24,13 @@ class ProjectPage:
 
 @dataclass(frozen=True)
 class ProjectCounts:
-    """What a folder tile shows: how many patterns and folders are directly inside."""
+    """What a folder tile shows: how many patterns and folders are directly inside,
+    and (filled in by the service) how many checklist steps are done."""
 
     patterns: int = 0
     folders: int = 0
+    steps_done: int = 0
+    steps_total: int = 0
 
 
 @dataclass(frozen=True)
