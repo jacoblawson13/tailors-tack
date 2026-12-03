@@ -1624,7 +1624,16 @@ export function useSetStepDone() {
 /** Put a step at a 1-based position; the others close up around it. */
 export function useMoveStep() {
   const refresh = useRefreshProjects();
+  const queryClient = useQueryClient();
   return useMutation({
+    // Show the new order at once, so a dragged step stays where she dropped it;
+    // the refresh afterwards puts back the server's order, including after a failure.
+    onMutate: async ({ projectId, stepId, position }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.checklist(projectId) });
+      queryClient.setQueryData<ChecklistStep[]>(queryKeys.checklist(projectId), (steps) =>
+        steps === undefined ? steps : moveStepTo(steps, stepId, position),
+      );
+    },
     mutationFn: async ({
       projectId,
       stepId,
@@ -1640,8 +1649,25 @@ export function useMoveStep() {
           body: { position },
         }),
       ),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
+}
+
+/**
+ * The steps with one put at a 1-based position and the others closed up around it,
+ * numbered again from 1. The same rule as the server's: a position past the end puts
+ * it last.
+ */
+export function moveStepTo(
+  steps: ChecklistStep[],
+  stepId: number,
+  position: number,
+): ChecklistStep[] {
+  const moving = steps.find((step) => step.id === stepId);
+  if (moving === undefined) return steps;
+  const others = steps.filter((step) => step.id !== stepId);
+  others.splice(Math.min(Math.max(position, 1), others.length + 1) - 1, 0, moving);
+  return others.map((step, index) => ({ ...step, position: index + 1 }));
 }
 
 /** Take a step off the checklist. */

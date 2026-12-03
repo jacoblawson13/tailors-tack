@@ -1275,3 +1275,15 @@ Backlog item brought by Franklin (2026-12-03): "Project Lifecycle Checklist – 
 - **Rename, Move up, Move down and Remove are in each step's ⋯ menu,** like every other item in Projects, so the list stays one tidy line per step. Move up is left out on the first step, Move down on the last. `POST …/move` with a position past the end puts the step last rather than answering an error.
 - **The checklist sits on the project's page above its folders and files.** A tile shows "3 of 9 steps done" under what it holds, and shows nothing for a project with no steps. `steps_done` and `steps_total` are counted on every read of a project, never stored.
 - **Offline, a downloaded project keeps its checklist, read-only** (✓ or ○ beside each step, and "Ticking steps needs a connection"). Downloads saved before this change say to reconnect to see it.
+
+## 2026-12-03 — Checklist folds away and steps drag into order
+
+Jacob asked (2026-12-03) for the project checklist to be collapsible, "so you can get it out of the way", and for steps to be draggable to change their order more easily.
+
+**Folding reuses the existing `Disclosure` section** (the one Designer Tags uses on the file page): the heading is the button, and "3 of 9 steps done" shows beside it while folded. It starts open, so nobody misses the checklist, and each project's choice is remembered in this browser (`localStorage`, key `tailors-tack:project-checklist-open:<id>`). Alternative: start folded, or one choice for every project. Not taken: an open default shows the feature, and a project she is in the middle of may want it open while finished ones are folded. Alternative: save the choice on the account so every device shares it. Not taken: it is a view preference, like the other folding sections, and needs no backend change.
+
+**Dragging is built on pointer events, with no new library.** Each step has a ⠿ handle on its left; dragging it moves the row with the pointer while the others slide to make room, and letting go saves the new position with the existing `POST …/checklist-steps/{id}/move`. Only the handle starts a drag (`touch-action: none` on it), so tapping a step's words still ticks it and scrolling on the iPad doesn't pick up a step. Alternative: a drag-and-drop library (dnd-kit or similar). Not taken: the stack contract asks before adding dependencies, and one vertical list is small enough to do by hand. Alternative: HTML5 `draggable`. Not taken: it gives no live "make room" preview, and touch support on iPad Safari is less dependable than pointer events.
+
+**Keyboard:** the handle is a button; the up and down arrow keys on it move the step one place, and a screen-reader description says so. Move up and Move down stay in the ⋯ menu too.
+
+**A move shows at once** (`useMoveStep` now updates the cached list before the server answers, using `moveStepTo`, the same rule as the server) and the list is reloaded afterwards, which puts it back if the move failed; a message says so.
