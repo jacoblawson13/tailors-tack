@@ -1119,7 +1119,9 @@ export const handlers: RequestHandler[] = [
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     const pageNumber = url.searchParams.get("page_number");
     const projectId = url.searchParams.get("project_id");
-    if (projectId !== null && !ownProject(pattern.id, projectId)) return projectNotFound(projectId);
+    // Like the API, accept one of her projects (or an older per-pattern project).
+    if (projectId !== null && !ownProject(pattern.id, projectId) && !myProject(user, projectId))
+      return projectNotFound(projectId);
     const notes = fake.notes
       .filter(
         (n) =>

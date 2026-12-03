@@ -1287,3 +1287,20 @@ Jacob asked (2026-12-03) for the project checklist to be collapsible, "so you ca
 **Keyboard:** the handle is a button; the up and down arrow keys on it move the step one place, and a screen-reader description says so. Move up and Move down stay in the ⋯ menu too.
 
 **A move shows at once** (`useMoveStep` now updates the cached list before the server answers, using `moveStepTo`, the same rule as the server) and the list is reloaded afterwards, which puts it back if the move failed; a message says so.
+
+## 2026-12-03 — Fix red CI after the project export (SCRUM-32)
+
+CI on main failed after PR #59 at ESLint, so the tests never ran there; run locally they showed two more failures. Fixed together on one branch.
+
+**`zip.test.ts` runs in jsdom.** It asked for the `node` test environment, but the shared `test_setup.ts` patches `Element.prototype`, which Node lacks. The setup already swaps in Node's `Blob`, which is what the ZIP test needs, so the pragma was removed. Alternative: guard the setup (`if (typeof Element !== "undefined")`). Not taken: it would let one file quietly run with a different setup from the other 59.
+
+**Long names are cut by grapheme** (`Intl.Segmenter`) in export file names, as the lint rule suggests. Alternative: `Array.from(name)`, which silences the rule with the old behaviour. Not taken: it can still split an emoji or an accented letter made of two code points in half.
+
+**`?? []` removed** on `clip.strokes_snapshot` and `filed.materials`: the backend schemas declare both as lists that are always sent, and the generated types agree.
+
+**`exportProject` is tested against the MSW fake API**, with only PDF.js (the existing `fakePdf`) and the canvas drawing surface (jsdom has none) replaced. The fake's notes list was corrected to accept the user's projects as `project_id`, as the real API has since projects stopped belonging to one pattern.
+
+**Security bumps** to the first fixed versions or newer: certifi, opentelemetry-api (pulled in by FastAPI) and react-router (`^8.5.3`). The advisories were checked on PyPI and with `pnpm audit`.
+
+**Render.** The "build failed for tailorstack" email (exit status 2) was the frontend build's `tsc` error on `Promise.withResolvers` at the PR #59 merge, already fixed by 9afd973. The "server failure on tailors-tac-api" email is dated 2026-11-30, before migrations 0024 and 0025 existed; both were also checked on PostgreSQL 16 with nested, offline and deleted folders and whiteboard clips, upgrading, downgrading and upgrading again. The cause of the 2026-11-30 exit is not known from here; Render's logs for that date would show it.
+

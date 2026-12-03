@@ -20,8 +20,11 @@ async function allItems<T>(read: (page: number) => Promise<ResultPage<T>>): Prom
 
 function safeStem(name: string, fallback: string): string {
   const cleaned = name.normalize("NFC").replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]/gu, "_");
+  // Cut by grapheme (what a person sees as one character) so an emoji or accented
+  // letter is never split in half.
+  const graphemes = Array.from(new Intl.Segmenter().segment(cleaned), (part) => part.segment);
   const stem =
-    [...cleaned]
+    graphemes
       .slice(0, 56)
       .join("")
       .replace(/^[. ]+|[. ]+$/g, "") || fallback;
@@ -49,7 +52,9 @@ async function clipImage(
   const cropHeight = page.height * clip.height;
   const canvas = document.createElement("canvas");
   const task = page.render(canvas, (900 * cropWidth) / Math.max(cropWidth, cropHeight), clip);
-  const cancel = () => task.cancel();
+  const cancel = () => {
+    task.cancel();
+  };
   signal.addEventListener("abort", cancel, { once: true });
   try {
     await task.promise;
@@ -62,7 +67,7 @@ async function clipImage(
     context.translate(-clip.x * page.width, -clip.y * page.height);
     context.lineCap = "round";
     context.lineJoin = "round";
-    for (const line of clip.strokes_snapshot ?? []) {
+    for (const line of clip.strokes_snapshot) {
       const [[x = 0, y = 0] = [], ...rest] = line.points;
       if (line.points.length === 0) continue;
       context.beginPath();
@@ -162,7 +167,7 @@ export async function exportProject(projectId: number, signal: AbortSignal) {
     entries.set(pdfEntry, pdf);
     summary.push(filed.pattern_title, `File: ${pdfEntry}`);
     if (filed.size) summary.push(`Size: ${filed.size}`);
-    for (const material of filed.materials ?? []) {
+    for (const material of filed.materials) {
       const quantity = [material.quantity, material.unit].filter(Boolean).join(" ");
       summary.push(`Material: ${material.name}${quantity ? ` (${quantity})` : ""}`);
     }
