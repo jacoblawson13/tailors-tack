@@ -1,4 +1,11 @@
-import { useId, useRef, useState, type SubmitEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type SubmitEvent,
+} from "react";
 
 import { errorMessage, type ChecklistStep } from "../api/client";
 import {
@@ -11,6 +18,7 @@ import {
 } from "../api/queries";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
 import { Button } from "./Button";
+import { Disclosure } from "./Disclosure";
 import { OutcomeLine } from "./Outcome";
 import { TextField } from "./TextField";
 import type { Outcome } from "../lib/useFolderDrop";
@@ -31,20 +39,36 @@ export function stepTextError(text: string): string {
   return "";
 }
 
-/** A project's checklist: tick steps off, add, rename, reorder and remove them. */
+/** Where this browser remembers whether a project's checklist was left folded. */
+export function checklistOpenKey(projectId: number): string {
+  return `tailors-tack:project-checklist-open:${String(projectId)}`;
+}
+
+/**
+ * A project's checklist: tick steps off, add, rename, reorder (drag, keyboard or ⋯ menu)
+ * and remove them. It folds away under its heading and says how far along it is while
+ * folded.
+ */
 export function ProjectChecklist({ projectId }: { projectId: number }) {
   const checklist = useChecklist(projectId);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const outcomeRef = useRef<HTMLParagraphElement>(null);
+  const report = (next: Outcome | null, focus?: boolean) => {
+    setOutcome(next);
+    if (focus) outcomeRef.current?.focus();
+  };
 
   let body;
+  let summary: string;
   if (checklist.isPending) {
+    summary = "Loading…";
     body = (
       <p role="status" className="mt-2 text-muted">
         Loading the checklist…
       </p>
     );
   } else if (checklist.isError) {
+    summary = "Couldn’t load the checklist.";
     body = (
       <div role="alert" className="mt-2 space-y-3">
         <p>We couldn’t load the checklist. {errorMessage(checklist.error)}</p>
@@ -60,45 +84,203 @@ export function ProjectChecklist({ projectId }: { projectId: number }) {
   } else {
     const steps = checklist.data;
     const done = steps.filter((step) => step.done).length;
+    summary = steps.length === 0 ? "No steps yet." : stepsLabel(done, steps.length);
     body = (
       <>
-        <p className="mt-1 text-sm text-muted">
-          {steps.length === 0 ? "No steps yet." : stepsLabel(done, steps.length)}
-        </p>
-        {steps.length > 0 && (
-          <ol aria-label="Steps" className="mt-3 space-y-1">
-            {steps.map((step, index) => (
-              <StepRow
-                key={step.id}
-                projectId={projectId}
-                step={step}
-                index={index}
-                count={steps.length}
-                onOutcome={(next, focus) => {
-                  setOutcome(next);
-                  if (focus) outcomeRef.current?.focus();
-                }}
-              />
-            ))}
-          </ol>
-        )}
+        <p className="mt-2 text-sm text-muted">{summary}</p>
+        {steps.length > 0 && <StepList projectId={projectId} steps={steps} onOutcome={report} />}
         <AddStepForm projectId={projectId} onOutcome={setOutcome} />
       </>
     );
   }
 
   return (
-    <section
-      aria-labelledby={`checklist-${String(projectId)}`}
-      className="mt-6 rounded-card border border-line bg-white p-4 shadow-card"
+    <Disclosure
+      title="Checklist"
+      summary={summary}
+      storageKey={checklistOpenKey(projectId)}
+      defaultOpen
+      className="mt-6 shadow-card"
     >
-      <h2 id={`checklist-${String(projectId)}`} className="text-lg font-semibold">
-        Checklist
-      </h2>
       {body}
       <OutcomeLine ref={outcomeRef} outcome={outcome} />
-    </section>
+    </Disclosure>
   );
+}
+
+/** A step being dragged: where it started, where it would land, and how far it has moved. */
+interface Drag {
+  stepId: number;
+  from: number;
+  over: number;
+  offset: number;
+  /** How far the steps it passes slide to make room: its height plus the gap. */
+  room: number;
+}
+
+/** Measured when a drag starts, so moving the pointer does not measure the page again. */
+interface DragStart {
+  pointerId: number;
+  startY: number;
+  /** The middle of each row, top to bottom, as the drag started. */
+  middles: number[];
+}
+
+/** Which slot a dragged row would land in: how many of the other rows its middle is past. */
+export function landingIndex(middles: number[], from: number, offset: number): number {
+  const centre = (middles[from] ?? 0) + offset;
+  return middles.filter((middle, index) => index !== from && middle < centre).length;
+}
+
+/** How far row `index` slides while row `from` is dragged over slot `over`. */
+export function slideFor(index: number, from: number, over: number, room: number): number {
+  if (from < index && index <= over) return -room;
+  if (over <= index && index < from) return room;
+  return 0;
+}
+
+/** The steps, which she can drag into a new order by their handles. */
+function StepList({
+  projectId,
+  steps,
+  onOutcome,
+}: {
+  projectId: number;
+  steps: ChecklistStep[];
+  onOutcome: (outcome: Outcome | null, focus?: boolean) => void;
+}) {
+  const listRef = useRef<HTMLOListElement>(null);
+  const start = useRef<DragStart | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const hintId = useId();
+  const move = useMoveStep();
+
+  const moveTo = (step: ChecklistStep, position: number) => {
+    onOutcome(null);
+    move.mutate(
+      { projectId, stepId: step.id, position },
+      {
+        onSuccess: () => {
+          onOutcome({ ok: true, text: `Moved “${step.text}” to step ${String(position)}.` });
+        },
+        onError: (error) => {
+          onOutcome({ ok: false, text: `Couldn’t move “${step.text}”. ${errorMessage(error)}` });
+        },
+      },
+    );
+  };
+
+  const grab = (index: number, step: ChecklistStep) => (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || listRef.current === null) return;
+    event.preventDefault();
+    const rows = Array.from(listRef.current.children) as HTMLElement[];
+    const boxes = rows.map((row) => row.getBoundingClientRect());
+    const here = boxes[index];
+    const next = boxes[index + 1] ?? boxes[index - 1];
+    const gap = here && next ? Math.abs(next.top - here.top) - here.height : 0;
+    start.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      middles: boxes.map((box) => box.top + box.height / 2),
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Not every browser (or test DOM) can capture; moves still reach the handle.
+    }
+    onOutcome(null);
+    setDrag({
+      stepId: step.id,
+      from: index,
+      over: index,
+      offset: 0,
+      room: (here?.height ?? 0) + Math.max(gap, 0),
+    });
+  };
+
+  const follow = (event: PointerEvent<HTMLElement>) => {
+    const began = start.current;
+    if (began === null || drag === null || event.pointerId !== began.pointerId) return;
+    const offset = event.clientY - began.startY;
+    setDrag({ ...drag, offset, over: landingIndex(began.middles, drag.from, offset) });
+  };
+
+  const drop = (step: ChecklistStep) => (event: PointerEvent<HTMLElement>) => {
+    const began = start.current;
+    if (began === null || drag === null || event.pointerId !== began.pointerId) return;
+    start.current = null;
+    setDrag(null);
+    if (drag.over !== drag.from) moveTo(step, drag.over + 1);
+  };
+
+  const cancel = () => {
+    start.current = null;
+    setDrag(null);
+  };
+
+  const nudge = (index: number, step: ChecklistStep) => (event: KeyboardEvent) => {
+    if (event.key === "ArrowUp" && index > 0) {
+      event.preventDefault();
+      moveTo(step, index);
+    } else if (event.key === "ArrowDown" && index < steps.length - 1) {
+      event.preventDefault();
+      moveTo(step, index + 2);
+    }
+  };
+
+  return (
+    <>
+      <p id={hintId} className="sr-only">
+        Drag a step by its handle, or press the up or down arrow on the handle, to change the order.
+      </p>
+      <ol
+        ref={listRef}
+        aria-label="Steps"
+        className={`mt-3 space-y-1 ${drag ? "select-none" : ""}`}
+      >
+        {steps.map((step, index) => {
+          const dragging = drag?.stepId === step.id;
+          const shift = drag
+            ? dragging
+              ? drag.offset
+              : slideFor(index, drag.from, drag.over, drag.room)
+            : 0;
+          return (
+            <StepRow
+              key={step.id}
+              projectId={projectId}
+              step={step}
+              index={index}
+              count={steps.length}
+              dragging={dragging}
+              shift={shift}
+              handle={{
+                hintId,
+                onPointerDown: grab(index, step),
+                onPointerMove: follow,
+                onPointerUp: drop(step),
+                onPointerCancel: cancel,
+                onKeyDown: nudge(index, step),
+              }}
+              onMove={(position) => {
+                moveTo(step, position);
+              }}
+              onOutcome={onOutcome}
+            />
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+interface HandleProps {
+  hintId: string;
+  onPointerDown: (event: PointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: PointerEvent<HTMLElement>) => void;
+  onPointerUp: (event: PointerEvent<HTMLElement>) => void;
+  onPointerCancel: () => void;
+  onKeyDown: (event: KeyboardEvent) => void;
 }
 
 function StepRow({
@@ -106,19 +288,27 @@ function StepRow({
   step,
   index,
   count,
+  dragging,
+  shift,
+  handle,
+  onMove,
   onOutcome,
 }: {
   projectId: number;
   step: ChecklistStep;
   index: number;
   count: number;
+  dragging: boolean;
+  /** How far the row is drawn from its place while a step is dragged, in pixels. */
+  shift: number;
+  handle: HandleProps;
+  onMove: (position: number) => void;
   onOutcome: (outcome: Outcome | null, focus?: boolean) => void;
 }) {
   const checkboxId = useId();
   const menu = useActionMenu();
   const [renaming, setRenaming] = useState(false);
   const setDone = useSetStepDone();
-  const move = useMoveStep();
   const remove = useRemoveStep();
 
   if (renaming) {
@@ -139,18 +329,6 @@ function StepRow({
   const failed = (what: string) => (error: Error) => {
     onOutcome({ ok: false, text: `Couldn’t ${what} “${step.text}”. ${errorMessage(error)}` });
   };
-  const moveTo = (position: number) => {
-    onOutcome(null);
-    move.mutate(
-      { projectId, stepId: step.id, position },
-      {
-        onSuccess: () => {
-          onOutcome({ ok: true, text: `Moved “${step.text}” to step ${String(position)}.` });
-        },
-        onError: failed("move"),
-      },
-    );
-  };
   const items: MenuItem[] = [
     {
       label: "Rename…",
@@ -164,7 +342,7 @@ function StepRow({
           {
             label: "Move up",
             onSelect: () => {
-              moveTo(index);
+              onMove(index);
             },
           },
         ]
@@ -174,7 +352,7 @@ function StepRow({
           {
             label: "Move down",
             onSelect: () => {
-              moveTo(index + 2);
+              onMove(index + 2);
             },
           },
         ]
@@ -197,7 +375,29 @@ function StepRow({
   ];
 
   return (
-    <li className="flex items-center gap-2 rounded-control px-1 hover:bg-wash">
+    <li
+      style={shift === 0 ? undefined : { transform: `translateY(${String(shift)}px)` }}
+      className={`relative flex items-center gap-2 rounded-control px-1 ${
+        dragging
+          ? "z-10 bg-white shadow-card ring-2 ring-sky"
+          : "transition-transform duration-150 hover:bg-wash"
+      }`}
+    >
+      <button
+        type="button"
+        aria-label={`Reorder ${step.text}`}
+        aria-describedby={handle.hintId}
+        onPointerDown={handle.onPointerDown}
+        onPointerMove={handle.onPointerMove}
+        onPointerUp={handle.onPointerUp}
+        onPointerCancel={handle.onPointerCancel}
+        onKeyDown={handle.onKeyDown}
+        className={`flex min-h-11 w-8 shrink-0 touch-none items-center justify-center rounded-control text-lg text-muted hover:bg-wash hover:text-navy ${
+          dragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
+      >
+        <span aria-hidden="true">⠿</span>
+      </button>
       <input
         id={checkboxId}
         type="checkbox"
