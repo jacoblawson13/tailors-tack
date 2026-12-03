@@ -52,14 +52,14 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
   await expect(
     page
       .getByRole("button", { name: "Dress fabric, page 1" })
-      .getByText("Yardage", { exact: true }),
+      .getByText("Tags: Yardage", { exact: true }),
   ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Dress fabric, page 1" }).click();
   await expect(
     page
       .getByRole("button", { name: "Dress fabric, page 1" })
-      .getByText("Yardage", { exact: true }),
+      .getByText("Tags: Yardage", { exact: true }),
   ).toBeVisible();
 
   await page.goto("/patterns?view=clips");
