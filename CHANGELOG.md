@@ -65,7 +65,12 @@
   - Text boxes, the notes box and the file picker share one look, with darker borders that are easier to see (3.5:1), a sky focus ring, and a thicker red border on an error.
   - Error messages have a red "!" icon and a soft red background; confirm panels are rounded white cards with a light shadow.
 
+### Security
+- Dependencies with published advisories are updated: certifi 2026.11.20 (GHSA-6q48-6c7w-9gw2), opentelemetry-api 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg), react-router 8.5.3 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj).
+
 ### Fixed
+- CI on main is green again after the project export (SCRUM-32): `projectExport.ts` passes ESLint (cuts long names by whole characters with `Intl.Segmenter`, and drops `?? []` on lists the API always sends), `src/lib/zip.test.ts` runs under jsdom like every other test instead of crashing in the shared setup, and new tests for `exportProject` bring frontend branch coverage back over the 85% gate.
+- The test API's notes list accepts one of her projects as `project_id`, as the real API does.
 - Drawings now show in clips. A clip made over lines drawn on the PDF keeps a copy of those lines, on the whiteboard, in the clip sidebar and in the library's Clips view. The copy is taken when the clip is made, so later drawing or erasing on the page leaves the clip as it was. Clips made before this fix show no drawings. Migration 0013 adds `clips.strokes_snapshot`, also returned on every clip by the API.
 - Notes sheet on iPad-sized screens: the reader toolbar no longer covers the sheet's Add buttons before the page is scrolled (found by CI after projects were added).
 - The clips whiteboard fetches every API page instead of silently omitting clips after the first 100.
