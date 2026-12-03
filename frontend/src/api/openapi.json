@@ -36,7 +36,7 @@
           "file": {
             "description": "One PDF, or one or more photos (JPG, PNG, HEIC) that become one PDF, a page per photo in the order sent. Up to 100 MB.",
             "items": {
-              "format": "binary",
+              "contentMediaType": "application/octet-stream",
               "type": "string"
             },
             "title": "File",
