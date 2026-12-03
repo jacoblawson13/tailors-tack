@@ -5,6 +5,8 @@ const project = (id: number, name: string): OwnProject => ({
   id,
   name,
   pattern_count: 0,
+  steps_done: 0,
+  steps_total: 0,
   available_offline: false,
   created_at: "2026-10-28T00:00:00Z",
   deleted_at: null,

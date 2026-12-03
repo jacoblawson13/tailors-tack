@@ -32,12 +32,15 @@ from app.models.project import (
 )
 from app.models.types import utc_now
 from app.models.user import User
+from app.repositories.checklist_repository import ChecklistRepository
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.project_repository import (
     FiledPage,
+    ProjectCounts,
     ProjectPage,
     ProjectRepository,
 )
+from app.services.checklist_service import add_starter_steps
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,7 @@ class ProjectService:
         self._db = db
         self._projects = ProjectRepository(db)
         self._patterns = PatternRepository(db)
+        self._steps = ChecklistRepository(db)
 
     def _require_pattern(self, owner: User, pattern_id: int) -> None:
         """Someone else's pattern, or one in Recently Deleted, is reported as not found."""
@@ -70,6 +74,7 @@ class ProjectService:
     def create(self, owner: User, *, name: str) -> Project:
         """Any number of projects, even with the same name (AT-7.2)."""
         project = self._projects.add(Project(owner_id=owner.id, name=name))
+        add_starter_steps(self._steps, project.id)
         self._db.commit()
         return project
 
@@ -92,8 +97,19 @@ class ProjectService:
             available_offline=available_offline,
         )
 
-    def pattern_counts(self, owner: User, projects: Sequence[Project]) -> dict[int, int]:
-        return self._projects.pattern_counts(owner.id, [p.id for p in projects])
+    def counts(self, owner: User, projects: Sequence[Project]) -> dict[int, ProjectCounts]:
+        """What each tile shows, with how far along its checklist is. Never stored."""
+        ids = [p.id for p in projects]
+        patterns = self._projects.pattern_counts(owner.id, ids)
+        steps = self._steps.counts(ids)
+        return {
+            project_id: ProjectCounts(
+                patterns=patterns[project_id],
+                steps_done=steps[project_id].done,
+                steps_total=steps[project_id].total,
+            )
+            for project_id in ids
+        }
 
     def update(
         self,
@@ -329,6 +345,7 @@ class ProjectService:
         """Start a project from the pattern page: a new project holding this pattern."""
         self._require_pattern(owner, pattern_id)
         project = self._projects.add(Project(owner_id=owner.id, name=name))
+        add_starter_steps(self._steps, project.id)
         filed = self._projects.file(
             ProjectPattern(project_id=project.id, pattern_id=pattern_id, size=size)
         )

@@ -26,8 +26,16 @@ PageSize = Annotated[int, Query(ge=1, le=100)]
 
 
 def _reads(service: ProjectService, user: User, projects: list[Project]) -> list[ProjectRead]:
-    counts = service.pattern_counts(user, projects)
-    return [ProjectRead.from_project(p, pattern_count=counts[p.id]) for p in projects]
+    counts = service.counts(user, projects)
+    return [
+        ProjectRead.from_project(
+            p,
+            pattern_count=counts[p.id].patterns,
+            steps_done=counts[p.id].steps_done,
+            steps_total=counts[p.id].steps_total,
+        )
+        for p in projects
+    ]
 
 
 def _read(service: ProjectService, user: User, project: Project) -> ProjectRead:

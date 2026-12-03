@@ -9,6 +9,7 @@ import { http, HttpResponse, type RequestHandler } from "msw";
 import type { PatternKind } from "../lib/patternKind";
 
 import type {
+  ChecklistStep,
   Clip,
   ClipCreate,
   FiledPattern,
@@ -28,11 +29,29 @@ interface StoredUser extends User {
 }
 
 /** A project as stored: the counts in `OwnProject` are worked out on every read. */
-type StoredProject = Omit<OwnProject, "pattern_count" | "purge_at"> & {
+type StoredProject = Omit<
+  OwnProject,
+  "pattern_count" | "purge_at" | "steps_done" | "steps_total"
+> & {
   ownerId: number;
   legacyFabricPending?: string | null;
 };
 type StoredFiled = FiledPattern & { active: boolean };
+/** A checklist step as stored; `done` is worked out from `done_at` on every read. */
+type StoredStep = Omit<ChecklistStep, "done"> & { removed: boolean };
+
+/** What a new project starts with, as in the backend's checklist service. */
+export const STARTER_STEPS = [
+  "Wash and dry the fabric",
+  "Print and tape the pattern",
+  "Trace or cut my size",
+  "Make a test version",
+  "Adjust the fit",
+  "Cut the fabric",
+  "Sew",
+  "Finish seams and hem",
+  "Press",
+];
 
 interface FakeState {
   users: StoredUser[];
@@ -44,6 +63,8 @@ interface FakeState {
   ownProjects: StoredProject[];
   /** Patterns filed under those projects. */
   filed: StoredFiled[];
+  /** The steps on her projects' checklists. */
+  steps: StoredStep[];
   strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
@@ -59,6 +80,7 @@ export const fake: FakeState = {
   projects: [],
   ownProjects: [],
   filed: [],
+  steps: [],
   strokes: [],
   boardItems: new Map(),
   signedInUserId: null,
@@ -73,6 +95,7 @@ export function resetFake(): void {
   fake.projects = [];
   fake.ownProjects = [];
   fake.filed = [];
+  fake.steps = [];
   fake.strokes = [];
   fake.boardItems = new Map();
   fake.signedInUserId = null;
@@ -222,7 +245,9 @@ export function seedProject(patternId: number, changes: Partial<Project> = {}): 
 /** Add one of her projects on its own, with no patterns yet. Returns it. */
 export function seedOwnProject(
   ownerId: number,
-  changes: Partial<Omit<OwnProject, "pattern_count" | "purge_at">> = {},
+  changes: Partial<
+    Omit<OwnProject, "pattern_count" | "purge_at" | "steps_done" | "steps_total">
+  > = {},
 ): OwnProject {
   const project: StoredProject = {
     id: fake.nextId++,
@@ -366,6 +391,52 @@ function snapshotLines(patternId: number, box: ClipCreate): Clip["strokes_snapsh
 /** The fake PDF module never parses these bytes; they only need to arrive. */
 const FAKE_PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n%fake\n");
 
+/** Add steps to a project's checklist, in order. Returns them. */
+export function seedSteps(
+  projectId: number,
+  steps: (string | { text: string; done: boolean })[],
+): ChecklistStep[] {
+  const start = liveSteps(projectId).length;
+  return steps.map((entry, index) => {
+    const { text, done } = typeof entry === "string" ? { text: entry, done: false } : entry;
+    const step: StoredStep = {
+      id: fake.nextId++,
+      project_id: projectId,
+      text,
+      position: start + index + 1,
+      done_at: done ? "2026-11-01T12:00:00Z" : null,
+      created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
+      removed: false,
+    };
+    fake.steps.push(step);
+    return publicStep(step);
+  });
+}
+
+/** A project's current steps, in checklist order. */
+export const liveSteps = (projectId: number) =>
+  fake.steps
+    .filter((s) => s.project_id === projectId && !s.removed)
+    .sort((a, b) => a.position - b.position);
+
+function publicStep(step: StoredStep): ChecklistStep {
+  return {
+    id: step.id,
+    project_id: step.project_id,
+    text: step.text,
+    position: step.position,
+    done: step.done_at !== null,
+    done_at: step.done_at,
+    created_at: step.created_at,
+  };
+}
+
+function renumber(projectId: number, order: StoredStep[] = liveSteps(projectId)) {
+  order.forEach((step, index) => {
+    step.position = index + 1;
+  });
+}
+
 export const error = (status: number, code: string, detail: string) =>
   HttpResponse.json({ code, detail }, { status });
 
@@ -388,6 +459,8 @@ function publicOwnProject(project: StoredProject): OwnProject {
     pattern_count: fake.filed.filter(
       (f) => f.active && f.project_id === project.id && owner && ownPattern(owner, f.pattern_id),
     ).length,
+    steps_done: liveSteps(project.id).filter((s) => s.done_at !== null).length,
+    steps_total: liveSteps(project.id).length,
     available_offline: project.available_offline,
     created_at: project.created_at,
     deleted_at: project.deleted_at,
@@ -437,6 +510,16 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     deleted_at: pattern.deleted_at,
     purge_at: pattern.purge_at,
   };
+}
+
+/** One current step of one of her projects, or the error response to send instead. */
+function myStep(projectId: unknown, stepId: unknown): StoredStep | Response {
+  const user = currentUser();
+  if (!user) return notSignedIn();
+  const project = myProject(user, projectId);
+  if (!project) return projectNotFound(projectId);
+  const step = liveSteps(project.id).find((s) => s.id === Number(stepId));
+  return step ?? error(404, "step_not_found", `Step ${String(stepId)} does not exist.`);
 }
 
 function currentUser(): StoredUser | undefined {
@@ -1661,6 +1744,7 @@ export const handlers: RequestHandler[] = [
       deleted_at: null,
     };
     fake.ownProjects.push(project);
+    seedSteps(project.id, STARTER_STEPS);
     return HttpResponse.json(publicOwnProject(project), {
       status: 201,
       headers: { Location: `/api/v1/projects/${String(project.id)}` },
@@ -1729,5 +1813,85 @@ export const handlers: RequestHandler[] = [
         Location: `/api/v1/projects/${String(project.id)}/patterns/${String(pattern.id)}`,
       },
     });
+  }),
+  // --- A project's checklist --------------------------------------------------------
+
+  http.get(`${API}/projects/:id/checklist-steps`, ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const steps = liveSteps(project.id).map(publicStep);
+    return HttpResponse.json({
+      items: steps.slice((page - 1) * pageSize, page * pageSize),
+      total: steps.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/projects/:id/checklist-steps`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const { text } = (await request.json()) as { text: string };
+    if (!text.trim() || text.trim().length > 200)
+      return error(422, "validation_error", "body.text: String should have 1 to 200 characters");
+    const [step] = seedSteps(project.id, [text.trim()]);
+    return HttpResponse.json(step, {
+      status: 201,
+      headers: {
+        Location: `/api/v1/projects/${String(project.id)}/checklist-steps/${String(step?.id)}`,
+      },
+    });
+  }),
+
+  http.patch(`${API}/projects/:id/checklist-steps/:stepId`, async ({ params, request }) => {
+    const found = myStep(params.id, params.stepId);
+    if (found instanceof Response) return found;
+    const { text } = (await request.json()) as { text: string };
+    if (!text.trim() || text.trim().length > 200)
+      return error(422, "validation_error", "body.text: String should have 1 to 200 characters");
+    found.text = text.trim();
+    return HttpResponse.json(publicStep(found));
+  }),
+
+  http.post(`${API}/projects/:id/checklist-steps/:stepId/complete`, ({ params }) => {
+    const found = myStep(params.id, params.stepId);
+    if (found instanceof Response) return found;
+    if (found.done_at !== null)
+      return error(409, "step_already_done", `'${found.text}' is already done.`);
+    found.done_at = new Date().toISOString();
+    return HttpResponse.json(publicStep(found));
+  }),
+
+  http.post(`${API}/projects/:id/checklist-steps/:stepId/reopen`, ({ params }) => {
+    const found = myStep(params.id, params.stepId);
+    if (found instanceof Response) return found;
+    if (found.done_at === null) return error(409, "step_not_done", `'${found.text}' is not done.`);
+    found.done_at = null;
+    return HttpResponse.json(publicStep(found));
+  }),
+
+  http.post(`${API}/projects/:id/checklist-steps/:stepId/move`, async ({ params, request }) => {
+    const found = myStep(params.id, params.stepId);
+    if (found instanceof Response) return found;
+    const { position } = (await request.json()) as { position: number };
+    const others = liveSteps(found.project_id).filter((s) => s.id !== found.id);
+    others.splice(Math.min(position, others.length + 1) - 1, 0, found);
+    renumber(found.project_id, others);
+    return HttpResponse.json(publicStep(found));
+  }),
+
+  http.delete(`${API}/projects/:id/checklist-steps/:stepId`, ({ params }) => {
+    const found = myStep(params.id, params.stepId);
+    if (found instanceof Response) return found;
+    found.removed = true;
+    renumber(found.project_id);
+    return new HttpResponse(null, { status: 204 });
   }),
 ];

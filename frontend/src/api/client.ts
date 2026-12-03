@@ -21,6 +21,8 @@ export type ProjectDeleteResult = components["schemas"]["ProjectDeleteRead"];
 export type FiledPattern = components["schemas"]["FiledPatternRead"];
 export type FiledPatternPage = components["schemas"]["Page_FiledPatternRead_"];
 export type Material = components["schemas"]["MaterialRead"];
+/** One line on a project's checklist. `done` is worked out by the server from `done_at`. */
+export type ChecklistStep = components["schemas"]["ChecklistStepRead"];
 export type Stroke = components["schemas"]["StrokeRead"];
 export type StrokeCreate = components["schemas"]["StrokeCreate"];
 export type Whiteboard = components["schemas"]["WhiteboardDetail"];

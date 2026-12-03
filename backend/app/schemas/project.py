@@ -48,6 +48,9 @@ class ProjectRead(BaseModel):
     name: str
     # Patterns in her library (not Recently Deleted) filed under it.
     pattern_count: int
+    # Checklist steps ticked, and all steps she has not removed. Counted on every read.
+    steps_done: int
+    steps_total: int
     # She chose "Make available offline"; every device she signs in on downloads it.
     available_offline: bool
     created_at: datetime
@@ -56,11 +59,20 @@ class ProjectRead(BaseModel):
     purge_at: datetime | None
 
     @classmethod
-    def from_project(cls, project: Project, *, pattern_count: int) -> Self:
+    def from_project(
+        cls,
+        project: Project,
+        *,
+        pattern_count: int,
+        steps_done: int = 0,
+        steps_total: int = 0,
+    ) -> Self:
         return cls(
             id=project.id,
             name=project.name,
             pattern_count=pattern_count,
+            steps_done=steps_done,
+            steps_total=steps_total,
             available_offline=project.available_offline,
             created_at=project.created_at,
             deleted_at=project.deleted_at,

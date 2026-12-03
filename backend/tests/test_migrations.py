@@ -541,16 +541,63 @@ def test_restore_migration_brings_back_only_pdfs_deleted_with_their_project(
     engine.dispose()
 
 
-def test_remove_folders_migration_makes_every_folder_a_top_level_project(
+def test_checklist_migration_gives_every_existing_project_the_starter_steps(
     tmp_path: Path,
 ) -> None:
-    """0023 (Sprint 4 item 4): each folder becomes its own project, keeping its name,
-    its files with their sizes and materials, and its place in Recently Deleted. A
-    folder inside a project she made available offline stays available offline."""
-    url = f"sqlite:///{tmp_path / 'flatten.db'}"
+    """0023: projects made before the checklist, deleted or not, get the starter steps,
+    none done."""
+    url = f"sqlite:///{tmp_path / 'checklist.db'}"
     config = _alembic_config(url)
     engine = build_engine(url)
     command.upgrade(config, "0022")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, name, created_at, deleted_at) VALUES "
+                "(4, 1, 'Linen dress', '2026-01-01 00:00:00', NULL), "
+                "(5, 1, 'Old coat', '2026-01-01 00:00:00', '2026-11-30 00:00:00')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT project_id, position, text, done_at, removed_at "
+                "FROM project_checklist_steps ORDER BY project_id, position"
+            )
+        ).all()
+    for project_id in (4, 5):
+        mine = [r for r in rows if r.project_id == project_id]
+        assert [r.position for r in mine] == list(range(1, 10))
+        assert mine[0].text == "Wash and dry the fabric"
+        assert mine[-1].text == "Press"
+        assert all(r.done_at is None and r.removed_at is None for r in mine)
+
+    command.downgrade(config, "0022")
+    with engine.connect() as connection:
+        assert "project_checklist_steps" not in inspect(connection).get_table_names()
+    engine.dispose()
+
+
+def test_remove_folders_migration_makes_every_folder_a_top_level_project(
+    tmp_path: Path,
+) -> None:
+    """0024 (Sprint 4 item 4): each folder becomes its own project, keeping its name,
+    its files with their sizes and materials, its checklist, and its place in Recently
+    Deleted. A folder inside a project she made available offline stays available
+    offline."""
+    url = f"sqlite:///{tmp_path / 'flatten.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0023")
 
     deleted = "2026-11-30 10:00:00.000000"
     with engine.begin() as conn:
@@ -604,6 +651,12 @@ def test_remove_folders_migration_makes_every_folder_a_top_level_project(
                 "unit, position) VALUES (1, 3, 1, 'Linen', '2.5', 'yd', 0)"
             )
         )
+        conn.execute(
+            text(
+                "INSERT INTO project_checklist_steps (id, project_id, text, position, "
+                "created_at) VALUES (1, 3, 'Cut lining', 1, '2026-01-01')"
+            )
+        )
 
     command.upgrade(config, "head")
 
@@ -632,8 +685,11 @@ def test_remove_folders_migration_makes_every_folder_a_top_level_project(
             text("SELECT project_id, name, quantity, unit FROM project_materials")
         ).one()
         assert tuple(material) == (3, "Linen", "2.5", "yd")
+        # Rebuilding the projects table must not cascade away the rows that point at it.
+        step = conn.execute(text("SELECT project_id, text FROM project_checklist_steps")).one()
+        assert tuple(step) == (3, "Cut lining")
 
-    command.downgrade(config, "0022")
+    command.downgrade(config, "0023")
     with engine.connect() as conn:
         parents = conn.execute(text("SELECT parent_id FROM projects")).scalars()
         assert set(parents) == {None}

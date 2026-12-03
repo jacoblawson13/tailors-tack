@@ -1,4 +1,12 @@
-import type { FiledPattern, Note, OwnProject, Pattern, Project, User } from "../api/client";
+import type {
+  ChecklistStep,
+  FiledPattern,
+  Note,
+  OwnProject,
+  Pattern,
+  Project,
+  User,
+} from "../api/client";
 
 /** A complete, read-only offline copy. Never store a partly downloaded PDF or notes list. */
 export interface SavedPattern {
@@ -46,6 +54,8 @@ export interface SavedProject {
   chosenId: number;
   project: OwnProject;
   files: FiledPattern[];
+  /** Missing on downloads saved before checklists: shown as "reconnect to see it". */
+  steps?: ChecklistStep[];
   savedAt: string;
 }
 

@@ -30,6 +30,7 @@ import {
   ApiError,
   errorMessage,
   unwrap,
+  type ChecklistStep,
   type FiledPattern,
   type Note,
   type OwnProject,
@@ -287,7 +288,17 @@ async function readProject(
       ),
     "files",
   );
-  return { ownerId, projectId, chosenId: projectId, project, files, savedAt };
+  const steps = await allPages<ChecklistStep>(
+    async (page) =>
+      unwrap(
+        await api.GET("/api/v1/projects/{project_id}/checklist-steps", {
+          params: { path, query: { page, page_size: PAGE_SIZE, sort: "position" } },
+          signal,
+        }),
+      ),
+    "checklist",
+  );
+  return { ownerId, projectId, chosenId: projectId, project, files, steps, savedAt };
 }
 
 /** The file's notes and its projects, so it reads the same offline as online. */

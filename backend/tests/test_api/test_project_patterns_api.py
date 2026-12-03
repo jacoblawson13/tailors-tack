@@ -14,6 +14,8 @@ PROJECT_FIELDS = {
     "id",
     "name",
     "pattern_count",
+    "steps_done",
+    "steps_total",
     "available_offline",
     "created_at",
     "deleted_at",

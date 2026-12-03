@@ -23,6 +23,16 @@ class ProjectPage:
 
 
 @dataclass(frozen=True)
+class ProjectCounts:
+    """What a project tile shows: how many patterns are in it and (filled in by the
+    service) how many checklist steps are done."""
+
+    patterns: int = 0
+    steps_done: int = 0
+    steps_total: int = 0
+
+
+@dataclass(frozen=True)
 class FiledPage:
     items: list[ProjectPattern]
     total: int
