@@ -175,6 +175,7 @@ export function seedClip(patternId: number, changes: Partial<Clip> = {}): Clip {
   const clip = {
     id: fake.nextId++,
     pattern_id: patternId,
+    project_id: null,
     tags: [],
     page_number: 1,
     x: 0.1,
@@ -357,6 +358,7 @@ function publicClip(clip: Clip & { isDeleted: boolean }): Clip {
   return {
     id: clip.id,
     pattern_id: clip.pattern_id,
+    project_id: clip.project_id,
     page_number: clip.page_number,
     x: clip.x,
     y: clip.y,
@@ -1006,11 +1008,23 @@ export const handlers: RequestHandler[] = [
     const pattern = ownPattern(user, params.id);
     if (!pattern) return patternNotFound(params.id);
     const body = (await request.json()) as ClipCreate;
+    if (
+      body.project_id != null &&
+      !fake.filed.some(
+        (filed) =>
+          filed.project_id === body.project_id && filed.pattern_id === pattern.id && filed.active,
+      )
+    )
+      return HttpResponse.json(
+        { code: "project_not_found", detail: "Project not found" },
+        { status: 404 },
+      );
     const clip = {
       ...body,
       tags: body.tags ?? [],
       id: fake.nextId++,
       pattern_id: pattern.id,
+      project_id: body.project_id ?? null,
       title: cleanTitle(body.title),
       description: "",
       strokes_snapshot: snapshotLines(pattern.id, body),
@@ -1031,6 +1045,29 @@ export const handlers: RequestHandler[] = [
     if (!pattern) return patternNotFound(params.id);
     const clip = liveClip(pattern.id, params.clipId);
     if (!clip) return clipNotFound(params.clipId);
+    return HttpResponse.json(publicClip(clip));
+  }),
+
+  http.patch(`${API}/patterns/:id/clips/:clipId/project`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const pattern = ownPattern(user, params.id);
+    if (!pattern) return patternNotFound(params.id);
+    const clip = liveClip(pattern.id, params.clipId);
+    if (!clip) return clipNotFound(params.clipId);
+    const body = (await request.json()) as { project_id: number | null };
+    if (
+      body.project_id !== null &&
+      !fake.filed.some(
+        (filed) =>
+          filed.project_id === body.project_id && filed.pattern_id === pattern.id && filed.active,
+      )
+    )
+      return HttpResponse.json(
+        { code: "project_not_found", detail: "Project not found" },
+        { status: 404 },
+      );
+    clip.project_id = body.project_id;
     return HttpResponse.json(publicClip(clip));
   }),
 

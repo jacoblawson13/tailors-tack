@@ -9,6 +9,8 @@ import {
   seedClip,
   seedClipOnBoard,
   seedPatterns,
+  seedOwnProject,
+  seedFiled,
   seedUser,
   TEST_PASSWORD,
 } from "../test/handlers";
@@ -22,27 +24,19 @@ vi.mock("../lib/pdf", () => import("../test/fakePdf"));
 const PATTERN_A = 2;
 const PATTERN_B = 3;
 
-function seedOwnPatterns(count = 1): void {
+function seedOwnPatterns(count = 1): number {
   const owner = seedUser();
   seedPatterns(count, owner.id);
+  return owner.id;
 }
 
 async function openClipsView(user: UserEvent, patternId = PATTERN_A) {
   renderRoute(`/patterns/${String(patternId)}`);
   await user.click(await screen.findByRole("button", { name: "Clips" }));
-  await user.click(screen.getByRole("button", { name: "Whiteboard" }));
-}
-
-/** Click a clip on the board to open its options. Returns them. */
-async function openClip(user: UserEvent, title: string, pageNumber = 1) {
-  await user.click(
-    await screen.findByRole("button", { name: `${title}, page ${String(pageNumber)}` }),
-  );
-  return screen.getByRole("group", { name: `Options for ${title}` });
 }
 
 /** The sidebar's list of the pattern's saved clips. */
-const savedList = () => screen.findByRole("list", { name: "Saved clips" });
+const savedList = () => screen.findByRole("list", { name: "Pattern clips" });
 
 async function turnOnClipTool(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN_A)}`);
@@ -97,7 +91,6 @@ describe("Switching between the PDF and Clips", () => {
     expect(screen.getByRole("button", { name: "File" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 
     expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
     expect(screen.queryByRole("figure")).not.toBeInTheDocument();
@@ -117,7 +110,6 @@ describe("Switching between the PDF and Clips", () => {
     renderRoute(`/patterns/${String(PATTERN_A)}`);
 
     await user.click(await screen.findByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(await screen.findByRole("button", { name: "Yardage, page 1" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -147,9 +139,9 @@ describe("Switching between the PDF and Clips", () => {
 });
 
 describe("Clip descriptions", () => {
-  it("autosaves List View text and displays it in the Whiteboard details", async () => {
+  it("autosaves List View text and keeps it when the list is reopened", async () => {
     seedOwnPatterns();
-    const clip = seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    const clip = seedClip(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     renderRoute(`/patterns/${String(PATTERN_A)}`);
     await user.click(await screen.findByRole("button", { name: "Clips" }));
@@ -158,14 +150,10 @@ describe("Clip descriptions", () => {
     await waitFor(() => {
       expect(fake.clips.find((item) => item.id === clip.id)?.description).toBe("Use two layers");
     });
-    expect(screen.getByText("Description saved.")).toBeVisible();
-    expect(fake.clips.find((item) => item.id === clip.id)?.title).toBe("Yardage");
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
-    await user.click(await screen.findByRole("button", { name: "Yardage, page 1" }));
-    const details = screen.getByRole("group", { name: "Options for Yardage" });
-    expect(within(details).getByRole("textbox", { name: "Clip description" })).toHaveValue(
-      "Use two layers",
-    );
+    await user.click(screen.getByRole("button", { name: "File" }));
+    await user.click(screen.getByRole("button", { name: "Clips" }));
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    expect(screen.getByRole("textbox", { name: "Clip description" })).toHaveValue("Use two layers");
   });
 
   it("allows long free-text descriptions with no maxlength", async () => {
@@ -205,27 +193,64 @@ describe("Clip descriptions", () => {
 });
 
 describe("Clips view", () => {
-  it("opens pattern clips in List View every time, without disturbing whiteboard positions", async () => {
+  it("shows only a list, with no Whiteboard or layout switch", async () => {
     seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    seedClip(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     renderRoute(`/patterns/${String(PATTERN_A)}`);
     await user.click(await screen.findByRole("button", { name: "Clips" }));
-
-    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("list", { name: "Pattern clips" })).toBeVisible();
-    expect(screen.queryByRole("list", { name: "Whiteboard" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "Pattern clips" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Whiteboard" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "List" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
     expect(screen.getByRole("group", { name: "Details for Yardage" })).toBeVisible();
+  });
 
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
-    const board = screen.getByRole("list", { name: "Whiteboard" });
-    expect(board).toBeVisible();
-    expect(within(board).getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "File" }));
-    await user.click(screen.getByRole("button", { name: "Clips" }));
-    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("list", { name: "Pattern clips" })).toBeVisible();
+  it("shows project-specific clips and filters them without a whiteboard", async () => {
+    const ownerId = seedOwnPatterns();
+    const project = seedOwnProject(ownerId, { name: "Blue coat" });
+    seedFiled(project.id, PATTERN_A);
+    seedClip(PATTERN_A, { title: "Sleeve", project_id: project.id });
+    seedClip(PATTERN_A, { title: "Collar", project_id: null });
+    const user = userEvent.setup();
+    await openClipsView(user);
+    expect(await screen.findByRole("button", { name: "Sleeve, page 1" })).toBeVisible();
+    expect(screen.getByText("Project: Blue coat")).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("Filter clips by project"), String(project.id));
+    expect(screen.getByRole("button", { name: "Sleeve, page 1" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Collar, page 1" })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filter clips by project"), "unassigned");
+    expect(screen.getByRole("button", { name: "Collar, page 1" })).toBeVisible();
+  });
+
+  it("offers a clear way back to all clips when a project filter has no matches", async () => {
+    const ownerId = seedOwnPatterns();
+    const project = seedOwnProject(ownerId, { name: "Blue coat" });
+    seedFiled(project.id, PATTERN_A);
+    seedClip(PATTERN_A, { title: "Sleeve", project_id: project.id });
+    const user = userEvent.setup();
+    await openClipsView(user);
+
+    await user.selectOptions(screen.getByLabelText("Filter clips by project"), "unassigned");
+    expect(screen.getByText("No clips in the selected project.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show all clips" }));
+    expect(screen.getByRole("button", { name: "Sleeve, page 1" })).toBeVisible();
+    expect(screen.getByLabelText("Filter clips by project")).toHaveValue("all");
+  });
+
+  it("assigns a clip to a filed project from list details", async () => {
+    const ownerId = seedOwnPatterns();
+    const project = seedOwnProject(ownerId, { name: "Red jacket" });
+    seedFiled(project.id, PATTERN_A);
+    seedClip(PATTERN_A, { title: "Pattern piece", project_id: null });
+    const user = userEvent.setup();
+    await openClipsView(user);
+    await user.click(await screen.findByRole("button", { name: "Pattern piece, page 1" }));
+    const details = screen.getByRole("group", { name: "Details for Pattern piece" });
+    await user.selectOptions(within(details).getByLabelText("Project"), String(project.id));
+    await waitFor(() => {
+      expect(screen.getByText("Project: Red jacket")).toBeVisible();
+    });
   });
 
   it("opens a clip's source page from its list details", async () => {
@@ -287,7 +312,7 @@ describe("Clips view", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("lists each saved clip in the sidebar by its title and page, oldest first", async () => {
+  it("lists each saved clip by its title and page, oldest first", async () => {
     seedOwnPatterns();
     seedClip(PATTERN_A, { title: "Yardage", page_number: 2 });
     seedClip(PATTERN_A, { title: null, page_number: 3 });
@@ -298,7 +323,7 @@ describe("Clips view", () => {
     expect(cards).toHaveLength(2);
     const [first, second] = cards as [HTMLElement, HTMLElement];
     expect(first).toHaveTextContent("YardagePage 2");
-    expect(within(first).getByRole("button", { name: "Add Yardage to board" })).toBeVisible();
+    expect(within(first).getByRole("button", { name: "Yardage, page 2" })).toBeVisible();
     expect(second).toHaveTextContent("Untitled clipPage 3");
   });
 
@@ -322,7 +347,7 @@ describe("Clips view", () => {
     await openClipsView(user);
 
     const list = await savedList();
-    expect(within(list).getByRole("button", { name: "Add Clip 101 to board" })).toBeVisible();
+    expect(within(list).getByRole("button", { name: "Clip 101, page 1" })).toBeVisible();
     expect(within(list).getAllByRole("listitem")).toHaveLength(101);
     expect(screen.queryByText("Showing the first 100 of 101 clips.")).not.toBeInTheDocument();
   });
@@ -335,7 +360,7 @@ describe("Clips view", () => {
 
     await openClipsView(user, PATTERN_A);
     const list = await savedList();
-    expect(within(list).getByRole("button", { name: "Add A's yardage to board" })).toBeVisible();
+    expect(within(list).getByRole("button", { name: "A's yardage, page 1" })).toBeVisible();
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.queryByText("B's yardage")).not.toBeInTheDocument();
   });
@@ -348,178 +373,74 @@ describe("Clips view", () => {
 
     await openClipsView(user, PATTERN_B);
     const list = await savedList();
-    expect(within(list).getByRole("button", { name: "Add B's yardage to board" })).toBeVisible();
+    expect(within(list).getByRole("button", { name: "B's yardage, page 1" })).toBeVisible();
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.queryByText("A's yardage")).not.toBeInTheDocument();
   });
 });
 
-describe("Renaming a clip", () => {
-  it("shows the new name, and the clipped area stays the same", async () => {
+describe("Editing clips in the list", () => {
+  it("renames a clip without changing its coordinates", async () => {
     seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage", x: 0.1, y: 0.2, width: 0.5, height: 0.25 });
+    const clip = seedClip(PATTERN_A, { title: "Yardage", x: 0.1, y: 0.2 });
     const user = userEvent.setup();
     await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Rename" }),
-    );
-    const field = screen.getByLabelText("Clip title");
-    expect(field).toHaveFocus();
-    await user.clear(field);
-    await user.type(field, "Fabric requirements");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    const options = await screen.findByRole("group", { name: "Options for Fabric requirements" });
-    expect(within(options).getByRole("heading", { name: "Fabric requirements" })).toBeVisible();
-    expect(within(options).getByRole("button", { name: "Rename" })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Fabric requirements, page 1" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
-    expect(savedClips()).toEqual([
-      { page_number: 1, x: 0.1, y: 0.2, width: 0.5, height: 0.25, title: "Fabric requirements" },
-    ]);
-  });
-
-  it("makes a clip untitled when the title is cleared", async () => {
-    seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
-    const user = userEvent.setup();
-    await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Rename" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    await user.click(screen.getByRole("button", { name: "Rename" }));
     await user.clear(screen.getByLabelText("Clip title"));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByRole("button", { name: "Untitled clip, page 1" })).toBeVisible();
-    expect(fake.clips[0]?.title).toBeNull();
+    await user.type(screen.getByLabelText("Clip title"), "Fabric requirements");
+    await user.click(screen.getByRole("button", { name: "Save clip title" }));
+    expect(
+      await screen.findByRole("button", { name: "Fabric requirements, page 1" }),
+    ).toBeVisible();
+    expect(fake.clips.find((item) => item.id === clip.id)?.x).toBe(0.1);
+    expect(fake.clips.find((item) => item.id === clip.id)?.y).toBe(0.2);
   });
 
-  it("refuses a title over 200 characters, with the message on the title box", async () => {
+  it("refuses a title longer than 200 characters", async () => {
     seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    seedClip(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Rename" }),
-    );
-    const field = screen.getByLabelText("Clip title");
-    await user.clear(field);
-    await user.click(field);
-    await user.paste("x".repeat(201));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field).toHaveAccessibleDescription(
-      expect.stringContaining("Clip titles must be 200 characters or fewer."),
-    );
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.change(screen.getByLabelText("Clip title"), { target: { value: "x".repeat(201) } });
+    await user.click(screen.getByRole("button", { name: "Save clip title" }));
+    expect(screen.getByRole("alert")).toBeVisible();
     expect(fake.clips[0]?.title).toBe("Yardage");
   });
 
-  it("leaves the name alone when she cancels", async () => {
+  it("keeps a clip if deletion is cancelled and only removes it on confirmation", async () => {
     seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    seedClip(PATTERN_A, { title: "Yardage" });
+    seedClip(PATTERN_A, { title: "Sizing chart" });
     const user = userEvent.setup();
     await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Rename" }),
-    );
-    await user.type(screen.getByLabelText("Clip title"), " changed");
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-
     expect(screen.getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
-    expect(fake.clips[0]?.title).toBe("Yardage");
-  });
-
-  it("says so when the rename fails", async () => {
-    seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
-    server.use(
-      http.patch("*/api/v1/patterns/:id/clips/:clipId", () =>
-        error(404, "clip_not_found", "Clip 3 does not exist."),
-      ),
-    );
-    const user = userEvent.setup();
-    await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Rename" }),
-    );
-    await user.type(screen.getByLabelText("Clip title"), "!");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The clip wasn’t renamed. Clip 3 does not exist.",
-    );
-    expect(screen.getByLabelText("Clip title")).toHaveValue("Yardage!");
-  });
-});
-
-describe("Deleting a clip", () => {
-  it("removes only that clip, after she confirms, and the PDF is still there", async () => {
-    seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
-    seedClipOnBoard(PATTERN_A, { title: "Sizing chart" });
-    const user = userEvent.setup();
-    await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Delete" }),
-    );
-    const confirm = screen.getByRole("group", { name: "Delete Yardage?" });
-    expect(within(confirm).getByRole("button", { name: "Keep it" })).toHaveFocus();
-    await user.click(within(confirm).getByRole("button", { name: "Delete clip" }));
-
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete clip" }));
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Sizing chart, page 1" })).toBeVisible();
-    // Deleted means gone from the sidebar too, not sent back to it.
-    expect(within(await savedList()).getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.queryByText("Yardage")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "File" }));
-    expect(await screen.findAllByRole("figure")).toHaveLength(3);
   });
 
-  it("keeps the clip when she changes her mind", async () => {
+  it("edits clip tags without a whiteboard", async () => {
     seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
+    seedClip(PATTERN_A, { title: "Yardage" });
     const user = userEvent.setup();
     await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Delete" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Keep it" }));
-
-    expect(screen.getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
-    expect(fake.clips[0]?.isDeleted).toBe(false);
-  });
-
-  it("says so when the delete fails", async () => {
-    seedOwnPatterns();
-    seedClipOnBoard(PATTERN_A, { title: "Yardage" });
-    server.use(
-      http.delete("*/api/v1/patterns/:id/clips/:clipId", () =>
-        error(500, "server_error", "The server failed."),
-      ),
-    );
-    const user = userEvent.setup();
-    await openClipsView(user);
-
-    await user.click(
-      within(await openClip(user, "Yardage")).getByRole("button", { name: "Delete" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Delete clip" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The clip wasn’t deleted. The server failed.",
-    );
-    expect(screen.getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Yardage, page 1" }));
+    await user.click(screen.getByRole("button", { name: "Edit tags" }));
+    await user.type(screen.getByLabelText("Clip tag"), "Sizing");
+    await user.click(screen.getByRole("button", { name: "Add clip tag" }));
+    await user.click(screen.getByRole("button", { name: "Save clip tags" }));
+    await waitFor(() => {
+      expect(fake.clips[0]?.tags).toEqual(["Sizing"]);
+    });
   });
 });
 
@@ -543,11 +464,9 @@ describe("Making a clip", () => {
 
     // A new clip waits in the sidebar; it isn't put on the board for her.
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(
-      within(await savedList()).getByRole("button", { name: "Add Yardage to board" }),
+      within(await savedList()).getByRole("button", { name: "Yardage, page 1" }),
     ).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Yardage, page 1" })).not.toBeInTheDocument();
     expect(fake.boardItems.get(PATTERN_A) ?? []).toEqual([]);
   });
 

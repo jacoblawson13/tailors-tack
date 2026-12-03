@@ -46,7 +46,7 @@ describe("Library page", () => {
     const libraryRows = rows.filter((row) => row.classList.contains("2xl:rounded-card"));
     expect(libraryRows).toHaveLength(2);
     const library = libraryRows[0]?.parentElement;
-    expect(library).toHaveClass("grid", "sm:grid-cols-2", "xl:grid-cols-2", "2xl:grid-cols-2");
+    expect(library).toHaveClass("grid", "sm:grid-cols-2", "2xl:grid-cols-3");
   });
 
   it("offers explicit Library, Projects and Upload destinations in the main menu", async () => {

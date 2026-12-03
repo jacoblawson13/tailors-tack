@@ -42,24 +42,27 @@ const outlineOf = (figure: HTMLElement, title: string) =>
 const anyOutline = (figure: HTMLElement) =>
   within(figure).queryByRole("img", { name: /was clipped$/ });
 
-async function openBoard(user: UserEvent) {
+async function openClipList(user: UserEvent) {
   renderRoute(`/patterns/${String(PATTERN)}`);
   await user.click(await screen.findByRole("button", { name: "Clips" }));
-  await user.click(screen.getByRole("button", { name: "Whiteboard" }));
 }
 
-/** On the whiteboard: open a clip's options and press Show in file. */
+/** From the clip list: open details and press Show in file. */
 async function showClipInPdf(user: UserEvent, label: string) {
   await user.click(await screen.findByRole("button", { name: label }));
-  await user.click(screen.getByRole("button", { name: `Show in file, ${label}` }));
+  await user.click(
+    within(
+      screen.getByRole("group", { name: `Details for ${label.replace(/, page \d+$/, "")}` }),
+    ).getByRole("button", { name: "Show in file" }),
+  );
 }
 
-describe("Show in file from a clip on the whiteboard", () => {
+describe("Show in file from the clip list", () => {
   it("opens the PDF at the clip's page with the clipped area outlined and in view", async () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
 
     await showClipInPdf(user, "Collar, page 3");
 
@@ -79,12 +82,12 @@ describe("Show in file from a clip on the whiteboard", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
 
     (await screen.findByRole("button", { name: "Collar, page 2" })).focus();
     await user.keyboard("{Enter}");
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Show in file, Collar, page 2" })).toHaveFocus();
+    screen.getByRole("button", { name: "Show in file" }).focus();
+    expect(screen.getByRole("button", { name: "Show in file" })).toHaveFocus();
     await user.keyboard("{Enter}");
 
     const second = await page(2);
@@ -97,7 +100,7 @@ describe("Show in file from a clip on the whiteboard", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Front", page_number: 1 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
 
     await showClipInPdf(user, "Front, page 1");
 
@@ -111,13 +114,12 @@ describe("Show in file from a clip on the whiteboard", () => {
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     seedClipOnBoard(PATTERN, { title: "Cuff", page_number: 3, x: 0.5, y: 0.6 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
 
     await showClipInPdf(user, "Collar, page 2");
     expect(outlineOf(await page(2), "Collar")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     scrollIntoView.mockClear();
     await showClipInPdf(user, "Cuff, page 3");
 
@@ -135,7 +137,7 @@ describe("Show in file from a clip on the whiteboard", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Collar, page 2");
     const second = await page(2);
     expect(outlineOf(second, "Collar")).toBeInTheDocument();
@@ -151,7 +153,7 @@ describe("Show in file from a clip on the whiteboard", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Collar, page 2");
     const second = await page(2);
     expect(outlineOf(second, "Collar")).toBeInTheDocument();
@@ -168,13 +170,12 @@ describe("Show in file from a clip on the whiteboard", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 3 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Collar, page 3");
     scrollMiddleTo(await page(2));
     expect(await screen.findByText("Page 2 of 3")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     scrollIntoView.mockClear();
     await user.click(screen.getByRole("button", { name: "File" }));
 
@@ -337,7 +338,7 @@ describe("Back to clips", () => {
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     seedClipOnBoard(PATTERN, { title: "Cuff", page_number: 3 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Cuff, page 3");
     scrollIntoView.mockClear();
 
@@ -348,7 +349,7 @@ describe("Back to clips", () => {
     expect(cuff).toHaveFocus();
     expect(cuff).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("group", { name: "Details for Cuff" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Whiteboard" })).not.toBeInTheDocument();
     expect(scrollIntoView.mock.contexts).toContain(cuff);
     expect(screen.queryByRole("group", { name: "Details for Collar" })).not.toBeInTheDocument();
   });
@@ -357,7 +358,7 @@ describe("Back to clips", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Collar, page 2");
 
     scrollMiddleTo(await page(3));
@@ -372,7 +373,7 @@ describe("Back to clips", () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Collar, page 2");
     expect(screen.getByText("Showing “Collar” on page 2.")).toHaveFocus();
 
@@ -383,15 +384,14 @@ describe("Back to clips", () => {
     expect(await screen.findByRole("button", { name: "Collar, page 2" })).toHaveFocus();
   });
 
-  it("goes once she switches views herself, and the board then opens as usual", async () => {
+  it("goes once she switches views herself, and the clip list then opens as usual", async () => {
     seedOwnPatterns();
     seedClipOnBoard(PATTERN, { title: "Collar", page_number: 2 });
     const user = userEvent.setup();
-    await openBoard(user);
+    await openClipList(user);
     await showClipInPdf(user, "Collar, page 2");
 
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     expect(screen.queryByRole("group", { name: "Details for Collar" })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Collar, page 2" })).not.toHaveFocus();
     await user.click(screen.getByRole("button", { name: "File" }));

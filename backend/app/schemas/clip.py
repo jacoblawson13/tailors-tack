@@ -41,6 +41,7 @@ class ClipCreate(BaseModel):
     height: Annotated[Extent, Field(examples=[0.25])]
     title: Annotated[ClipTitle, Field(examples=["Yardage"])] = None
 
+    project_id: Annotated[int | None, Field(ge=1)] = None
     tags: DesignerTags = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -50,6 +51,10 @@ class ClipCreate(BaseModel):
         if self.y + self.height > 1 + _EDGE_TOLERANCE:
             raise ValueError("The clip runs past the bottom edge of the page.")
         return self
+
+
+class ClipProject(BaseModel):
+    project_id: Annotated[int | None, Field(ge=1)] = None
 
 
 class ClipRename(BaseModel):
@@ -80,6 +85,7 @@ class ClipRead(BaseModel):
 
     id: int
     pattern_id: int
+    project_id: int | None
     page_number: int
     x: float
     y: float

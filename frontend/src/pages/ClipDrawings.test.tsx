@@ -75,8 +75,7 @@ describe("Drawings in clips", () => {
     await user.click(screen.getByRole("button", { name: "Save clip" }));
     await screen.findByText("Clip saved. Switch to Clips to see it.");
     await user.click(screen.getByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
-    const saved = await screen.findByRole("list", { name: "Saved clips" });
+    const saved = await screen.findByRole("list", { name: "Pattern clips" });
 
     // The side bar's picture is hidden from screen readers, which use "Add to board".
     expect(
@@ -88,7 +87,7 @@ describe("Drawings in clips", () => {
     expect(fake.clips[0]?.strokes_snapshot).toHaveLength(1);
   });
 
-  it("draws the clip's saved copy of the lines on the whiteboard, in their colour", async () => {
+  it("draws the clip's saved copy of the lines in the list, in their colour", async () => {
     seedOwnPattern();
     // No lines on the page now: the clip shows the copy it saved, not the page.
     seedClipOnBoard(PATTERN, { title: "Yardage", strokes_snapshot: [BLUE_LINE] });
@@ -96,7 +95,6 @@ describe("Drawings in clips", () => {
     renderRoute(`/patterns/${String(PATTERN)}`);
 
     await user.click(await screen.findByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     const clip = await screen.findByRole("button", { name: "Yardage, page 1" });
 
     const drawings = await within(clip).findByRole("img", {
@@ -113,7 +111,6 @@ describe("Drawings in clips", () => {
     renderRoute(`/patterns/${String(PATTERN)}`);
 
     await user.click(await screen.findByRole("button", { name: "Clips" }));
-    await user.click(screen.getByRole("button", { name: "Whiteboard" }));
     const clip = await screen.findByRole("button", { name: "Yardage, page 1" });
 
     expect(

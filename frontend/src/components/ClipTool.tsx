@@ -209,7 +209,9 @@ interface ClipFormProps {
   focusRequest: number;
   saving: boolean;
   serverError: string | undefined;
-  onSave: (title: string) => void;
+  onSave: (title: string, projectId?: number | null) => void;
+  projects?: { id: number; name: string }[];
+  defaultProjectId?: number | null;
   onCancel: () => void;
 }
 
@@ -220,11 +222,14 @@ export function ClipForm({
   saving,
   serverError,
   onSave,
+  projects = [],
+  defaultProjectId = null,
   onCancel,
 }: ClipFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const headingId = useId();
   const [title, setTitle] = useState("");
+  const [projectId, setProjectId] = useState<number | null>(defaultProjectId);
   const [error, setError] = useState<string | undefined>();
 
   useEffect(() => {
@@ -252,7 +257,7 @@ export function ClipForm({
           formRef.current?.querySelector("input")?.focus();
           return;
         }
-        onSave(title);
+        onSave(title, projectId);
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -275,6 +280,25 @@ export function ClipForm({
           setTitle(event.target.value);
         }}
       />
+      {projects.length > 0 && (
+        <label className="block text-sm">
+          Project for this clip
+          <select
+            className="mt-1 min-h-11 w-full rounded border border-line bg-white p-2"
+            value={projectId ?? ""}
+            onChange={(event) => {
+              setProjectId(event.target.value ? Number(event.target.value) : null);
+            }}
+          >
+            <option value="">Unassigned</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="flex gap-2">
         <Button type="submit" disabled={saving}>
           {saving ? "Saving…" : "Save clip"}

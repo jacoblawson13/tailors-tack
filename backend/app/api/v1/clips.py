@@ -4,7 +4,14 @@ from fastapi import APIRouter, Query, Response, status
 
 from app.api.v1.dependencies import ClipServiceDep, CurrentUser
 from app.models.clip import ClipSort
-from app.schemas.clip import ClipCreate, ClipDescription, ClipRead, ClipRename, ClipTags
+from app.schemas.clip import (
+    ClipCreate,
+    ClipDescription,
+    ClipProject,
+    ClipRead,
+    ClipRename,
+    ClipTags,
+)
 from app.schemas.common import ErrorResponse, Page
 
 router = APIRouter(
@@ -40,6 +47,7 @@ def create_clip(
         height=clip.height,
         title=clip.title,
         tags=clip.tags,
+        project_id=clip.project_id,
     )
     response.headers["Location"] = f"/api/v1/patterns/{pattern_id}/clips/{created.id}"
     return ClipRead.model_validate(created)
@@ -82,6 +90,16 @@ def rename_clip(
 ) -> ClipRead:
     """Change the title. An empty title makes the clip untitled."""
     return ClipRead.model_validate(service.rename(user, pattern_id, clip_id, changes.title))
+
+
+@router.patch("/{clip_id}/project")
+def assign_clip_project(
+    pattern_id: int, clip_id: int, changes: ClipProject, user: CurrentUser, service: ClipServiceDep
+) -> ClipRead:
+    """File a clip under a project containing the PDF, or mark it unassigned."""
+    return ClipRead.model_validate(
+        service.assign_project(user, pattern_id, clip_id, changes.project_id)
+    )
 
 
 @router.patch("/{clip_id}/description")

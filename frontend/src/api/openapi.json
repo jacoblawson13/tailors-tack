@@ -215,6 +215,18 @@
             "title": "Page Number",
             "type": "integer"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "tags": {
             "items": {
               "minLength": 1,
@@ -290,6 +302,24 @@
         "title": "ClipDescription",
         "type": "object"
       },
+      "ClipProject": {
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "title": "ClipProject",
+        "type": "object"
+      },
       "ClipRead": {
         "properties": {
           "created_at": {
@@ -316,6 +346,17 @@
           "pattern_id": {
             "title": "Pattern Id",
             "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "strokes_snapshot": {
             "items": {
@@ -358,6 +399,7 @@
         "required": [
           "id",
           "pattern_id",
+          "project_id",
           "page_number",
           "x",
           "y",
@@ -3569,6 +3611,88 @@
           }
         },
         "summary": "Update Clip Description",
+        "tags": [
+          "clips"
+        ]
+      }
+    },
+    "/api/v1/patterns/{pattern_id}/clips/{clip_id}/project": {
+      "patch": {
+        "description": "File a clip under a project containing the PDF, or mark it unassigned.",
+        "operationId": "assign_clip_project_api_v1_patterns__pattern_id__clips__clip_id__project_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "title": "Clip Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern or clip in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Assign Clip Project",
         "tags": [
           "clips"
         ]

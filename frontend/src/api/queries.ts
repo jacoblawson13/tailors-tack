@@ -670,6 +670,30 @@ export function useCreateClip(patternId: number) {
   });
 }
 
+/** Associate an existing PDF clip with one of that PDF's projects. */
+export function useAssignClipProject(patternId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      clipId,
+      projectId,
+    }: {
+      clipId: number;
+      projectId: number | null;
+    }): Promise<Clip> =>
+      unwrap(
+        await api.PATCH("/api/v1/patterns/{pattern_id}/clips/{clip_id}/project", {
+          params: { path: { pattern_id: patternId, clip_id: clipId } },
+          body: { project_id: projectId },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clips(patternId) });
+      void queryClient.invalidateQueries({ queryKey: ["patterns", "library-clips"] });
+    },
+  });
+}
+
 export function useRenameClip(patternId: number) {
   const queryClient = useQueryClient();
   return useMutation({

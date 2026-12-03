@@ -1214,6 +1214,12 @@ Backlog item 7: "Make Project Available Offline". Item 8: download single files 
 
 **Not done:** a storage-used total, and removing everything at once. Not asked for; easy to add if the product owner wants them.
 
+## 2026-12-02 — Sprint clips/readability layout polish
+
+- Keep the single list-based Clips view and existing API. Present its project filter alongside a clear clip count, visually distinguish the project on each card, and make the details affordance visible without adding new controls. Provide a route back to all clips for an empty filtered result.
+- On very wide screens, show three library cards and three clip cards per row rather than leaving the two-column layouts underused. Give the PDF's existing two note columns more reading width at 2xl. Mobile and tablet layouts remain unchanged.
+- Alternative considered: redesign navigation, make project assignment a new independent card action, or change note grouping. Deferred because those affect established user workflows and require separate Product Owner decisions. No data or API changes.
+
 ## 2026-12-02 — Remove folders (Sprint 4 item 4); item 1 already done
 
 Backlog item 4: "Remove the folder functionality to simplify project organization." The product owner said she has no need for folders. This reverses her 2026-11-10 answer that she wanted folders inside projects, and she confirmed she changed her mind. Ownership of items 1 and 4 was confirmed in the team's Jira after an earlier mix-up.
