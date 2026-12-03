@@ -24,6 +24,7 @@ import {
   ApiError,
   errorMessage,
   unwrap,
+  type ChecklistStep,
   type Clip,
   type ClipCreate,
   type DesignerTagPage,
@@ -35,7 +36,6 @@ import {
   type OwnProject,
   type OwnProjectPage,
   type ProjectDeleteResult,
-  type ProjectDetail,
   type ProjectPage,
   type Stroke,
   type StrokeCreate,
@@ -66,11 +66,10 @@ export const queryKeys = {
   // Her projects on their own, each of which can hold several patterns.
   myProjects: ["projects"] as const,
   projectPatterns: (projectId: number) => ["projects", projectId, "patterns"] as const,
-  // Projects work like folders (SCRUM-26): the top level, one folder, and what is inside.
-  topProjects: ["projects", "top"] as const,
   project: (projectId: number) => ["projects", projectId, "detail"] as const,
-  subfolders: (projectId: number) => ["projects", projectId, "folders"] as const,
   deletedProjects: ["projects", "deleted"] as const,
+  // Under the project, so every change to her projects also refreshes it.
+  checklist: (projectId: number) => ["projects", projectId, "checklist"] as const,
   strokesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
@@ -320,7 +319,6 @@ export function useSplitPattern() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.patterns });
       void client.invalidateQueries({ queryKey: queryKeys.myProjects });
-      void client.invalidateQueries({ queryKey: queryKeys.topProjects });
     },
   });
 }
@@ -879,16 +877,14 @@ export function useProjectPatterns(projectId: number) {
 
 export interface OwnProjectInput {
   name: string;
-  /** The folder to start it in; null or left out for the top level. */
-  parentId?: number | null;
 }
 
 /** Start a project on its own, before any pattern is filed under it. */
 export function useCreateOwnProject() {
   const refresh = useRefreshProjects();
   return useMutation({
-    mutationFn: async ({ parentId = null, ...input }: OwnProjectInput): Promise<OwnProject> =>
-      unwrap(await api.POST("/api/v1/projects", { body: { ...input, parent_id: parentId } })),
+    mutationFn: async (input: OwnProjectInput): Promise<OwnProject> =>
+      unwrap(await api.POST("/api/v1/projects", { body: input })),
     onSuccess: () => {
       refresh();
     },
@@ -897,7 +893,7 @@ export function useCreateOwnProject() {
 
 /**
  * Any change to her projects or what is filed in them refreshes every projects
- * list, every folder, and each pattern's own list of the projects it is in.
+ * list, every project, and each pattern's own list of the projects it is in.
  */
 function useRefreshProjects() {
   const queryClient = useQueryClient();
@@ -911,43 +907,14 @@ function useRefreshProjects() {
   };
 }
 
-/** The projects in no folder: the top of her Projects, by name. */
-export function useTopProjects() {
-  return useQuery({
-    queryKey: queryKeys.topProjects,
-    queryFn: async (): Promise<OwnProjectPage> =>
-      unwrap(
-        await api.GET("/api/v1/projects", {
-          params: { query: { top_level: true, page_size: PROJECTS_PAGE_SIZE, sort: "name" } },
-        }),
-      ),
-  });
-}
-
-/** One project, with the folders above it for the breadcrumb. */
+/** One project. */
 export function useProject(projectId: number) {
   return useQuery({
     queryKey: queryKeys.project(projectId),
-    queryFn: async (): Promise<ProjectDetail> =>
+    queryFn: async (): Promise<OwnProject> =>
       unwrap(
         await api.GET("/api/v1/projects/{project_id}", {
           params: { path: { project_id: projectId } },
-        }),
-      ),
-  });
-}
-
-/** The folders directly inside one project, by name. */
-export function useSubfolders(projectId: number) {
-  return useQuery({
-    queryKey: queryKeys.subfolders(projectId),
-    queryFn: async (): Promise<OwnProjectPage> =>
-      unwrap(
-        await api.GET("/api/v1/projects/{project_id}/projects", {
-          params: {
-            path: { project_id: projectId },
-            query: { page_size: PROJECTS_PAGE_SIZE, sort: "name" },
-          },
         }),
       ),
   });
@@ -963,7 +930,7 @@ export function useUpdateProject() {
     }: {
       projectId: number;
       name?: string;
-    }): Promise<ProjectDetail> =>
+    }): Promise<OwnProject> =>
       unwrap(
         await api.PATCH("/api/v1/projects/{project_id}", {
           params: { path: { project_id: projectId } },
@@ -1022,28 +989,7 @@ export function useUpdateFiledMaterials() {
   });
 }
 
-/** Put a folder inside another, or back at the top level with a null parent. */
-export function useMoveProject() {
-  const refresh = useRefreshProjects();
-  return useMutation({
-    mutationFn: async ({
-      projectId,
-      parentId,
-    }: {
-      projectId: number;
-      parentId: number | null;
-    }): Promise<ProjectDetail> =>
-      unwrap(
-        await api.POST("/api/v1/projects/{project_id}/move", {
-          params: { path: { project_id: projectId } },
-          body: { parent_id: parentId },
-        }),
-      ),
-    onSuccess: refresh,
-  });
-}
-
-/** File one of her patterns in a project (Drive's "add to folder"). */
+/** File one of her patterns in a project. */
 export function useFilePattern() {
   const refresh = useRefreshProjects();
   return useMutation({
@@ -1082,8 +1028,8 @@ export function useUnfilePattern() {
 }
 
 /**
- * Delete a folder and the folders inside it. Its PDFs stay in her library, but
- * their lists of projects change, so the library is refreshed too.
+ * Delete a project. Its PDFs stay in her library, but their lists of projects
+ * change, so the library is refreshed too.
  */
 export function useDeleteProject() {
   const refresh = useRefreshProjects();
@@ -1102,7 +1048,7 @@ export function useDeleteProject() {
   });
 }
 
-/** The folders she deleted in the last 30 days, most recent first. */
+/** The projects she deleted in the last 30 days, most recent first. */
 export function useDeletedProjects() {
   return useQuery({
     queryKey: queryKeys.deletedProjects,
@@ -1115,11 +1061,11 @@ export function useDeletedProjects() {
   });
 }
 
-/** Bring a folder back from Recently Deleted, with the folders deleted with it. */
+/** Bring a project back from Recently Deleted. */
 export function useRestoreProject() {
   const refresh = useRefreshProjects();
   return useMutation({
-    mutationFn: async (projectId: number): Promise<ProjectDetail> =>
+    mutationFn: async (projectId: number): Promise<OwnProject> =>
       unwrap(
         await api.POST("/api/v1/projects/{project_id}/restore", {
           params: { path: { project_id: projectId } },
@@ -1561,5 +1507,154 @@ export function useRemoveFromBoard(patternId: number, whiteboardId: number) {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
     },
+  });
+}
+
+// --- A project's checklist ----------------------------------------------------------
+
+/** Every step on a project's checklist, in her order. Reads every page. */
+export function useChecklist(projectId: number) {
+  return useQuery({
+    queryKey: queryKeys.checklist(projectId),
+    queryFn: async (): Promise<ChecklistStep[]> => {
+      const steps: ChecklistStep[] = [];
+      for (let page = 1; ; page += 1) {
+        const result = unwrap(
+          await api.GET("/api/v1/projects/{project_id}/checklist-steps", {
+            params: {
+              path: { project_id: projectId },
+              query: { page, page_size: PROJECTS_PAGE_SIZE, sort: "position" },
+            },
+          }),
+        );
+        steps.push(...result.items);
+        if (steps.length >= result.total || result.items.length === 0) return steps;
+      }
+    },
+  });
+}
+
+/** Add a step at the end of the checklist. */
+export function useAddStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({ projectId, text }: { projectId: number; text: string }) =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/checklist-steps", {
+          params: { path: { project_id: projectId } },
+          body: { text },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Change what a step says. */
+export function useRenameStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      stepId,
+      text,
+    }: {
+      projectId: number;
+      stepId: number;
+      text: string;
+    }) =>
+      unwrap(
+        await api.PATCH("/api/v1/projects/{project_id}/checklist-steps/{step_id}", {
+          params: { path: { project_id: projectId, step_id: stepId } },
+          body: { text },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Tick or untick a step. If the step was already that way (ticked on her other
+ * device first), the server says 409; that is what she wanted, so it counts as done.
+ */
+export function useSetStepDone() {
+  const refresh = useRefreshProjects();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // Show the tick at once; the refresh afterwards puts back the server's answer.
+    onMutate: async ({ projectId, stepId, done }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.checklist(projectId) });
+      queryClient.setQueryData<ChecklistStep[]>(queryKeys.checklist(projectId), (steps) =>
+        steps?.map((step) => (step.id === stepId ? { ...step, done } : step)),
+      );
+    },
+    mutationFn: async ({
+      projectId,
+      stepId,
+      done,
+    }: {
+      projectId: number;
+      stepId: number;
+      done: boolean;
+    }): Promise<void> => {
+      const params = { path: { project_id: projectId, step_id: stepId } };
+      try {
+        if (done)
+          unwrap(
+            await api.POST("/api/v1/projects/{project_id}/checklist-steps/{step_id}/complete", {
+              params,
+            }),
+          );
+        else
+          unwrap(
+            await api.POST("/api/v1/projects/{project_id}/checklist-steps/{step_id}/reopen", {
+              params,
+            }),
+          );
+      } catch (error) {
+        const already =
+          error instanceof ApiError &&
+          (error.code === "step_already_done" || error.code === "step_not_done");
+        if (!already) throw error;
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Put a step at a 1-based position; the others close up around it. */
+export function useMoveStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      stepId,
+      position,
+    }: {
+      projectId: number;
+      stepId: number;
+      position: number;
+    }) =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/checklist-steps/{step_id}/move", {
+          params: { path: { project_id: projectId, step_id: stepId } },
+          body: { position },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Take a step off the checklist. */
+export function useRemoveStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({ projectId, stepId }: { projectId: number; stepId: number }) => {
+      const { error, response } = await api.DELETE(
+        "/api/v1/projects/{project_id}/checklist-steps/{step_id}",
+        { params: { path: { project_id: projectId, step_id: stepId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
   });
 }

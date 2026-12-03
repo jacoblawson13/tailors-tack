@@ -8,8 +8,8 @@ import { KindBadge } from "./KindBadge";
 import { PatternPreview } from "./PatternPreview";
 
 /**
- * A pattern shown as a file in a folder: open it, right-click or press ⋯ for
- * more, or drag it onto a folder.
+ * A pattern shown as a file in a project: open it, right-click or press ⋯ for
+ * more, or drag it onto another project.
  */
 export function PatternTile({
   patternId,
@@ -52,7 +52,7 @@ export function PatternTile({
     >
       <div className="flex items-center gap-2">
         <Link
-          // Opened from a folder, the pattern shows that project's notes beside the PDF.
+          // Opened from a project, the pattern shows that project's notes beside the PDF.
           to={`/patterns/${String(patternId)}?project=${String(fromProjectId)}`}
           draggable={false}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1"

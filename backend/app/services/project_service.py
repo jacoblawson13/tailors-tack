@@ -1,7 +1,7 @@
 """Project rules: a project is something she is making from one or more of her own
 patterns, and only she can see it. A pattern can be filed under any number of
-her projects, once each. Projects work like folders: one can sit inside another,
-to any depth, but never inside itself or a folder within it.
+her projects, once each. Projects do not nest (folders were removed in Sprint 4,
+item 4).
 
 No HTTP here.
 """
@@ -19,7 +19,6 @@ from app.core.errors import (
     PatternAlreadyInProjectError,
     PatternNotFoundError,
     PatternNotInProjectError,
-    ProjectMoveCycleError,
     ProjectNotDeletedError,
     ProjectNotFoundError,
 )
@@ -33,6 +32,7 @@ from app.models.project import (
 )
 from app.models.types import utc_now
 from app.models.user import User
+from app.repositories.checklist_repository import ChecklistRepository
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.project_repository import (
     FiledPage,
@@ -40,15 +40,14 @@ from app.repositories.project_repository import (
     ProjectPage,
     ProjectRepository,
 )
+from app.services.checklist_service import add_starter_steps
 
 
 @dataclass(frozen=True)
 class DeleteResult:
-    """What deleting a folder did, so she can be told."""
+    """What deleting a project did, so she can be told."""
 
     project: Project
-    # Folders inside it that went to Recently Deleted with it.
-    folders: int
     # Titles of the patterns that were in them. They all stay in her library.
     kept: list[str] = field(default_factory=list)
 
@@ -63,6 +62,7 @@ class ProjectService:
         self._db = db
         self._projects = ProjectRepository(db)
         self._patterns = PatternRepository(db)
+        self._steps = ChecklistRepository(db)
 
     def _require_pattern(self, owner: User, pattern_id: int) -> None:
         """Someone else's pattern, or one in Recently Deleted, is reported as not found."""
@@ -71,12 +71,10 @@ class ProjectService:
 
     # --- Projects ------------------------------------------------------------------
 
-    def create(self, owner: User, *, name: str, parent_id: int | None = None) -> Project:
-        """Any number of projects, even with the same name (AT-7.2), at the top level
-        or inside one of her folders."""
-        if parent_id is not None:
-            self.get(owner, parent_id)
-        project = self._projects.add(Project(owner_id=owner.id, name=name, parent_id=parent_id))
+    def create(self, owner: User, *, name: str) -> Project:
+        """Any number of projects, even with the same name (AT-7.2)."""
+        project = self._projects.add(Project(owner_id=owner.id, name=name))
+        add_starter_steps(self._steps, project.id)
         self._db.commit()
         return project
 
@@ -88,7 +86,6 @@ class ProjectService:
         sort: ProjectSort,
         page: int,
         page_size: int,
-        top_level: bool = False,
         available_offline: bool | None = None,
     ) -> ProjectPage:
         return self._projects.list_for_owner(
@@ -97,38 +94,22 @@ class ProjectService:
             sort=sort,
             page=page,
             page_size=page_size,
-            top_level=top_level,
             available_offline=available_offline,
         )
 
-    def list_folders(
-        self,
-        owner: User,
-        project_id: int,
-        *,
-        q: str | None,
-        sort: ProjectSort,
-        page: int,
-        page_size: int,
-    ) -> ProjectPage:
-        """The folders directly inside one of hers."""
-        self.get(owner, project_id)
-        return self._projects.list_for_owner(
-            owner.id, q=q, sort=sort, page=page, page_size=page_size, parent_id=project_id
-        )
-
     def counts(self, owner: User, projects: Sequence[Project]) -> dict[int, ProjectCounts]:
-        return self._projects.counts(owner.id, [p.id for p in projects])
-
-    def path(self, owner: User, project: Project) -> Sequence[Project]:
-        """The folders above this one, outermost first, for the breadcrumb."""
-        above: builtins.list[Project] = []
-        parent_id = project.parent_id
-        while parent_id is not None:
-            parent = self.get(owner, parent_id)
-            above.append(parent)
-            parent_id = parent.parent_id
-        return above[::-1]
+        """What each tile shows, with how far along its checklist is. Never stored."""
+        ids = [p.id for p in projects]
+        patterns = self._projects.pattern_counts(owner.id, ids)
+        steps = self._steps.counts(ids)
+        return {
+            project_id: ProjectCounts(
+                patterns=patterns[project_id],
+                steps_done=steps[project_id].done,
+                steps_total=steps[project_id].total,
+            )
+            for project_id in ids
+        }
 
     def update(
         self,
@@ -146,7 +127,7 @@ class ProjectService:
 
     def make_available_offline(self, owner: User, project_id: int) -> Project:
         """Remember on her account that every device should keep this project offline,
-        with every PDF in it and in the folders inside it."""
+        with every PDF in it."""
         project = self.get(owner, project_id)
         if project.available_offline:
             raise AlreadyAvailableOfflineError(f"'{project.name}' is already available offline.")
@@ -161,19 +142,6 @@ class ProjectService:
         if not project.available_offline:
             raise NotAvailableOfflineError(f"'{project.name}' is not available offline.")
         project.available_offline = False
-        self._db.commit()
-        return project
-
-    def move(self, owner: User, project_id: int, *, parent_id: int | None) -> Project:
-        """Put a folder inside another of hers, or back at the top level (no parent)."""
-        project = self.get(owner, project_id)
-        if parent_id is not None:
-            parent = self.get(owner, parent_id)
-            if parent.id == project.id or project in self.path(owner, parent):
-                raise ProjectMoveCycleError(
-                    f"Project {project_id} cannot go inside itself or a folder within it."
-                )
-        project.parent_id = parent_id
         self._db.commit()
         return project
 
@@ -260,30 +228,25 @@ class ProjectService:
         self._db.commit()
         return filed
 
-    # --- Deleting a folder (backlog item 11) -----------------------------------------
+    # --- Deleting a project (backlog item 11) -----------------------------------------
 
     def delete(self, owner: User, project_id: int) -> DeleteResult:
-        """Move a folder and every folder inside it to Recently Deleted.
+        """Move a project to Recently Deleted.
 
         Its patterns are never deleted with it: each one stays in her library, with
         its clips, notes and drawings, and in any other project it is filed under.
-        The links to the deleted folders are kept, so restoring a folder puts its
-        patterns back in it.
+        The links are kept, so restoring the project puts its patterns back in it.
         """
         project = self.get(owner, project_id)
-        inside = self._projects.inside(owner.id, project.id, deleted_at=None)
-        going = [project, *inside]
-        kept = [p.title for p in self._projects.patterns_in(owner.id, [p.id for p in going])]
-        now = utc_now()
-        for folder in going:
-            folder.deleted_at = now
+        kept = [p.title for p in self._projects.patterns_in(owner.id, project.id)]
+        project.deleted_at = utc_now()
         self._db.commit()
-        return DeleteResult(project=project, folders=len(inside), kept=kept)
+        return DeleteResult(project=project, kept=kept)
 
     def list_deleted(
         self, owner: User, *, sort: ProjectSort, page: int, page_size: int
     ) -> ProjectPage:
-        """The folders she deleted in the last 30 days, without those inside them."""
+        """The projects she deleted in the last 30 days."""
         return self._projects.list_for_owner(
             owner.id,
             q=None,
@@ -294,9 +257,8 @@ class ProjectService:
         )
 
     def restore(self, owner: User, project_id: int) -> Project:
-        """Bring a deleted folder back, with the folders that were deleted with it.
+        """Bring a deleted project back.
 
-        If the folder it was in is still deleted, it comes back at the top level.
         Its patterns never left her library, so they show in it again at once (a
         pattern she has since moved to Recently Deleted herself shows once restored).
         """
@@ -309,20 +271,14 @@ class ProjectService:
         )
         if project is None:
             raise ProjectNotFoundError(f"Project {project_id} does not exist.")
-        went_with_it = self._projects.inside(owner.id, project.id, deleted_at=project.deleted_at)
-        if project.parent_id is not None and (
-            self._projects.get_for_owner(owner.id, project.parent_id) is None
-        ):
-            project.parent_id = None
-        for folder in [project, *went_with_it]:
-            folder.deleted_at = None
+        project.deleted_at = None
         self._db.commit()
         return project
 
     def remove_expired(self, *, now: datetime | None = None) -> int:
-        """The daily clean-up: remove every user's folders whose 30 days are up.
+        """The daily clean-up: remove every user's projects whose 30 days are up.
 
-        The patterns and their PDF notes survive; the folder's material planning
+        The patterns and their PDF notes survive; the project's material planning
         data is deleted with its expired associations. Returns how many were removed.
         """
         removed = self._projects.delete_expired(cutoff=_cutoff(now or utc_now()))
@@ -389,6 +345,7 @@ class ProjectService:
         """Start a project from the pattern page: a new project holding this pattern."""
         self._require_pattern(owner, pattern_id)
         project = self._projects.add(Project(owner_id=owner.id, name=name))
+        add_starter_steps(self._steps, project.id)
         filed = self._projects.file(
             ProjectPattern(project_id=project.id, pattern_id=pattern_id, size=size)
         )

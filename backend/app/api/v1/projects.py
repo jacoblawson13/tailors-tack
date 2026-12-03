@@ -15,10 +15,7 @@ from app.schemas.project import (
     PatternProjectCreate,
     PatternProjectRead,
     ProjectCreate,
-    ProjectCrumb,
     ProjectDeleteRead,
-    ProjectDetailRead,
-    ProjectMove,
     ProjectRead,
     ProjectUpdate,
 )
@@ -32,20 +29,17 @@ def _reads(service: ProjectService, user: User, projects: list[Project]) -> list
     counts = service.counts(user, projects)
     return [
         ProjectRead.from_project(
-            p, pattern_count=counts[p.id].patterns, folder_count=counts[p.id].folders
+            p,
+            pattern_count=counts[p.id].patterns,
+            steps_done=counts[p.id].steps_done,
+            steps_total=counts[p.id].steps_total,
         )
         for p in projects
     ]
 
 
-def _detail(service: ProjectService, user: User, project: Project) -> ProjectDetailRead:
-    counts = service.counts(user, [project])[project.id]
-    return ProjectDetailRead(
-        **ProjectRead.from_project(
-            project, pattern_count=counts.patterns, folder_count=counts.folders
-        ).model_dump(),
-        path=[ProjectCrumb.model_validate(p) for p in service.path(user, project)],
-    )
+def _read(service: ProjectService, user: User, project: Project) -> ProjectRead:
+    return _reads(service, user, [project])[0]
 
 
 router = APIRouter(
@@ -66,13 +60,10 @@ router = APIRouter(
 def create_project(
     project: ProjectCreate, response: Response, user: CurrentUser, service: ProjectServiceDep
 ) -> ProjectRead:
-    """Start a project, inside one of her folders if `parent_id` is given.
-
-    File patterns under it with `POST /projects/{id}/patterns`.
-    """
-    created = service.create(user, name=project.name, parent_id=project.parent_id)
+    """Start a project. File patterns under it with `POST /projects/{id}/patterns`."""
+    created = service.create(user, name=project.name)
     response.headers["Location"] = f"/api/v1/projects/{created.id}"
-    return _reads(service, user, [created])[0]
+    return _read(service, user, created)
 
 
 SearchProjects = Annotated[str | None, Query(max_length=200, description="Search project names.")]
@@ -86,15 +77,11 @@ def list_projects(
     sort: ProjectSort = ProjectSort.CREATED_AT,
     page: PageNumber = 1,
     page_size: PageSize = 25,
-    top_level: Annotated[
-        bool, Query(description="Only projects that are not inside another folder.")
-    ] = False,
     deleted: Annotated[
         bool,
         Query(
-            description="Her Recently Deleted instead: each folder she deleted in the last "
-            "30 days, without the folders that went with it. `q`, `top_level` and "
-            "`available_offline` are ignored."
+            description="Her Recently Deleted instead: each project she deleted in the last "
+            "30 days. `q` and `available_offline` are ignored."
         ),
     ] = False,
     available_offline: Annotated[
@@ -104,7 +91,7 @@ def list_projects(
         ),
     ] = None,
 ) -> Page[ProjectRead]:
-    """All her projects, oldest first by default, wherever they are filed."""
+    """All her projects, oldest first by default."""
     if deleted:
         result = service.list_deleted(user, sort=sort, page=page, page_size=page_size)
     else:
@@ -114,7 +101,6 @@ def list_projects(
             sort=sort,
             page=page,
             page_size=page_size,
-            top_level=top_level,
             available_offline=available_offline,
         )
     return Page[ProjectRead](
@@ -126,11 +112,9 @@ def list_projects(
 
 
 @router.get("/{project_id}")
-def read_project(
-    project_id: int, user: CurrentUser, service: ProjectServiceDep
-) -> ProjectDetailRead:
-    """One project, with the folders above it for the breadcrumb."""
-    return _detail(service, user, service.get(user, project_id))
+def read_project(project_id: int, user: CurrentUser, service: ProjectServiceDep) -> ProjectRead:
+    """One project."""
+    return _read(service, user, service.get(user, project_id))
 
 
 @router.post(
@@ -144,10 +128,10 @@ def read_project(
 )
 def make_project_available_offline(
     project_id: int, user: CurrentUser, service: ProjectServiceDep
-) -> ProjectDetailRead:
-    """Keep this project, and every PDF in it and its folders, on every device she signs
-    in on (Sprint 4 item 7)."""
-    return _detail(service, user, service.make_available_offline(user, project_id))
+) -> ProjectRead:
+    """Keep this project, and every PDF in it, on every device she signs in on
+    (Sprint 4 item 7)."""
+    return _read(service, user, service.make_available_offline(user, project_id))
 
 
 @router.post(
@@ -161,9 +145,9 @@ def make_project_available_offline(
 )
 def remove_project_download(
     project_id: int, user: CurrentUser, service: ProjectServiceDep
-) -> ProjectDetailRead:
+) -> ProjectRead:
     """Stop keeping this project offline. Each device deletes its copies when it next checks."""
-    return _detail(service, user, service.remove_download(user, project_id))
+    return _read(service, user, service.remove_download(user, project_id))
 
 
 @router.patch(
@@ -172,37 +156,21 @@ def remove_project_download(
 )
 def update_project(
     project_id: int, body: ProjectUpdate, user: CurrentUser, service: ProjectServiceDep
-) -> ProjectDetailRead:
+) -> ProjectRead:
     """Rename a project."""
     updated = service.update(
         user,
         project_id,
         name=body.name,
     )
-    return _detail(service, user, updated)
-
-
-@router.post(
-    "/{project_id}/move",
-    responses={
-        409: {
-            "model": ErrorResponse,
-            "description": "The folder would go inside itself or a folder within it",
-        }
-    },
-)
-def move_project(
-    project_id: int, body: ProjectMove, user: CurrentUser, service: ProjectServiceDep
-) -> ProjectDetailRead:
-    """Put a project inside another of her folders, or at the top level."""
-    return _detail(service, user, service.move(user, project_id, parent_id=body.parent_id))
+    return _read(service, user, updated)
 
 
 @router.post("/{project_id}/delete")
 def delete_project(
     project_id: int, user: CurrentUser, service: ProjectServiceDep
 ) -> ProjectDeleteRead:
-    """Move a folder, and the folders inside it, to Recently Deleted for 30 days.
+    """Move a project to Recently Deleted for 30 days.
 
     Its patterns are not deleted: they stay in her library, and in any other
     project they are in. The answer lists them.
@@ -210,7 +178,6 @@ def delete_project(
     result = service.delete(user, project_id)
     return ProjectDeleteRead(
         project_id=result.project.id,
-        folder_count=result.folders,
         kept_patterns=result.kept,
     )
 
@@ -221,31 +188,9 @@ def delete_project(
         409: {"model": ErrorResponse, "description": "The project is not in Recently Deleted"}
     },
 )
-def restore_project(
-    project_id: int, user: CurrentUser, service: ProjectServiceDep
-) -> ProjectDetailRead:
-    """Bring a folder back from Recently Deleted, with the folders deleted with it."""
-    return _detail(service, user, service.restore(user, project_id))
-
-
-@router.get("/{project_id}/projects")
-def list_folders(
-    project_id: int,
-    user: CurrentUser,
-    service: ProjectServiceDep,
-    q: SearchProjects = None,
-    sort: ProjectSort = ProjectSort.NAME,
-    page: PageNumber = 1,
-    page_size: PageSize = 25,
-) -> Page[ProjectRead]:
-    """The folders directly inside this one, by name by default."""
-    result = service.list_folders(user, project_id, q=q, sort=sort, page=page, page_size=page_size)
-    return Page[ProjectRead](
-        items=_reads(service, user, result.items),
-        total=result.total,
-        page=page,
-        page_size=page_size,
-    )
+def restore_project(project_id: int, user: CurrentUser, service: ProjectServiceDep) -> ProjectRead:
+    """Bring a project back from Recently Deleted."""
+    return _read(service, user, service.restore(user, project_id))
 
 
 @router.post(

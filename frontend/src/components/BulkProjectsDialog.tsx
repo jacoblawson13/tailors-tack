@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ApiError, errorMessage, type OwnProject } from "../api/client";
 import { useFilePattern, useMyProjects } from "../api/queries";
-import { addableProjects } from "../lib/projectTree";
+import { byName } from "../lib/projectOrder";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -39,7 +39,7 @@ export function BulkProjectsDialog({
   const [adding, setAdding] = useState(startNew);
   const [saving, setSaving] = useState(false);
   const [failures, setFailures] = useState<string[]>([]);
-  const projects = addableProjects(all.data?.items ?? []);
+  const projects = byName(all.data?.items ?? []);
 
   /** File every chosen file under each project; returns what went wrong. */
   async function fileAll(targets: readonly { id: number; name: string }[]): Promise<string[]> {

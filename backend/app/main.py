@@ -25,7 +25,7 @@ CLEAN_UP_EVERY_SECONDS = 24 * 60 * 60
 
 
 def remove_expired_patterns() -> int:
-    """One clean-up pass over every user's Recently Deleted: patterns, then folders."""
+    """One clean-up pass over every user's Recently Deleted: patterns, then projects."""
     settings = get_settings()
     with SessionLocal() as db:
         store = build_file_store(settings)

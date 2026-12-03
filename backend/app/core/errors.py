@@ -162,16 +162,29 @@ class PatternAlreadyInProjectError(BusinessRuleError):
     code = "pattern_already_in_project"
 
 
-class ProjectMoveCycleError(BusinessRuleError):
-    """A folder cannot go inside itself, or inside one of the folders within it."""
-
-    code = "project_move_cycle"
-
-
 class ProjectNotDeletedError(BusinessRuleError):
     """Restore was asked for a project that is not in Recently Deleted."""
 
     code = "project_not_deleted"
+
+
+# --- Project checklist ------------------------------------------------------
+
+
+class ChecklistStepNotFoundError(NotFoundError):
+    code = "step_not_found"
+
+
+class StepAlreadyDoneError(BusinessRuleError):
+    """Tick was asked for a step that is already ticked."""
+
+    code = "step_already_done"
+
+
+class StepNotDoneError(BusinessRuleError):
+    """Untick was asked for a step that is not ticked."""
+
+    code = "step_not_done"
 
 
 # --- Strokes (drawing on the PDF) -------------------------------------------

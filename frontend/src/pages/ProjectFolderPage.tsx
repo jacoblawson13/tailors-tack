@@ -1,30 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { ApiError, errorMessage } from "../api/client";
-import { useProject, useProjectPatterns, useSubfolders } from "../api/queries";
+import { useProject, useProjectPatterns } from "../api/queries";
 import { ActionMenu, MenuButton, useActionMenu } from "../components/ActionMenu";
 import { AddPatternsDialog } from "../components/AddPatternsDialog";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { Button } from "../components/Button";
-import { FolderTile } from "../components/FolderTile";
-import { NewProjectForm } from "../components/NewProjectForm";
 import { OutcomeLine } from "../components/Outcome";
 import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternTile } from "../components/PatternTile";
+import { ProjectChecklist } from "../components/ProjectChecklist";
 import { OfflineProjectFolder } from "./OfflineProjects";
 import { PatternMaterialsEditor } from "../components/PatternMaterialsEditor";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
-/** Inside one project: the folders and patterns in it, like a folder in Google Drive. */
+/** Inside one project: the files in it. */
 export function ProjectFolderPage() {
   const id = Number(useParams().projectId);
   const online = useOnlineStatus();
   // Offline, a downloaded project opens from this device, read-only.
   if (!online) return <OfflineProjectFolder key={id} id={id} />;
-  // A fresh page per folder, so a message or open form never follows her into another.
+  // A fresh page per project, so a message or open dialog never follows her into another.
   return <FolderPage key={id} id={id} />;
 }
 
@@ -33,29 +32,14 @@ function FolderPage({ id }: { id: number }) {
   const navigate = useNavigate();
   const arrived = (useLocation().state as { outcome?: Outcome } | null)?.outcome ?? null;
   const folders = useFolderDrop(arrived);
-  // Deleting the folder on screen goes up to the folder it was in, with the message.
+  // Deleting the project on screen goes back to Projects, with the message.
   const menus = useItemMenus(folders, (deletedId, text) => {
     if (deletedId !== id) return false;
-    const parent = project.data?.path.at(-1);
-    void navigate(parent ? `/projects/${String(parent.id)}` : "/projects", {
-      state: { outcome: { ok: true, text } },
-    });
+    void navigate("/projects", { state: { outcome: { ok: true, text } } });
     return true;
   });
   const headerMenu = useActionMenu();
-  const [adding, setAdding] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  const newButton = useRef<HTMLButtonElement>(null);
-  const outcomeRef = useRef<HTMLParagraphElement>(null);
-  const focusNext = useRef<"new" | "outcome" | null>(null);
-
-  // The form that had focus is gone: move focus to its button or to the message.
-  useEffect(() => {
-    const target = focusNext.current;
-    if (!target) return;
-    focusNext.current = null;
-    (target === "new" ? newButton : outcomeRef).current?.focus();
-  });
 
   if (project.isPending) {
     return (
@@ -96,7 +80,7 @@ function FolderPage({ id }: { id: number }) {
   return (
     <ProjectsShell folders={folders}>
       <section aria-labelledby="folder-heading">
-        <Breadcrumbs trail={[{ id: null, name: "Projects" }, ...here.path]} current={here.name} />
+        <Breadcrumbs trail={[{ id: null, name: "Projects" }]} current={here.name} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-1">
             <h1 id="folder-heading" className="text-2xl font-semibold break-words">
@@ -127,45 +111,14 @@ function FolderPage({ id }: { id: number }) {
             >
               Upload here
             </Link>
-            {!adding && (
-              <Button
-                ref={newButton}
-                variant="secondary"
-                onClick={() => {
-                  folders.setOutcome(null);
-                  setAdding(true);
-                }}
-              >
-                New folder
-              </Button>
-            )}
           </div>
         </div>
 
-        {adding && (
-          <div className="mt-6">
-            <NewProjectForm
-              parentId={here.id}
-              label={`New folder in ${here.name}`}
-              onSaved={(created) => {
-                setAdding(false);
-                folders.setOutcome({
-                  ok: true,
-                  text: `Folder “${created.name}” saved in “${here.name}”.`,
-                });
-                focusNext.current = "outcome";
-              }}
-              onCancel={() => {
-                setAdding(false);
-                focusNext.current = "new";
-              }}
-            />
-          </div>
-        )}
+        <OutcomeLine outcome={folders.outcome} />
 
-        <OutcomeLine ref={outcomeRef} outcome={folders.outcome} />
+        <ProjectChecklist projectId={here.id} />
 
-        <Contents projectId={here.id} projectName={here.name} folders={folders} menus={menus} />
+        <Contents projectId={here.id} projectName={here.name} menus={menus} />
         {choosing && (
           <AddPatternsDialog
             projectId={here.id}
@@ -188,77 +141,47 @@ function FolderPage({ id }: { id: number }) {
 function Contents({
   projectId,
   projectName,
-  folders,
   menus,
 }: {
   projectId: number;
   projectName: string;
-  folders: ReturnType<typeof useFolderDrop>;
   menus: ReturnType<typeof useItemMenus>;
 }) {
-  const subfolders = useSubfolders(projectId);
   const patterns = useProjectPatterns(projectId);
 
-  if (subfolders.isPending || patterns.isPending) {
+  if (patterns.isPending) {
     return (
       <p role="status" className="mt-6 text-muted">
         Loading what’s in this project…
       </p>
     );
   }
-  if (subfolders.isError || patterns.isError) {
-    const retrying = subfolders.isRefetching || patterns.isRefetching;
+  if (patterns.isError) {
     return (
       <div role="alert" className="mt-6 space-y-3">
-        <p>
-          We couldn’t load what’s in this project.{" "}
-          {errorMessage(subfolders.error ?? patterns.error)}
-        </p>
+        <p>We couldn’t load what’s in this project. {errorMessage(patterns.error)}</p>
         <Button
           variant="secondary"
-          disabled={retrying}
-          onClick={() => {
-            void subfolders.refetch();
-            void patterns.refetch();
-          }}
+          disabled={patterns.isRefetching}
+          onClick={() => void patterns.refetch()}
         >
-          {retrying ? "Trying again…" : "Try again"}
+          {patterns.isRefetching ? "Trying again…" : "Try again"}
         </Button>
       </div>
     );
   }
-  if (subfolders.data.items.length === 0 && patterns.data.items.length === 0) {
+  if (patterns.data.items.length === 0) {
     return (
       <div className="mt-6 rounded-card border border-dashed border-line p-8 text-center">
         <h2 className="text-lg font-semibold">This project is empty</h2>
         <p className="mt-2 text-muted">
-          Press Add from library to choose files you already have, Upload here to add a new one, or
-          drag a pattern onto this folder.
+          Press Add from library to choose files you already have, or Upload here to add a new one.
         </p>
       </div>
     );
   }
   return (
     <>
-      {subfolders.data.items.length > 0 && (
-        <>
-          <h2 className="mt-6 text-lg font-semibold">Folders</h2>
-          <ul
-            aria-label="Folders"
-            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
-          >
-            {subfolders.data.items.map((folder) => (
-              <FolderTile
-                key={folder.id}
-                project={folder}
-                onDrop={(item) => void folders.drop(item, folder)}
-                menuItems={menus.folderMenu(folder)}
-                badge={<OfflineBadge status={menus.downloads.projectStatus(folder.id)} />}
-              />
-            ))}
-          </ul>
-        </>
-      )}
       {patterns.data.items.length > 0 && (
         <>
           <h2 className="mt-6 text-lg font-semibold">Files</h2>

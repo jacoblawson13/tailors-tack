@@ -539,3 +539,158 @@ def test_restore_migration_brings_back_only_pdfs_deleted_with_their_project(
         ).scalars()
         assert list(back) == [1, 4]
     engine.dispose()
+
+
+def test_checklist_migration_gives_every_existing_project_the_starter_steps(
+    tmp_path: Path,
+) -> None:
+    """0023: projects made before the checklist, deleted or not, get the starter steps,
+    none done."""
+    url = f"sqlite:///{tmp_path / 'checklist.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0022")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01 00:00:00')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, name, created_at, deleted_at) VALUES "
+                "(4, 1, 'Linen dress', '2026-01-01 00:00:00', NULL), "
+                "(5, 1, 'Old coat', '2026-01-01 00:00:00', '2026-11-30 00:00:00')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT project_id, position, text, done_at, removed_at "
+                "FROM project_checklist_steps ORDER BY project_id, position"
+            )
+        ).all()
+    for project_id in (4, 5):
+        mine = [r for r in rows if r.project_id == project_id]
+        assert [r.position for r in mine] == list(range(1, 10))
+        assert mine[0].text == "Wash and dry the fabric"
+        assert mine[-1].text == "Press"
+        assert all(r.done_at is None and r.removed_at is None for r in mine)
+
+    command.downgrade(config, "0022")
+    with engine.connect() as connection:
+        assert "project_checklist_steps" not in inspect(connection).get_table_names()
+    engine.dispose()
+
+
+def test_remove_folders_migration_makes_every_folder_a_top_level_project(
+    tmp_path: Path,
+) -> None:
+    """0024 (Sprint 4 item 4): each folder becomes its own project, keeping its name,
+    its files with their sizes and materials, its checklist, and its place in Recently
+    Deleted. A folder inside a project she made available offline stays available
+    offline."""
+    url = f"sqlite:///{tmp_path / 'flatten.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0023")
+
+    deleted = "2026-11-30 10:00:00.000000"
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (1, 1, 'Chloe Dress', 'k1', 1, 'a.pdf', '2026-01-01')"
+            )
+        )
+        # id, name, parent_id, available_offline, deleted_at
+        rows = [
+            (1, "Sewing", None, True, None),
+            (2, "Dresses", 1, False, None),
+            (3, "Linen dress", 2, False, None),
+            (4, "Coats", None, False, None),
+            (5, "Lining", 4, False, None),
+            (6, "Old", None, False, deleted),
+            (7, "Old folder", 6, False, deleted),
+        ]
+        for id_, name, parent_id, offline, deleted_at in rows:
+            conn.execute(
+                text(
+                    "INSERT INTO projects (id, owner_id, name, parent_id, available_offline, "
+                    "created_at, deleted_at) "
+                    "VALUES (:id, 1, :name, :parent_id, :offline, '2026-01-01', :deleted_at)"
+                ),
+                {
+                    "id": id_,
+                    "name": name,
+                    "parent_id": parent_id,
+                    "offline": offline,
+                    "deleted_at": deleted_at,
+                },
+            )
+        conn.execute(
+            text(
+                "INSERT INTO project_patterns (project_id, pattern_id, size, material_notes, "
+                "created_at, active) VALUES (3, 1, '12', 'Prewash', '2026-01-01', 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO project_materials (id, project_id, pattern_id, name, quantity, "
+                "unit, position) VALUES (1, 3, 1, 'Linen', '2.5', 'yd', 0)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO project_checklist_steps (id, project_id, text, position, "
+                "created_at) VALUES (1, 3, 'Cut lining', 1, '2026-01-01')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        assert "parent_id" not in {c["name"] for c in inspect(conn).get_columns("projects")}
+        projects = conn.execute(
+            text("SELECT id, name, available_offline, deleted_at FROM projects ORDER BY id")
+        ).all()
+        assert [(p.id, p.name, bool(p.available_offline)) for p in projects] == [
+            (1, "Sewing", True),
+            # Inside Sewing, at any depth: stays on her devices.
+            (2, "Dresses", True),
+            (3, "Linen dress", True),
+            (4, "Coats", False),
+            (5, "Lining", False),
+            (6, "Old", False),
+            (7, "Old folder", False),
+        ]
+        # The deleted folder keeps its own deleted_at, so it shows in Recently Deleted.
+        assert [p.deleted_at is not None for p in projects] == [False] * 5 + [True, True]
+        filed = conn.execute(
+            text("SELECT project_id, size, material_notes FROM project_patterns")
+        ).one()
+        assert tuple(filed) == (3, "12", "Prewash")
+        material = conn.execute(
+            text("SELECT project_id, name, quantity, unit FROM project_materials")
+        ).one()
+        assert tuple(material) == (3, "Linen", "2.5", "yd")
+        # Rebuilding the projects table must not cascade away the rows that point at it.
+        step = conn.execute(text("SELECT project_id, text FROM project_checklist_steps")).one()
+        assert tuple(step) == (3, "Cut lining")
+
+    command.downgrade(config, "0023")
+    with engine.connect() as conn:
+        parents = conn.execute(text("SELECT parent_id FROM projects")).scalars()
+        assert set(parents) == {None}
+    engine.dispose()

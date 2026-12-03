@@ -135,8 +135,7 @@ async def test_make_a_project_available_offline_and_remove_it(
 
     made = await client.post(f"{PROJECTS}/{project['id']}/make-available-offline")
     assert made.status_code == 200
-    assert made.json()["available_offline"] is True
-    assert made.json()["path"] == []
+    assert made.json() == {**project, "available_offline": True}
 
     removed = await client.post(f"{PROJECTS}/{project['id']}/remove-download")
     assert removed.status_code == 200

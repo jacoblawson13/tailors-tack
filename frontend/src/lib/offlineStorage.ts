@@ -1,10 +1,10 @@
 import type {
+  ChecklistStep,
   FiledPattern,
   Note,
   OwnProject,
   Pattern,
   Project,
-  ProjectDetail,
   User,
 } from "../api/client";
 
@@ -29,7 +29,7 @@ const SESSION_STORE = "offline-reader";
 const SESSION_KEY = "current";
 /** What she chose to keep on this device: whole projects and single files. */
 const CHOICE_STORE = "offline-choices";
-/** Read-only copies of downloaded projects and the folders inside them. */
+/** Read-only copies of downloaded projects. */
 const PROJECT_STORE = "saved-projects";
 const DATABASE_VERSION = 3;
 
@@ -43,15 +43,19 @@ export interface OfflineChoice {
   chosenAt: string;
 }
 
-/** A downloaded project or a folder inside one, as it was when last downloaded. */
+/** A downloaded project, as it was when last downloaded. */
 export interface SavedProject {
   ownerId: number;
   projectId: number;
-  /** The project she chose; for that project itself this is its own id. */
+  /**
+   * The project she chose: its own id. A copy saved before folders were removed
+   * (Sprint 4 item 4) may name the project it was inside; the next sync replaces it.
+   */
   chosenId: number;
-  project: ProjectDetail;
-  folders: OwnProject[];
+  project: OwnProject;
   files: FiledPattern[];
+  /** Missing on downloads saved before checklists: shown as "reconnect to see it". */
+  steps?: ChecklistStep[];
   savedAt: string;
 }
 
@@ -379,7 +383,7 @@ export async function setOfflineChoice(
   );
 }
 
-/** Downloaded projects and the folders in them, for reading while offline. */
+/** Downloaded projects, for reading while offline. */
 export async function listOfflineProjects(ownerId: number): Promise<SavedProject[]> {
   if (typeof indexedDB === "undefined") return [];
   return inStore<SavedProject[]>(
@@ -396,7 +400,8 @@ export async function listOfflineProjects(ownerId: number): Promise<SavedProject
 
 /**
  * Replace everything downloaded under one chosen project in a single step, so a
- * folder that left it does not linger and a half-read project is never saved.
+ * half-read project is never saved, and a copy of a folder that was inside it
+ * before folders were removed does not linger.
  */
 export async function saveOfflineProjects(
   ownerId: number,
