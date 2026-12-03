@@ -233,33 +233,52 @@ describe("scanner camera", () => {
   });
 
   it("automatically captures only after a detected document remains steady", async () => {
-    let tick: (() => void) | undefined;
-    vi.spyOn(window, "setInterval").mockImplementation((callback) => {
-      tick = () => {
-        callback();
-      };
-      return 23 as unknown as ReturnType<typeof window.setInterval>;
-    });
-    vi.spyOn(window, "clearInterval").mockImplementation(() => {});
+    // Exercise the real detection interval without intercepting Testing Library timers.
+    // A page that keeps moving must never be auto-captured, even after a long wait.
     const detector = vi.fn(() => wholeImage);
     vi.mocked(createDetector).mockReturnValue(detector);
-    const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+    vi.mocked(steadyDocument).mockReturnValue(false);
+
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          resolve();
+        }, ms);
+      });
+
     mount(true);
     await readyVideo();
-    expect(tick).toBeDefined();
-    act(() => {
-      tick?.();
+
+    await waitFor(() => {
+      expect(detector.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(screen.getByText("Hold still to capture.")).toBeVisible();
+
+    await act(async () => {
+      await sleep(900);
+    });
+    expect(steadyDocument).toHaveBeenCalled();
+    expect(onCapture).not.toHaveBeenCalled();
+
+    // Once the page stops moving, the scanner must still wait for a stable
+    // observation window rather than taking a photo immediately.
+    vi.mocked(steadyDocument).mockReturnValue(true);
+    await act(async () => {
+      await sleep(200);
     });
     expect(onCapture).not.toHaveBeenCalled();
-    expect(screen.getByText("Hold still to capture.")).toBeVisible();
-    clock.mockReturnValue(850);
-    act(() => {
-      tick?.();
-    });
-    expect(onCapture).toHaveBeenCalledOnce();
+
+    await waitFor(
+      () => {
+        expect(onCapture).toHaveBeenCalledOnce();
+      },
+      { timeout: 3500 },
+    );
     expect(onCapture).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), wholeImage);
-    act(() => {
-      tick?.();
+
+    // The same steady page is never captured a second time.
+    await act(async () => {
+      await sleep(200);
     });
     expect(onCapture).toHaveBeenCalledOnce();
   });
