@@ -20,7 +20,10 @@ describe("Export Project", () => {
   it("keeps the action busy until the ZIP is ready and offers a native download", async () => {
     const user = userEvent.setup();
     const archive = { file: new Blob(["zip"]), filename: "Summer dress.zip" };
-    const pending = Promise.withResolvers<typeof archive>();
+    let finish!: (result: typeof archive) => void;
+    const pending = new Promise<typeof archive>((resolve) => {
+      finish = resolve;
+    });
     const createObjectURL = vi.fn(() => "blob:project-zip");
     const revokeObjectURL = vi.fn();
     vi.stubGlobal(
@@ -31,7 +34,7 @@ describe("Export Project", () => {
       },
     );
     const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    vi.mocked(exportProject).mockReturnValueOnce(pending.promise);
+    vi.mocked(exportProject).mockReturnValueOnce(pending);
     const view = render(<ExportProject projectId={7} />);
 
     await user.click(screen.getByRole("button", { name: "Export Project" }));
@@ -40,7 +43,7 @@ describe("Export Project", () => {
     await user.click(preparing);
     expect(exportProject).toHaveBeenCalledTimes(1);
 
-    pending.resolve(archive);
+    finish(archive);
     const save = await screen.findByRole("link", { name: "Save ZIP" });
     expect(download).toHaveBeenCalledTimes(1);
     expect(createObjectURL).toHaveBeenCalledWith(archive.file);
