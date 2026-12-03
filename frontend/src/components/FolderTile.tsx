@@ -2,25 +2,18 @@ import { useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { OwnProject } from "../api/client";
-import { isOurDrag, readDrag, startDrag, type DragItem } from "../lib/dragData";
+import { isOurDrag, readDrag, type DragItem } from "../lib/dragData";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
 import { FolderIcon } from "./icons";
 
-/** "2 patterns · 1 folder": what is directly inside a project. */
+/** "2 patterns": how many files are in a project. */
 export function contentsLabel(project: OwnProject): string {
-  const parts = [
-    `${String(project.pattern_count)} ${project.pattern_count === 1 ? "pattern" : "patterns"}`,
-  ];
-  if (project.folder_count > 0)
-    parts.push(
-      `${String(project.folder_count)} ${project.folder_count === 1 ? "folder" : "folders"}`,
-    );
-  return parts.join(" · ");
+  return `${String(project.pattern_count)} ${project.pattern_count === 1 ? "pattern" : "patterns"}`;
 }
 
 /**
- * Drop-target behaviour for anything that stands for a folder: a tile, a row in
- * the folder tree. `over` is true while one of our items is dragged over it.
+ * Drop-target behaviour for anything that stands for a project: a tile, a row in
+ * the sidebar. `over` is true while one of our items is dragged over it.
  */
 export function useDropTarget(onDrop: (item: DragItem) => void) {
   const [over, setOver] = useState(false);
@@ -47,7 +40,7 @@ export function useDropTarget(onDrop: (item: DragItem) => void) {
   };
 }
 
-/** A project shown as a folder: open it, drop patterns or folders on it, or drag it. */
+/** A project's tile: open it, or drop a file dragged out of another project on it. */
 export function FolderTile({
   project,
   onDrop,
@@ -65,14 +58,6 @@ export function FolderTile({
   const target = useDropTarget((item) => onDrop?.(item));
   return (
     <li
-      draggable={Boolean(onDrop)}
-      onDragStart={(event) => {
-        startDrag(event.dataTransfer, {
-          kind: "project",
-          projectId: project.id,
-          name: project.name,
-        });
-      }}
       onContextMenu={(event) => {
         if (menuItems.length === 0) return;
         event.preventDefault();

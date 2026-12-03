@@ -266,20 +266,22 @@ describe("making a single file available offline (item 8)", () => {
 });
 
 describe("making a project available offline (item 7)", () => {
-  it("downloads every file in the project and in the folders inside it", async () => {
+  it("downloads every file in the project and nothing from another project", async () => {
     const user = seedUser();
-    const [top, inner, elsewhere] = patterns(3, user.id);
-    if (!top || !inner || !elsewhere) throw new Error("Expected three files");
+    const [coat, lining, elsewhere] = patterns(3, user.id);
+    if (!coat || !lining || !elsewhere) throw new Error("Expected three files");
     const project = seedOwnProject(user.id, { name: "Winter coat" });
-    const folder = seedOwnProject(user.id, { name: "Lining", parent_id: project.id });
-    seedFiled(project.id, top.id, "16");
-    seedFiled(folder.id, inner.id);
+    const other = seedOwnProject(user.id, { name: "Lining" });
+    seedFiled(project.id, coat.id, "16");
+    seedFiled(project.id, lining.id);
+    seedFiled(other.id, elsewhere.id);
 
     await chooseOffline(user.id, { kind: "project", itemId: project.id }, true);
 
-    expect([...device.patterns.keys()].sort()).toEqual([top.id, inner.id].sort());
-    expect(device.projects.get(project.id)?.files.map((f) => f.size)).toEqual(["16"]);
-    expect(device.projects.get(folder.id)?.chosenId).toBe(project.id);
+    expect([...device.patterns.keys()].sort()).toEqual([coat.id, lining.id].sort());
+    expect(device.projects.get(project.id)?.files.map((f) => f.size)).toEqual(["16", null]);
+    expect(device.projects.get(project.id)?.chosenId).toBe(project.id);
+    expect([...device.projects.keys()]).toEqual([project.id]);
     expect(fileRequests).not.toContain(elsewhere.id);
   });
 

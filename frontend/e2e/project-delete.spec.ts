@@ -5,14 +5,13 @@ import { expect, test } from "@playwright/test";
 const samplePdf = fileURLToPath(new URL("./fixtures/sample-pattern.pdf", import.meta.url));
 
 /**
- * SCRUM-26's happy path: projects work like Google Drive folders. Make a folder
- * with a folder inside it, add a pattern to it, find it through the breadcrumb,
- * then delete the folder: the folder goes to Recently Deleted and the pattern stays
- * in the library (backlog item 11).
+ * Make a project, add a pattern to it, then delete the project: it goes to
+ * Recently Deleted and the pattern stays in the library (backlog item 11).
+ * Projects no longer hold folders (Sprint 4 item 4).
  */
-test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
+test("Projects: add a pattern, delete the project, keep the pattern", async ({ page }) => {
   const run = Date.now().toString(36);
-  const title = `Folders ${run}`;
+  const title = `Project ${run}`;
 
   await test.step("sign up and upload a pattern", async () => {
     await page.goto("/");
@@ -30,33 +29,29 @@ test("Projects as folders: nest, add a pattern, delete", async ({ page }) => {
     await expect(page.getByRole("link", { name: title })).toBeVisible();
   });
 
-  await test.step("make a folder with a folder inside it", async () => {
+  await test.step("make a project and open it", async () => {
     await page.goto("/projects");
     await page.getByRole("button", { name: "New project" }).click();
     await page.getByLabel("Project name").fill("Sewing");
     await page.getByRole("button", { name: "Save project" }).click();
-    const folders = page.getByRole("list", { name: "Folders" });
-    await folders.getByRole("link", { name: /Sewing/ }).click();
-
-    await page.getByRole("button", { name: "New folder" }).click();
-    const folderForm = page.getByRole("form", { name: "New folder in Sewing" });
-    await expect(folderForm).toBeVisible();
-    await folderForm.getByLabel("Folder name").fill("Dresses");
-    await folderForm.getByRole("button", { name: "Save folder" }).click();
-    await folders.getByRole("link", { name: /Dresses/ }).click();
+    await page
+      .getByRole("list", { name: "Your projects" })
+      .getByRole("link", { name: /Sewing/ })
+      .click();
     const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-    await expect(crumbs).toContainText("Projects›Sewing›Dresses");
+    await expect(crumbs).toContainText("Projects›Sewing");
+    await expect(page.getByRole("button", { name: "New folder" })).toHaveCount(0);
   });
 
-  await test.step("add the pattern to the inner folder", async () => {
+  await test.step("add the pattern to it", async () => {
     await page.getByRole("button", { name: "Add from library" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add from library to “Dresses”" });
+    const dialog = page.getByRole("dialog", { name: "Add from library to “Sewing”" });
     await dialog.getByRole("checkbox", { name: title }).check();
     await dialog.getByRole("button", { name: "Add 1 file" }).click();
     await expect(page.getByRole("list", { name: "Files" }).getByText(title)).toBeVisible();
   });
 
-  await test.step("delete the outer folder; the pattern stays in the library", async () => {
+  await test.step("delete the project; the pattern stays in the library", async () => {
     await page
       .getByRole("navigation", { name: "Breadcrumb" })
       .getByRole("link", { name: "Projects" })

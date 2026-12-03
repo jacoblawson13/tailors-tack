@@ -8,20 +8,17 @@ import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { TextField } from "./TextField";
 
-/** Start a project (a folder), at the top of Projects or inside `parentId`. */
+/** Start a project. */
 export function NewProjectForm({
-  parentId = null,
   label = "New project",
   onSaved,
   onCancel,
 }: {
-  parentId?: number | null;
   label?: string;
   onSaved: (project: OwnProject) => void;
   onCancel: () => void;
 }) {
   const createProject = useCreateOwnProject();
-  const isFolder = parentId !== null;
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const [name, setName] = useState("");
@@ -45,7 +42,7 @@ export function NewProjectForm({
           focusFirstInvalid();
           return;
         }
-        createProject.mutate({ name: name.trim(), parentId }, { onSuccess: onSaved });
+        createProject.mutate({ name: name.trim() }, { onSuccess: onSaved });
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !createProject.isPending) {
@@ -55,7 +52,7 @@ export function NewProjectForm({
       }}
     >
       <TextField
-        label={isFolder ? "Folder name" : "Project name"}
+        label="Project name"
         value={name}
         error={errors.name}
         onChange={(event) => {
@@ -63,13 +60,11 @@ export function NewProjectForm({
         }}
       />
       {createProject.isError && (
-        <Alert>
-          The {isFolder ? "folder" : "project"} wasn’t saved. {errorMessage(createProject.error)}
-        </Alert>
+        <Alert>The project wasn’t saved. {errorMessage(createProject.error)}</Alert>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={createProject.isPending}>
-          {createProject.isPending ? "Saving…" : isFolder ? "Save folder" : "Save project"}
+          {createProject.isPending ? "Saving…" : "Save project"}
         </Button>
         <Button
           type="button"

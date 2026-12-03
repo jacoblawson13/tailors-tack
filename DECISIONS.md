@@ -1202,3 +1202,29 @@ Backlog item 7: "Make Project Available Offline". Item 8: download single files 
 **Download progress is a small external store read with `useSyncExternalStore`,** not TanStack Query or a state library: it is device-local progress, not server state. What is chosen and saved is read from IndexedDB through a TanStack query.
 
 **Not done:** a storage-used total, and removing everything at once. Not asked for; easy to add if the product owner wants them.
+
+## 2026-12-02 — Remove folders (Sprint 4 item 4); item 1 already done
+
+Backlog item 4: "Remove the folder functionality to simplify project organization." The product owner said she has no need for folders. This reverses her 2026-11-10 answer that she wanted folders inside projects, and she confirmed she changed her mind. Ownership of items 1 and 4 was confirmed in the team's Jira after an earlier mix-up.
+
+**Item 1 (Project-Specific Sizing & Materials) needs no new work.** Asked 2026-12-02: size and materials stay stored for each project + file pair (Patch 3), as free text, with no totals across a project, and the current UI (the file page's project tabs and each file in a project) stays as it is. Alternative: one size and one materials list for the whole project. Not taken: the product owner wants them per project + file.
+
+**Every folder becomes its own top-level project (migration 0023).** `projects.parent_id` is dropped. A folder keeps its name, its files with their sizes, materials and notes, and its `deleted_at`. Alternatives: merge a folder's files into the project above it, or delete folders and leave their files in My library. Not taken: the product owner chose this one, and nothing is lost. Few folders exist, because she never needed them.
+
+**Names stay as they are,** even when two projects end up with the same name (two "Lining" projects, say). Project names were never unique (AT-7.2). Alternative: rename to "Lining (Winter coat)". Not taken: the team chose to keep names.
+
+**A folder in Recently Deleted becomes its own deleted project there,** restorable on its own until its 30 days are up. Before, a folder deleted with its parent was hidden from Recently Deleted and came back with the parent. Now each one is listed, and restoring one brings back only that project.
+
+**A folder inside a project she made available offline (at any depth) is made available offline itself,** so no file leaves her devices at the next sync. Alternative: promoted folders start not downloaded. Not taken: her devices would delete files she had chosen to keep.
+
+**The folder API is removed outright, not deprecated:** `parent_id` on create (now 422), `POST /projects/{id}/move`, `GET /projects/{id}/projects`, the `top_level` filter, and `parent_id`, `folder_count` and `path` (breadcrumb) on project reads. `ProjectDetailRead` is gone because without `path` it was the same as `ProjectRead`. The delete answer loses `folder_count`. Alternative: keep them for one release. Not taken: the only client is our frontend, regenerated from the OpenAPI schema in the same change, as with `trashed_patterns` in backlog item 11. Moving a *file* between projects (`POST /projects/{id}/patterns/{pattern_id}/move`) stays.
+
+**Tests removed with the feature:** the API, repository and service tests for creating inside a folder, `top_level`, listing folders, the breadcrumb, moving folders and the move-cycle rule (`project_move_cycle`), folder counts, and deleting or restoring a folder together with the folders inside it. The behavior they tested no longer exists. New tests prove the folder API is gone and that delete, restore and Recently Deleted work on single projects.
+
+**Frontend.** The Projects page and the list beside it show every project alphabetically (the list was a folder tree; its open/closed state in `localStorage` key `folder-tree-open` is no longer read). The list beside the page is now labelled "Your projects" and starts with "All projects"; the project grid's list is "Your projects" rather than "Folders". A project page has no "New folder" button, no folder tiles, and a breadcrumb of just "Projects › name". A project's ⋯ menu loses "Move to…", and project tiles can no longer be dragged; a file can still be dragged out of one project onto another, or moved with its own "Move to…", which lists every other project alphabetically. The delete and Recently Deleted wording no longer mentions folders. `projectTree.ts` became `projectOrder.ts` (`byName`), since alphabetical order is all that is left of it. Components keep their names (`FolderTile`, `ChooseFolderDialog`, `useFolderDrop`, `ProjectFolderPage`) to keep this change small; renaming them is a possible follow-up.
+
+**Offline copies made before this change.** A downloaded project now saves only itself (`chosenId` is its own id). A copy of a folder saved under its parent before the migration is not shown in the offline Projects list and is replaced at the next sync, so no IndexedDB version bump is needed. Alternative: bump to version 4 and clear saved projects. Not taken: it would delete downloads she still wants.
+
+**The e2e spec `project-folders.spec.ts` became `project-delete.spec.ts`** rather than being deleted, because it was the only end-to-end check that deleting a project keeps its files (backlog item 11). Its folder steps were removed. Not yet run against live servers.
+
+**Noticed, not fixed (out of scope):** on this Windows machine the first test in several pattern-page files fails on `main` as well as on this branch, because the first render takes longer than Testing Library's 1-second `findBy` wait (ClipSidebar, PatternProjects, ProjectSizeBar, PatternMarkup, PatternPage, BackToSource, Whiteboard). Under a full parallel run, more tests time out at 5 seconds and pass when run alone. Worth looking at separately, for example by warming up PDF.js in `test_setup.ts`.

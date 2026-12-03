@@ -35,7 +35,6 @@ import {
   type OwnProject,
   type OwnProjectPage,
   type ProjectDeleteResult,
-  type ProjectDetail,
   type ProjectPage,
   type Stroke,
   type StrokeCreate,
@@ -66,10 +65,7 @@ export const queryKeys = {
   // Her projects on their own, each of which can hold several patterns.
   myProjects: ["projects"] as const,
   projectPatterns: (projectId: number) => ["projects", projectId, "patterns"] as const,
-  // Projects work like folders (SCRUM-26): the top level, one folder, and what is inside.
-  topProjects: ["projects", "top"] as const,
   project: (projectId: number) => ["projects", projectId, "detail"] as const,
-  subfolders: (projectId: number) => ["projects", projectId, "folders"] as const,
   deletedProjects: ["projects", "deleted"] as const,
   strokesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "strokes", { pageNumber }] as const,
@@ -320,7 +316,6 @@ export function useSplitPattern() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.patterns });
       void client.invalidateQueries({ queryKey: queryKeys.myProjects });
-      void client.invalidateQueries({ queryKey: queryKeys.topProjects });
     },
   });
 }
@@ -855,16 +850,14 @@ export function useProjectPatterns(projectId: number) {
 
 export interface OwnProjectInput {
   name: string;
-  /** The folder to start it in; null or left out for the top level. */
-  parentId?: number | null;
 }
 
 /** Start a project on its own, before any pattern is filed under it. */
 export function useCreateOwnProject() {
   const refresh = useRefreshProjects();
   return useMutation({
-    mutationFn: async ({ parentId = null, ...input }: OwnProjectInput): Promise<OwnProject> =>
-      unwrap(await api.POST("/api/v1/projects", { body: { ...input, parent_id: parentId } })),
+    mutationFn: async (input: OwnProjectInput): Promise<OwnProject> =>
+      unwrap(await api.POST("/api/v1/projects", { body: input })),
     onSuccess: () => {
       refresh();
     },
@@ -873,7 +866,7 @@ export function useCreateOwnProject() {
 
 /**
  * Any change to her projects or what is filed in them refreshes every projects
- * list, every folder, and each pattern's own list of the projects it is in.
+ * list, every project, and each pattern's own list of the projects it is in.
  */
 function useRefreshProjects() {
   const queryClient = useQueryClient();
@@ -887,43 +880,14 @@ function useRefreshProjects() {
   };
 }
 
-/** The projects in no folder: the top of her Projects, by name. */
-export function useTopProjects() {
-  return useQuery({
-    queryKey: queryKeys.topProjects,
-    queryFn: async (): Promise<OwnProjectPage> =>
-      unwrap(
-        await api.GET("/api/v1/projects", {
-          params: { query: { top_level: true, page_size: PROJECTS_PAGE_SIZE, sort: "name" } },
-        }),
-      ),
-  });
-}
-
-/** One project, with the folders above it for the breadcrumb. */
+/** One project. */
 export function useProject(projectId: number) {
   return useQuery({
     queryKey: queryKeys.project(projectId),
-    queryFn: async (): Promise<ProjectDetail> =>
+    queryFn: async (): Promise<OwnProject> =>
       unwrap(
         await api.GET("/api/v1/projects/{project_id}", {
           params: { path: { project_id: projectId } },
-        }),
-      ),
-  });
-}
-
-/** The folders directly inside one project, by name. */
-export function useSubfolders(projectId: number) {
-  return useQuery({
-    queryKey: queryKeys.subfolders(projectId),
-    queryFn: async (): Promise<OwnProjectPage> =>
-      unwrap(
-        await api.GET("/api/v1/projects/{project_id}/projects", {
-          params: {
-            path: { project_id: projectId },
-            query: { page_size: PROJECTS_PAGE_SIZE, sort: "name" },
-          },
         }),
       ),
   });
@@ -939,7 +903,7 @@ export function useUpdateProject() {
     }: {
       projectId: number;
       name?: string;
-    }): Promise<ProjectDetail> =>
+    }): Promise<OwnProject> =>
       unwrap(
         await api.PATCH("/api/v1/projects/{project_id}", {
           params: { path: { project_id: projectId } },
@@ -998,28 +962,7 @@ export function useUpdateFiledMaterials() {
   });
 }
 
-/** Put a folder inside another, or back at the top level with a null parent. */
-export function useMoveProject() {
-  const refresh = useRefreshProjects();
-  return useMutation({
-    mutationFn: async ({
-      projectId,
-      parentId,
-    }: {
-      projectId: number;
-      parentId: number | null;
-    }): Promise<ProjectDetail> =>
-      unwrap(
-        await api.POST("/api/v1/projects/{project_id}/move", {
-          params: { path: { project_id: projectId } },
-          body: { parent_id: parentId },
-        }),
-      ),
-    onSuccess: refresh,
-  });
-}
-
-/** File one of her patterns in a project (Drive's "add to folder"). */
+/** File one of her patterns in a project. */
 export function useFilePattern() {
   const refresh = useRefreshProjects();
   return useMutation({
@@ -1058,8 +1001,8 @@ export function useUnfilePattern() {
 }
 
 /**
- * Delete a folder and the folders inside it. Its PDFs stay in her library, but
- * their lists of projects change, so the library is refreshed too.
+ * Delete a project. Its PDFs stay in her library, but their lists of projects
+ * change, so the library is refreshed too.
  */
 export function useDeleteProject() {
   const refresh = useRefreshProjects();
@@ -1078,7 +1021,7 @@ export function useDeleteProject() {
   });
 }
 
-/** The folders she deleted in the last 30 days, most recent first. */
+/** The projects she deleted in the last 30 days, most recent first. */
 export function useDeletedProjects() {
   return useQuery({
     queryKey: queryKeys.deletedProjects,
@@ -1091,11 +1034,11 @@ export function useDeletedProjects() {
   });
 }
 
-/** Bring a folder back from Recently Deleted, with the folders deleted with it. */
+/** Bring a project back from Recently Deleted. */
 export function useRestoreProject() {
   const refresh = useRefreshProjects();
   return useMutation({
-    mutationFn: async (projectId: number): Promise<ProjectDetail> =>
+    mutationFn: async (projectId: number): Promise<OwnProject> =>
       unwrap(
         await api.POST("/api/v1/projects/{project_id}/restore", {
           params: { path: { project_id: projectId } },

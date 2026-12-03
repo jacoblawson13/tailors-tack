@@ -29,8 +29,7 @@ class Project(Base):
 
     A project can use several of her patterns (a bodice and a skirt), and a
     pattern can be filed under several projects; `ProjectPattern` links them.
-    Projects work like folders: one can sit inside another (`parent_id`), and a
-    project with no parent is at the top of her Projects.
+    Projects do not nest: folders were removed in Sprint 4 (item 4).
     """
 
     __tablename__ = "projects"
@@ -39,15 +38,12 @@ class Project(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(PROJECT_NAME_MAX_LENGTH))
     legacy_fabric_pending: Mapped[str | None] = mapped_column(Text, default=None)
-    parent_id: Mapped[int | None] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), index=True, default=None
-    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     # She chose "Make available offline" (Sprint 4 item 7): every device she signs in
-    # on downloads every PDF in it and in the folders inside it.
+    # on downloads every PDF in it.
     available_offline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    # Set when she deletes the folder: it and the folders inside wait in Recently
-    # Deleted for 30 days, as patterns do, then are removed for good.
+    # Set when she deletes the project: it waits in Recently Deleted for 30 days,
+    # as patterns do, then is removed for good.
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
 
     @property

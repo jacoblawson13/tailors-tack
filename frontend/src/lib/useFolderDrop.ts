@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { errorMessage } from "../api/client";
-import { useMoveFiledPattern, useMoveProject } from "../api/queries";
+import { useMoveFiledPattern } from "../api/queries";
 import type { DragItem } from "./dragData";
 
 export interface Outcome {
@@ -10,13 +10,11 @@ export interface Outcome {
 }
 
 /**
- * What happens when a pattern or folder is dropped on a folder, as in Google Drive:
- * a pattern dragged out of a project moves to the new one; a folder goes inside it.
- * Also used by the Move and Add menus, so touch and keyboard do the same thing.
+ * What happens when a file dragged out of a project is dropped on another project:
+ * it moves there. Also used by the Move menu, so touch and keyboard do the same thing.
  */
 export function useFolderDrop(initial: Outcome | null = null) {
   const movePattern = useMoveFiledPattern();
-  const moveProject = useMoveProject();
   const [outcome, setOutcome] = useState<Outcome | null>(initial);
 
   const report = async (work: () => Promise<unknown>, done: string, failed: string) => {
@@ -29,18 +27,8 @@ export function useFolderDrop(initial: Outcome | null = null) {
     }
   };
 
-  const drop = async (item: DragItem, target: { id: number | null; name: string }) => {
-    if (item.kind === "project") {
-      if (item.projectId === target.id) return;
-      await report(
-        () => moveProject.mutateAsync({ projectId: item.projectId, parentId: target.id }),
-        `Moved “${item.name}” to ${target.id === null ? "Projects" : `“${target.name}”`}.`,
-        `“${item.name}” wasn’t moved.`,
-      );
-      return;
-    }
-    // Patterns live in projects, not at the top of Projects.
-    if (target.id === null || item.fromProjectId === target.id) return;
+  const drop = async (item: DragItem, target: { id: number; name: string }) => {
+    if (item.fromProjectId === target.id) return;
     const toProjectId = target.id;
     const fromProjectId = item.fromProjectId;
     await report(

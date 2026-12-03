@@ -471,16 +471,12 @@ function savedProject(ownerId: number, projectId: number, chosenId: number): Sav
     project: {
       id: projectId,
       name: `Project ${String(projectId)}`,
-      parent_id: projectId === chosenId ? null : chosenId,
       pattern_count: 1,
-      folder_count: 0,
       available_offline: true,
       created_at: "2026-10-01T12:00:00Z",
       deleted_at: null,
       purge_at: null,
-      path: [],
     },
-    folders: [],
     files: [],
     savedAt: "2026-12-01T12:00:00Z",
   };

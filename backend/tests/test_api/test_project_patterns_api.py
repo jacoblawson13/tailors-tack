@@ -13,9 +13,7 @@ PROJECTS = "/api/v1/projects"
 PROJECT_FIELDS = {
     "id",
     "name",
-    "parent_id",
     "pattern_count",
-    "folder_count",
     "available_offline",
     "created_at",
     "deleted_at",
@@ -130,7 +128,7 @@ async def test_read_returns_the_project(client: httpx.AsyncClient, dress_id: int
     response = await client.get(f"{PROJECTS}/{project['id']}")
 
     assert response.status_code == 200
-    assert response.json() == {**project, "path": []}
+    assert response.json() == project
 
 
 async def test_read_a_missing_project_returns_404(client: httpx.AsyncClient, dress_id: int) -> None:

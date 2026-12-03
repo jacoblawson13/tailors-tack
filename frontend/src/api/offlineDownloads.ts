@@ -1,8 +1,7 @@
 /**
  * Opt-in offline downloads (Sprint 4 items 7 and 8).
  *
- * She chooses what to keep offline, Spotify-style: a whole project (with the folders
- * inside it) or a single file. The choice is saved on her account
+ * She chooses what to keep offline, Spotify-style: a whole project or a single file. The choice is saved on her account
  * (`available_offline`), so every device she signs in on downloads the same things.
  * This device keeps a copy of the list so it still knows what it holds while
  * offline. This module downloads exactly what she chose, keeps it up to date while
@@ -267,48 +266,28 @@ async function allPages<T>(
   }
 }
 
-/** A chosen project and every folder inside it, read completely or not at all. */
-async function readProjectTree(
+/** A chosen project and the files in it, read completely or not at all. */
+async function readProject(
   ownerId: number,
-  chosenId: number,
+  projectId: number,
   signal: AbortSignal,
-): Promise<SavedProject[]> {
-  const records: SavedProject[] = [];
+): Promise<SavedProject> {
   const savedAt = new Date().toISOString();
-  const queue = [chosenId];
-  const seen = new Set<number>();
-  while (queue.length) {
-    const projectId = queue.shift();
-    if (projectId === undefined || seen.has(projectId)) continue;
-    seen.add(projectId);
-    const path = { project_id: projectId };
-    const project = unwrap(
-      await api.GET("/api/v1/projects/{project_id}", { params: { path }, signal }),
-    );
-    const folders = await allPages<OwnProject>(
-      async (page) =>
-        unwrap(
-          await api.GET("/api/v1/projects/{project_id}/projects", {
-            params: { path, query: { page, page_size: PAGE_SIZE, sort: "name" } },
-            signal,
-          }),
-        ),
-      "folders",
-    );
-    const files = await allPages<FiledPattern>(
-      async (page) =>
-        unwrap(
-          await api.GET("/api/v1/projects/{project_id}/patterns", {
-            params: { path, query: { page, page_size: PAGE_SIZE, sort: "created_at" } },
-            signal,
-          }),
-        ),
-      "files",
-    );
-    records.push({ ownerId, projectId, chosenId, project, folders, files, savedAt });
-    queue.push(...folders.map((folder) => folder.id));
-  }
-  return records;
+  const path = { project_id: projectId };
+  const project = unwrap(
+    await api.GET("/api/v1/projects/{project_id}", { params: { path }, signal }),
+  );
+  const files = await allPages<FiledPattern>(
+    async (page) =>
+      unwrap(
+        await api.GET("/api/v1/projects/{project_id}/patterns", {
+          params: { path, query: { page, page_size: PAGE_SIZE, sort: "created_at" } },
+          signal,
+        }),
+      ),
+    "files",
+  );
+  return { ownerId, projectId, chosenId: projectId, project, files, savedAt };
 }
 
 /** The file's notes and its projects, so it reads the same offline as online. */
@@ -392,8 +371,8 @@ async function syncOfflineDownloads(ownerId: number, signal: AbortSignal): Promi
   for (const choice of choices.filter((c) => c.kind === "project")) {
     if (!stillCurrent()) return;
     try {
-      const records = await readProjectTree(ownerId, choice.itemId, signal);
-      await saveOfflineProjects(ownerId, choice.itemId, records, generation);
+      const record = await readProject(ownerId, choice.itemId, signal);
+      await saveOfflineProjects(ownerId, choice.itemId, [record], generation);
     } catch (error) {
       if (isDenied(error)) return;
       if (isGone(error))

@@ -108,32 +108,19 @@ export function useOfflineDownloads() {
     };
   };
 
-  /** Every file in a project and the folders inside it, as last downloaded. */
+  /** Every file in a project, as last downloaded. */
   const filesUnder = (projectId: number): number[] | null => {
-    if (!data?.savedProjects.has(projectId)) return null;
-    const ids = new Set<number>();
-    const queue = [projectId];
-    const seen = new Set<number>();
-    while (queue.length) {
-      const next = queue.shift();
-      if (next === undefined || seen.has(next)) continue;
-      seen.add(next);
-      const record = data.savedProjects.get(next);
-      if (!record) return null; // A folder inside is still being read.
-      for (const file of record.files) ids.add(file.pattern_id);
-      queue.push(...record.folders.map((folder) => folder.id));
-    }
-    return [...ids];
+    const record = data?.savedProjects.get(projectId);
+    return record ? record.files.map((file) => file.pattern_id) : null;
   };
 
   const projectStatus = (id: number): OfflineStatus => {
     if (!data) return NONE;
     const chosen = data.projects.has(id);
-    const record = data.savedProjects.get(id);
-    const inChosenProject = Boolean(record && record.chosenId !== id);
+    // Projects do not sit inside each other, so only her own choice keeps one.
+    const inChosenProject = false;
     const files = filesUnder(id);
-    const wanted = chosen || inChosenProject;
-    if (!wanted) return NONE;
+    if (!chosen) return NONE;
     if (!files) {
       return {
         state: progress.running ? "downloading" : "waiting",

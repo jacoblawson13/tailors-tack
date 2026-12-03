@@ -364,44 +364,23 @@ def test_filed_pattern_pagination_boundaries(
     assert result.total == 5
 
 
-# --- Folders inside folders ---------------------------------------------------------
+# --- Pattern counts ------------------------------------------------------------------
 
 
-def _inside(db: Session, owner: User, name: str, parent: Project) -> Project:
-    return ProjectRepository(db).add(Project(owner_id=owner.id, name=name, parent_id=parent.id))
-
-
-def test_top_level_leaves_out_folders_inside_others(db_session: Session, owner: User) -> None:
-    sewing = _add(db_session, owner, "Sewing")
-    _inside(db_session, owner, "Dresses", sewing)
-
-    assert _project_names(db_session, owner, top_level=True) == ["Sewing"]
-    assert _project_names(db_session, owner) == ["Sewing", "Dresses"]
-
-
-def test_parent_id_keeps_only_folders_directly_inside(db_session: Session, owner: User) -> None:
-    sewing = _add(db_session, owner, "Sewing")
-    dresses = _inside(db_session, owner, "Dresses", sewing)
-    _inside(db_session, owner, "Linen dress", dresses)
-
-    assert _project_names(db_session, owner, parent_id=sewing.id) == ["Dresses"]
-
-
-def test_counts_cover_every_project_asked_for_even_empty_ones(
+def test_pattern_counts_cover_every_project_asked_for_even_empty_ones(
     db_session: Session, owner: User, pattern: Pattern
 ) -> None:
     sewing = _add(db_session, owner, "Sewing")
-    dresses = _inside(db_session, owner, "Dresses", sewing)
+    empty = _add(db_session, owner, "Empty")
     _file(db_session, sewing, pattern)
     _file(db_session, sewing, _pattern(db_session, owner, "Skirt"))
 
-    counts = ProjectRepository(db_session).counts(owner.id, [sewing.id, dresses.id])
+    counts = ProjectRepository(db_session).pattern_counts(owner.id, [sewing.id, empty.id])
 
-    assert (counts[sewing.id].patterns, counts[sewing.id].folders) == (2, 1)
-    assert (counts[dresses.id].patterns, counts[dresses.id].folders) == (0, 0)
+    assert counts == {sewing.id: 2, empty.id: 0}
 
 
-def test_counts_leave_out_patterns_in_recently_deleted(
+def test_pattern_counts_leave_out_patterns_in_recently_deleted(
     db_session: Session, owner: User, pattern: Pattern
 ) -> None:
     sewing = _add(db_session, owner, "Sewing")
@@ -409,11 +388,11 @@ def test_counts_leave_out_patterns_in_recently_deleted(
     pattern.deleted_at = utc_now()
     db_session.flush()
 
-    assert ProjectRepository(db_session).counts(owner.id, [sewing.id])[sewing.id].patterns == 0
+    assert ProjectRepository(db_session).pattern_counts(owner.id, [sewing.id]) == {sewing.id: 0}
 
 
-def test_counts_of_no_projects_is_empty(db_session: Session, owner: User) -> None:
-    assert ProjectRepository(db_session).counts(owner.id, []) == {}
+def test_pattern_counts_of_no_projects_is_empty(db_session: Session, owner: User) -> None:
+    assert ProjectRepository(db_session).pattern_counts(owner.id, []) == {}
 
 
 @pytest.mark.parametrize(
