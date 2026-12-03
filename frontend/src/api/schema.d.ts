@@ -662,6 +662,115 @@ export interface paths {
     patch: operations["update_project_api_v1_projects__project_id__patch"];
     trace?: never;
   };
+  "/api/v1/projects/{project_id}/checklist-steps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Steps
+     * @description The project's checklist, in her order by default.
+     */
+    get: operations["list_steps_api_v1_projects__project_id__checklist_steps_get"];
+    put?: never;
+    /**
+     * Add Step
+     * @description Add a step at the end of the checklist, not done.
+     */
+    post: operations["add_step_api_v1_projects__project_id__checklist_steps_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/checklist-steps/{step_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Step */
+    get: operations["read_step_api_v1_projects__project_id__checklist_steps__step_id__get"];
+    put?: never;
+    post?: never;
+    /**
+     * Remove Step
+     * @description Take a step off the checklist.
+     */
+    delete: operations["remove_step_api_v1_projects__project_id__checklist_steps__step_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Rename Step
+     * @description Change what a step says.
+     */
+    patch: operations["rename_step_api_v1_projects__project_id__checklist_steps__step_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/checklist-steps/{step_id}/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete Step
+     * @description Tick a step.
+     */
+    post: operations["complete_step_api_v1_projects__project_id__checklist_steps__step_id__complete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/checklist-steps/{step_id}/move": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move Step
+     * @description Put a step somewhere else in the list; the others close up around it.
+     */
+    post: operations["move_step_api_v1_projects__project_id__checklist_steps__step_id__move_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/checklist-steps/{step_id}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reopen Step
+     * @description Untick a step.
+     */
+    post: operations["reopen_step_api_v1_projects__project_id__checklist_steps__step_id__reopen_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/projects/{project_id}/delete": {
     parameters: {
       query?: never;
@@ -997,6 +1106,62 @@ export interface components {
        */
       title: string;
     };
+    /**
+     * ChecklistStepCreate
+     * @description A new step, added at the end of the checklist.
+     */
+    ChecklistStepCreate: {
+      /**
+       * Text
+       * @example Cut the fabric
+       */
+      text: string;
+    };
+    /**
+     * ChecklistStepMove
+     * @description Where the step should go: 1 is first. A number past the end puts it last.
+     */
+    ChecklistStepMove: {
+      /** Position */
+      position: number;
+    };
+    /** ChecklistStepRead */
+    ChecklistStepRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Done */
+      done: boolean;
+      /** Done At */
+      done_at: string | null;
+      /** Id */
+      id: number;
+      /** Position */
+      position: number;
+      /** Project Id */
+      project_id: number;
+      /** Text */
+      text: string;
+    };
+    /**
+     * ChecklistStepSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    ChecklistStepSort: "position" | "-position" | "created_at" | "-created_at";
+    /**
+     * ChecklistStepUpdate
+     * @description Rename a step. Ticking and moving are their own requests.
+     */
+    ChecklistStepUpdate: {
+      /**
+       * Text
+       * @example Cut the fabric
+       */
+      text: string;
+    };
     /** ClipCreate */
     ClipCreate: {
       /**
@@ -1275,6 +1440,17 @@ export interface components {
       kind_name?: string | null;
       /** Start */
       start: number;
+    };
+    /** Page[ChecklistStepRead] */
+    Page_ChecklistStepRead_: {
+      /** Items */
+      items: components["schemas"]["ChecklistStepRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
     };
     /** Page[ClipRead] */
     Page_ClipRead_: {
@@ -1592,6 +1768,10 @@ export interface components {
       pattern_count: number;
       /** Purge At */
       purge_at: string | null;
+      /** Steps Done */
+      steps_done: number;
+      /** Steps Total */
+      steps_total: number;
     };
     /**
      * ProjectMove
@@ -1636,6 +1816,10 @@ export interface components {
       pattern_count: number;
       /** Purge At */
       purge_at: string | null;
+      /** Steps Done */
+      steps_done: number;
+      /** Steps Total */
+      steps_total: number;
     };
     /**
      * ProjectSort
@@ -4309,6 +4493,438 @@ export interface operations {
         };
       };
       /** @description A blank name, or a field too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_steps_api_v1_projects__project_id__checklist_steps_get: {
+    parameters: {
+      query?: {
+        /** @description Search the steps. */
+        q?: string | null;
+        sort?: components["schemas"]["ChecklistStepSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ChecklistStepRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  add_step_api_v1_projects__project_id__checklist_steps_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChecklistStepCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChecklistStepRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No text, or text too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_step_api_v1_projects__project_id__checklist_steps__step_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        step_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChecklistStepRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  remove_step_api_v1_projects__project_id__checklist_steps__step_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        step_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  rename_step_api_v1_projects__project_id__checklist_steps__step_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        step_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChecklistStepUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChecklistStepRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No text, or text too long */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  complete_step_api_v1_projects__project_id__checklist_steps__step_id__complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        step_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChecklistStepRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Already done (`step_already_done`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  move_step_api_v1_projects__project_id__checklist_steps__step_id__move_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        step_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChecklistStepMove"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChecklistStepRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  reopen_step_api_v1_projects__project_id__checklist_steps__step_id__reopen_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        step_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChecklistStepRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or step of hers */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not done (`step_not_done`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
       422: {
         headers: {
           [name: string]: unknown;

@@ -31,6 +31,7 @@ import {
   ApiError,
   errorMessage,
   unwrap,
+  type ChecklistStep,
   type FiledPattern,
   type Note,
   type OwnProject,
@@ -305,7 +306,17 @@ async function readProjectTree(
         ),
       "files",
     );
-    records.push({ ownerId, projectId, chosenId, project, folders, files, savedAt });
+    const steps = await allPages<ChecklistStep>(
+      async (page) =>
+        unwrap(
+          await api.GET("/api/v1/projects/{project_id}/checklist-steps", {
+            params: { path, query: { page, page_size: PAGE_SIZE, sort: "position" } },
+            signal,
+          }),
+        ),
+      "checklist",
+    );
+    records.push({ ownerId, projectId, chosenId, project, folders, files, steps, savedAt });
     queue.push(...folders.map((folder) => folder.id));
   }
   return records;

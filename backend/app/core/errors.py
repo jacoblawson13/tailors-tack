@@ -174,6 +174,25 @@ class ProjectNotDeletedError(BusinessRuleError):
     code = "project_not_deleted"
 
 
+# --- Project checklist ------------------------------------------------------
+
+
+class ChecklistStepNotFoundError(NotFoundError):
+    code = "step_not_found"
+
+
+class StepAlreadyDoneError(BusinessRuleError):
+    """Tick was asked for a step that is already ticked."""
+
+    code = "step_already_done"
+
+
+class StepNotDoneError(BusinessRuleError):
+    """Untick was asked for a step that is not ticked."""
+
+    code = "step_not_done"
+
+
 # --- Strokes (drawing on the PDF) -------------------------------------------
 
 

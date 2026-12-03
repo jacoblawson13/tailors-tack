@@ -12,6 +12,7 @@ import { NewProjectForm } from "../components/NewProjectForm";
 import { OutcomeLine } from "../components/Outcome";
 import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternTile } from "../components/PatternTile";
+import { ProjectChecklist } from "../components/ProjectChecklist";
 import { OfflineProjectFolder } from "./OfflineProjects";
 import { PatternMaterialsEditor } from "../components/PatternMaterialsEditor";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
@@ -164,6 +165,8 @@ function FolderPage({ id }: { id: number }) {
         )}
 
         <OutcomeLine ref={outcomeRef} outcome={folders.outcome} />
+
+        <ProjectChecklist projectId={here.id} />
 
         <Contents projectId={here.id} projectName={here.name} folders={folders} menus={menus} />
         {choosing && (

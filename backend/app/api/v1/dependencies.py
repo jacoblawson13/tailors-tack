@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.user_session import UserSession
 from app.repositories.file_store import FileStore, build_file_store
 from app.services.auth_service import AuthService
+from app.services.checklist_service import ChecklistService
 from app.services.clip_service import ClipService
 from app.services.note_service import NoteService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
@@ -109,6 +110,13 @@ def get_project_service(db: Annotated[Session, Depends(get_db)]) -> ProjectServi
 
 
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
+
+
+def get_checklist_service(db: Annotated[Session, Depends(get_db)]) -> ChecklistService:
+    return ChecklistService(db)
+
+
+ChecklistServiceDep = Annotated[ChecklistService, Depends(get_checklist_service)]
 
 
 def get_stroke_service(db: Annotated[Session, Depends(get_db)]) -> StrokeService:

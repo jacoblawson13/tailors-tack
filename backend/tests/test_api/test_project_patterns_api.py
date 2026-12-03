@@ -16,6 +16,8 @@ PROJECT_FIELDS = {
     "parent_id",
     "pattern_count",
     "folder_count",
+    "steps_done",
+    "steps_total",
     "available_offline",
     "created_at",
     "deleted_at",

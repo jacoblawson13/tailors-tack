@@ -24,6 +24,7 @@ import {
   ApiError,
   errorMessage,
   unwrap,
+  type ChecklistStep,
   type Clip,
   type ClipCreate,
   type DesignerTagPage,
@@ -71,6 +72,8 @@ export const queryKeys = {
   project: (projectId: number) => ["projects", projectId, "detail"] as const,
   subfolders: (projectId: number) => ["projects", projectId, "folders"] as const,
   deletedProjects: ["projects", "deleted"] as const,
+  // Under the project, so every change to her projects also refreshes it.
+  checklist: (projectId: number) => ["projects", projectId, "checklist"] as const,
   strokesOnPage: (patternId: number, pageNumber: number) =>
     ["patterns", patternId, "strokes", { pageNumber }] as const,
 };
@@ -1537,5 +1540,154 @@ export function useRemoveFromBoard(patternId: number, whiteboardId: number) {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
     },
+  });
+}
+
+// --- A project's checklist ----------------------------------------------------------
+
+/** Every step on a project's checklist, in her order. Reads every page. */
+export function useChecklist(projectId: number) {
+  return useQuery({
+    queryKey: queryKeys.checklist(projectId),
+    queryFn: async (): Promise<ChecklistStep[]> => {
+      const steps: ChecklistStep[] = [];
+      for (let page = 1; ; page += 1) {
+        const result = unwrap(
+          await api.GET("/api/v1/projects/{project_id}/checklist-steps", {
+            params: {
+              path: { project_id: projectId },
+              query: { page, page_size: PROJECTS_PAGE_SIZE, sort: "position" },
+            },
+          }),
+        );
+        steps.push(...result.items);
+        if (steps.length >= result.total || result.items.length === 0) return steps;
+      }
+    },
+  });
+}
+
+/** Add a step at the end of the checklist. */
+export function useAddStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({ projectId, text }: { projectId: number; text: string }) =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/checklist-steps", {
+          params: { path: { project_id: projectId } },
+          body: { text },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Change what a step says. */
+export function useRenameStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      stepId,
+      text,
+    }: {
+      projectId: number;
+      stepId: number;
+      text: string;
+    }) =>
+      unwrap(
+        await api.PATCH("/api/v1/projects/{project_id}/checklist-steps/{step_id}", {
+          params: { path: { project_id: projectId, step_id: stepId } },
+          body: { text },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Tick or untick a step. If the step was already that way (ticked on her other
+ * device first), the server says 409; that is what she wanted, so it counts as done.
+ */
+export function useSetStepDone() {
+  const refresh = useRefreshProjects();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // Show the tick at once; the refresh afterwards puts back the server's answer.
+    onMutate: async ({ projectId, stepId, done }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.checklist(projectId) });
+      queryClient.setQueryData<ChecklistStep[]>(queryKeys.checklist(projectId), (steps) =>
+        steps?.map((step) => (step.id === stepId ? { ...step, done } : step)),
+      );
+    },
+    mutationFn: async ({
+      projectId,
+      stepId,
+      done,
+    }: {
+      projectId: number;
+      stepId: number;
+      done: boolean;
+    }): Promise<void> => {
+      const params = { path: { project_id: projectId, step_id: stepId } };
+      try {
+        if (done)
+          unwrap(
+            await api.POST("/api/v1/projects/{project_id}/checklist-steps/{step_id}/complete", {
+              params,
+            }),
+          );
+        else
+          unwrap(
+            await api.POST("/api/v1/projects/{project_id}/checklist-steps/{step_id}/reopen", {
+              params,
+            }),
+          );
+      } catch (error) {
+        const already =
+          error instanceof ApiError &&
+          (error.code === "step_already_done" || error.code === "step_not_done");
+        if (!already) throw error;
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Put a step at a 1-based position; the others close up around it. */
+export function useMoveStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      stepId,
+      position,
+    }: {
+      projectId: number;
+      stepId: number;
+      position: number;
+    }) =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/checklist-steps/{step_id}/move", {
+          params: { path: { project_id: projectId, step_id: stepId } },
+          body: { position },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Take a step off the checklist. */
+export function useRemoveStep() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({ projectId, stepId }: { projectId: number; stepId: number }) => {
+      const { error, response } = await api.DELETE(
+        "/api/v1/projects/{project_id}/checklist-steps/{step_id}",
+        { params: { path: { project_id: projectId, step_id: stepId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSuccess: refresh,
   });
 }
