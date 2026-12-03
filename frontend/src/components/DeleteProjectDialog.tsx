@@ -4,7 +4,7 @@ import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
-/** The sentence she sees after deleting a folder, naming the PDFs that stay in her library. */
+/** The sentence she sees after deleting a project, naming the PDFs that stay in her library. */
 export function deletedMessage(name: string, result: ProjectDeleteResult): string {
   // “A”, “B” and “C”
   const list = (titles: string[]) => {
@@ -12,7 +12,7 @@ export function deletedMessage(name: string, result: ProjectDeleteResult): strin
     const last = q.pop() ?? "";
     return q.length ? `${q.join(", ")} and ${last}` : last;
   };
-  const parts = [`Deleted “${name}”${result.folder_count ? " and the folders inside it" : ""}.`];
+  const parts = [`Deleted “${name}”.`];
   const kept = result.kept_patterns;
   if (kept.length) {
     parts.push(`${list(kept)} ${kept.length === 1 ? "is" : "are"} still in your library.`);
@@ -21,8 +21,8 @@ export function deletedMessage(name: string, result: ProjectDeleteResult): strin
 }
 
 /**
- * "Delete this folder?" The folder and the folders inside it go to Recently Deleted;
- * the PDFs in them are never deleted with it and stay in her library (backlog item 11).
+ * "Delete this project?" It goes to Recently Deleted; the PDFs in it are never
+ * deleted with it and stay in her library (backlog item 11).
  */
 export function DeleteProjectDialog({
   project,
@@ -37,8 +37,8 @@ export function DeleteProjectDialog({
   return (
     <Dialog title={`Delete “${project.name}”?`} onClose={onClose} busy={remove.isPending}>
       <p className="mt-3">
-        The folder and any folders inside it go to Recently Deleted for 30 days. The files in it are
-        not deleted: they stay in your library, with their clips, notes and drawings.
+        The project goes to Recently Deleted for 30 days. The files in it are not deleted: they stay
+        in your library, with their clips, notes and drawings.
       </p>
       {remove.isError && <Alert>The project wasn’t deleted. {errorMessage(remove.error)}</Alert>}
       <div className="mt-5 flex flex-wrap gap-2">

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import { errorMessage } from "../api/client";
-import { useTopProjects } from "../api/queries";
+import { useMyProjects } from "../api/queries";
 import { Button } from "../components/Button";
 import { FolderTile } from "../components/FolderTile";
 import { NewProjectForm } from "../components/NewProjectForm";
@@ -10,13 +10,14 @@ import { OutcomeLine } from "../components/Outcome";
 import { OfflineBadge } from "../components/OfflineBadge";
 import { ProjectsShell, useItemMenus } from "../components/ProjectsShell";
 import { OfflineProjectsList } from "./OfflineProjects";
+import { byName } from "../lib/projectOrder";
 import { useFolderDrop, type Outcome } from "../lib/useFolderDrop";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 /**
- * The top of her Projects, laid out like Google Drive (SCRUM-26): each project is
- * a folder that holds patterns and other folders. Drag a pattern or folder onto a
- * folder to put it there, or use its ⋯ menu.
+ * Her Projects, alphabetically (SCRUM-26). Projects do not nest: folders were
+ * removed in Sprint 4 (item 4). Drag a file out of one project onto another to
+ * move it there, or use its ⋯ menu.
  */
 export function ProjectsPage() {
   const online = useOnlineStatus();
@@ -36,7 +37,7 @@ export function ProjectsPage() {
 function OnlineProjects() {
   const online = useOnlineStatus();
   const [params, setParams] = useSearchParams();
-  const projects = useTopProjects();
+  const projects = useMyProjects();
   const arrived = (useLocation().state as { outcome?: Outcome } | null)?.outcome ?? null;
   const folders = useFolderDrop(arrived);
   const menus = useItemMenus(folders);
@@ -79,7 +80,7 @@ function OnlineProjects() {
                 Projects
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-                Keep each make organized in its own folder, with patterns and notes together.
+                Keep each make organized as its own project, with patterns and notes together.
               </p>
             </div>
             {online && (
@@ -139,17 +140,17 @@ function OnlineProjects() {
               <div className="rounded-3xl border border-dashed border-line bg-white p-10 text-center shadow-sm">
                 <h2 className="text-lg font-semibold">No projects yet</h2>
                 <p className="mt-2 text-muted">
-                  Press New project to make a folder, then add patterns to it.
+                  Press New project to start one, then add patterns to it.
                 </p>
               </div>
             ) : (
               <>
-                <h2 className="sr-only">Folders</h2>
+                <h2 className="sr-only">Your projects</h2>
                 <ul
-                  aria-label="Folders"
+                  aria-label="Your projects"
                   className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4"
                 >
-                  {projects.data.items.map((project) => (
+                  {byName(projects.data.items).map((project) => (
                     <FolderTile
                       key={project.id}
                       project={project}

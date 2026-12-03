@@ -27,15 +27,11 @@ ProjectSize = Annotated[
 ]
 
 
-ParentId = Annotated[int | None, Field(ge=1, description="The folder it sits in; null for none.")]
-
-
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     """A new project on its own. Patterns are filed under it afterwards, each with a size."""
 
     name: Annotated[ProjectName, Field(examples=["Linen summer dress"])]
-    parent_id: ParentId = None
 
 
 class ProjectUpdate(BaseModel):
@@ -45,21 +41,13 @@ class ProjectUpdate(BaseModel):
     name: Annotated[ProjectName | None, Field(examples=["Linen summer dress"])] = None
 
 
-class ProjectMove(BaseModel):
-    """Put a project inside another folder of hers, or at the top level with null."""
-
-    parent_id: ParentId
-
-
 class ProjectRead(BaseModel):
-    """A project, with what a folder tile shows. The counts are worked out on every read."""
+    """A project, with what its tile shows. The count is worked out on every read."""
 
     id: int
     name: str
-    parent_id: int | None
-    # Patterns in her library (not Recently Deleted) and folders directly inside.
+    # Patterns in her library (not Recently Deleted) filed under it.
     pattern_count: int
-    folder_count: int
     # Checklist steps ticked, and all steps she has not removed. Counted on every read.
     steps_done: int
     steps_total: int
@@ -76,16 +64,13 @@ class ProjectRead(BaseModel):
         project: Project,
         *,
         pattern_count: int,
-        folder_count: int,
         steps_done: int = 0,
         steps_total: int = 0,
     ) -> Self:
         return cls(
             id=project.id,
             name=project.name,
-            parent_id=project.parent_id,
             pattern_count=pattern_count,
-            folder_count=folder_count,
             steps_done=steps_done,
             steps_total=steps_total,
             available_offline=project.available_offline,
@@ -93,21 +78,6 @@ class ProjectRead(BaseModel):
             deleted_at=project.deleted_at,
             purge_at=project.purge_at,
         )
-
-
-class ProjectCrumb(BaseModel):
-    """One folder in the breadcrumb above a project."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-
-
-class ProjectDetailRead(ProjectRead):
-    """One project, with the folders above it, outermost first."""
-
-    path: list[ProjectCrumb]
 
 
 class PatternFile(BaseModel):
@@ -138,12 +108,10 @@ class FiledMaterialsUpdate(BaseModel):
 
 
 class ProjectDeleteRead(BaseModel):
-    """What deleting a folder did, for the message she sees."""
+    """What deleting a project did, for the message she sees."""
 
     project_id: int
-    # Folders inside it that went to Recently Deleted with it.
-    folder_count: int
-    # Titles of the patterns that were in it. Deleting a folder never deletes a
+    # Titles of the patterns that were in it. Deleting a project never deletes a
     # pattern: they all stay in her library.
     kept_patterns: list[str]
 
@@ -166,7 +134,7 @@ class FiledPatternRead(BaseModel):
     project_id: int
     pattern_id: int
     pattern_title: str
-    # What the PDF is, so a folder can label its pattern, instructions and so on.
+    # What the PDF is, so a project can label its pattern, instructions and so on.
     pattern_kind: PatternKind
     # Her own name for an "other" PDF, or null.
     pattern_kind_name: str | None

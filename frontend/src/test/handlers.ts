@@ -31,7 +31,7 @@ interface StoredUser extends User {
 /** A project as stored: the counts in `OwnProject` are worked out on every read. */
 type StoredProject = Omit<
   OwnProject,
-  "pattern_count" | "folder_count" | "purge_at" | "steps_done" | "steps_total"
+  "pattern_count" | "purge_at" | "steps_done" | "steps_total"
 > & {
   ownerId: number;
   legacyFabricPending?: string | null;
@@ -246,14 +246,13 @@ export function seedProject(patternId: number, changes: Partial<Project> = {}): 
 export function seedOwnProject(
   ownerId: number,
   changes: Partial<
-    Omit<OwnProject, "pattern_count" | "folder_count" | "purge_at" | "steps_done" | "steps_total">
+    Omit<OwnProject, "pattern_count" | "purge_at" | "steps_done" | "steps_total">
   > = {},
 ): OwnProject {
   const project: StoredProject = {
     id: fake.nextId++,
     ownerId,
     name: "Summer outfit",
-    parent_id: null,
     available_offline: false,
     deleted_at: null,
     created_at: new Date(Date.UTC(2026, 9, 1, 12, fake.nextId)).toISOString(),
@@ -457,12 +456,8 @@ function publicOwnProject(project: StoredProject): OwnProject {
   return {
     id: project.id,
     name: project.name,
-    parent_id: project.parent_id,
     pattern_count: fake.filed.filter(
       (f) => f.active && f.project_id === project.id && owner && ownPattern(owner, f.pattern_id),
-    ).length,
-    folder_count: fake.ownProjects.filter(
-      (p) => p.parent_id === project.id && p.deleted_at === null,
     ).length,
     steps_done: liveSteps(project.id).filter((s) => s.done_at !== null).length,
     steps_total: liveSteps(project.id).length,
@@ -474,18 +469,6 @@ function publicOwnProject(project: StoredProject): OwnProject {
         ? null
         : new Date(Date.parse(project.deleted_at) + RECENTLY_DELETED_MS).toISOString(),
   };
-}
-
-/** One project with the folders above it, outermost first. */
-function projectDetail(project: StoredProject) {
-  const path: { id: number; name: string }[] = [];
-  let parent = fake.ownProjects.find((p) => p.id === project.parent_id);
-  while (parent) {
-    path.unshift({ id: parent.id, name: parent.name });
-    const above = parent.parent_id;
-    parent = fake.ownProjects.find((p) => p.id === above);
-  }
-  return { ...publicOwnProject(project), path };
 }
 
 function pageOf<T>(request: Request, all: T[]) {
@@ -508,18 +491,6 @@ function myProject(user: StoredUser, id: unknown) {
   return fake.ownProjects.find(
     (p) => p.id === Number(id) && p.ownerId === user.id && p.deleted_at === null,
   );
-}
-
-/** A folder and every live folder inside it, at any depth. */
-function withInside(project: StoredProject): StoredProject[] {
-  const found = [project];
-  for (let i = 0; i < found.length; i++) {
-    const parentId = found[i]?.id;
-    found.push(
-      ...fake.ownProjects.filter((p) => p.parent_id === parentId && p.deleted_at === null),
-    );
-  }
-  return found;
 }
 
 function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
@@ -1533,7 +1504,7 @@ export const handlers: RequestHandler[] = [
         if (!project) return error(404, "project_not_found", "No such project.");
         if (project.available_offline === on) return error(409, code, detail);
         project.available_offline = on;
-        return HttpResponse.json(projectDetail(project));
+        return HttpResponse.json(publicOwnProject(project));
       }),
     ];
   }),
@@ -1560,24 +1531,15 @@ export const handlers: RequestHandler[] = [
     const url = new URL(request.url);
     const page = Number(url.searchParams.get("page") ?? "1");
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
-    const topLevel = url.searchParams.get("top_level") === "true";
     if (url.searchParams.get("deleted") === "true") {
       const deleted = fake.ownProjects
-        .filter((p) => {
-          const parent = fake.ownProjects.find((q) => q.id === p.parent_id);
-          return (
-            p.ownerId === user.id && p.deleted_at !== null && parent?.deleted_at !== p.deleted_at
-          );
-        })
+        .filter((p) => p.ownerId === user.id && p.deleted_at !== null)
         .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""));
       return HttpResponse.json(pageOf(request, deleted.map(publicOwnProject)));
     }
     const offline = url.searchParams.get("available_offline");
     const projects = fake.ownProjects
-      .filter(
-        (p) =>
-          p.ownerId === user.id && p.deleted_at === null && (!topLevel || p.parent_id === null),
-      )
+      .filter((p) => p.ownerId === user.id && p.deleted_at === null)
       .filter((p) => offline === null || p.available_offline === (offline === "true"))
       .sort(
         url.searchParams.get("sort") === "name"
@@ -1596,7 +1558,7 @@ export const handlers: RequestHandler[] = [
     const user = currentUser();
     if (!user) return notSignedIn();
     const project = myProject(user, params.id);
-    return project ? HttpResponse.json(projectDetail(project)) : projectNotFound(params.id);
+    return project ? HttpResponse.json(publicOwnProject(project)) : projectNotFound(params.id);
   }),
 
   http.patch(`${API}/projects/:id`, async ({ params, request }) => {
@@ -1611,31 +1573,7 @@ export const handlers: RequestHandler[] = [
         return error(422, "validation_error", "body.name: String should have at least 1 character");
       project.name = name;
     }
-    return HttpResponse.json(projectDetail(project));
-  }),
-
-  http.post(`${API}/projects/:id/move`, async ({ params, request }) => {
-    const user = currentUser();
-    if (!user) return notSignedIn();
-    const project = myProject(user, params.id);
-    if (!project) return projectNotFound(params.id);
-    const { parent_id: parentId } = (await request.json()) as { parent_id: number | null };
-    if (parentId !== null) {
-      const parent = myProject(user, parentId);
-      if (!parent) return projectNotFound(parentId);
-      for (let at: StoredProject | undefined = parent; at;) {
-        if (at.id === project.id)
-          return error(
-            409,
-            "project_move_cycle",
-            `Project ${String(project.id)} cannot go inside itself or a folder within it.`,
-          );
-        const above: number | null = at.parent_id;
-        at = fake.ownProjects.find((p) => p.id === above);
-      }
-    }
-    project.parent_id = parentId;
-    return HttpResponse.json(projectDetail(project));
+    return HttpResponse.json(publicOwnProject(project));
   }),
 
   http.post(`${API}/projects/:id/delete`, ({ params }) => {
@@ -1643,12 +1581,9 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const project = myProject(user, params.id);
     if (!project) return projectNotFound(params.id);
-    const going = withInside(project);
-    const ids = new Set(going.map((p) => p.id));
-    const now = new Date().toISOString();
-    // Deleting a folder never deletes a pattern (backlog item 11).
+    // Deleting a project never deletes a pattern (backlog item 11).
     const patternIds = new Set(
-      fake.filed.filter((f) => f.active && ids.has(f.project_id)).map((f) => f.pattern_id),
+      fake.filed.filter((f) => f.active && f.project_id === project.id).map((f) => f.pattern_id),
     );
     const kept = [...patternIds]
       .sort((a, b) => a - b)
@@ -1656,12 +1591,8 @@ export const handlers: RequestHandler[] = [
         const pattern = ownPattern(user, id);
         return pattern ? [pattern.title] : [];
       });
-    for (const folder of going) folder.deleted_at = now;
-    return HttpResponse.json({
-      project_id: project.id,
-      folder_count: going.length - 1,
-      kept_patterns: kept,
-    });
+    project.deleted_at = new Date().toISOString();
+    return HttpResponse.json({ project_id: project.id, kept_patterns: kept });
   }),
 
   http.post(`${API}/projects/:id/restore`, ({ params }) => {
@@ -1677,28 +1608,8 @@ export const handlers: RequestHandler[] = [
       (p) => p.id === Number(params.id) && p.ownerId === user.id && p.deleted_at !== null,
     );
     if (!project) return projectNotFound(params.id);
-    const when = project.deleted_at;
-    const back = [project];
-    for (let i = 0; i < back.length; i++) {
-      const parentId = back[i]?.id;
-      back.push(
-        ...fake.ownProjects.filter((p) => p.parent_id === parentId && p.deleted_at === when),
-      );
-    }
-    if (project.parent_id !== null && !myProject(user, project.parent_id)) project.parent_id = null;
-    for (const folder of back) folder.deleted_at = null;
-    return HttpResponse.json(projectDetail(project));
-  }),
-
-  http.get(`${API}/projects/:id/projects`, ({ params, request }) => {
-    const user = currentUser();
-    if (!user) return notSignedIn();
-    const project = myProject(user, params.id);
-    if (!project) return projectNotFound(params.id);
-    const inside = fake.ownProjects
-      .filter((p) => p.parent_id === project.id && p.deleted_at === null)
-      .sort(byProjectName);
-    return HttpResponse.json(pageOf(request, inside.map(publicOwnProject)));
+    project.deleted_at = null;
+    return HttpResponse.json(publicOwnProject(project));
   }),
 
   http.delete(`${API}/projects/:id/patterns/:patternId`, ({ params }) => {
@@ -1815,22 +1726,20 @@ export const handlers: RequestHandler[] = [
   http.post(`${API}/projects`, async ({ request }) => {
     const user = currentUser();
     if (!user) return notSignedIn();
-    const body = (await request.json()) as {
-      name: string;
-      parent_id?: number | null;
-    };
+    const body = (await request.json()) as { name: string };
+    // Folders were removed (Sprint 4 item 4): like the API, refuse any other field.
+    const extra = Object.keys(body).find((key) => key !== "name");
+    if (extra)
+      return error(422, "validation_error", `body.${extra}: Extra inputs are not permitted`);
     const name = body.name.trim();
     if (!name)
       return error(422, "validation_error", "body.name: String should have at least 1 character");
-    const parentId = body.parent_id ?? null;
-    if (parentId !== null && !myProject(user, parentId)) return projectNotFound(parentId);
     const project: StoredProject = {
       id: fake.nextId++,
       ownerId: user.id,
       name,
       legacyFabricPending: null,
       available_offline: false,
-      parent_id: parentId,
       created_at: new Date().toISOString(),
       deleted_at: null,
     };

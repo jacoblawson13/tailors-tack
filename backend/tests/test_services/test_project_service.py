@@ -317,27 +317,25 @@ def test_get_for_pattern_needs_the_pattern_filed_under_the_project(
     assert service.get_for_pattern(owner, sweater.id, knit.project_id).project.name == "Knit"
 
 
-# --- Deleting a folder (backlog item 11) ------------------------------------------
+# --- Deleting a project (backlog item 11) ------------------------------------------
 
 
 def test_delete_keeps_every_pattern_in_her_library(
     db_session: Session, service: ProjectService, owner: User, pattern: Pattern
 ) -> None:
     sewing = service.create(owner, name="Sewing")
-    dresses = service.create(owner, name="Dresses", parent_id=sewing.id)
     elsewhere = service.create(owner, name="Elsewhere")
     skirt = _pattern(db_session, owner, "Skirt")
-    service.file_pattern(owner, dresses.id, pattern.id, size=None)
+    service.file_pattern(owner, sewing.id, pattern.id, size=None)
     service.file_pattern(owner, sewing.id, skirt.id, size=None)
     service.file_pattern(owner, elsewhere.id, skirt.id, size=None)
 
     result = service.delete(owner, sewing.id)
 
-    assert (result.folders, result.kept) == (1, ["Chloe Dress", "Skirt"])
+    assert result.kept == ["Chloe Dress", "Skirt"]
     assert pattern.deleted_at is None
     assert skirt.deleted_at is None
     assert sewing.deleted_at is not None
-    assert sewing.deleted_at == dresses.deleted_at
     assert elsewhere.deleted_at is None
 
 

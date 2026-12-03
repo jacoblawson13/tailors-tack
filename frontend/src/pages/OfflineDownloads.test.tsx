@@ -170,11 +170,11 @@ describe("a whole project (item 7)", () => {
 
     await chooseFromMenu("More for Winter coat", "Make available offline");
 
-    const folders = await screen.findByRole("list", { name: "Folders" });
-    expect(await within(folders).findByRole("img", { name: "Downloaded" })).toBeVisible();
+    const grid = await screen.findByRole("list", { name: "Your projects" });
+    expect(await within(grid).findByRole("img", { name: "Downloaded" })).toBeVisible();
     expect([...device.patterns.keys()].sort()).toEqual([first.id, second.id].sort());
 
-    await userEvent.setup().click(within(folders).getByRole("link", { name: /Winter coat/ }));
+    await userEvent.setup().click(within(grid).getByRole("link", { name: /Winter coat/ }));
     const inside = await screen.findByRole("list", { name: "Files" });
     expect(await within(inside).findAllByRole("img", { name: "Downloaded" })).toHaveLength(2);
     // A file kept by its project has no menu item of its own to remove it.
@@ -199,11 +199,11 @@ describe("Projects while offline", () => {
     window.dispatchEvent(new Event("offline"));
 
     await screen.findByText(/Showing the projects downloaded to this device/);
-    const folders = await screen.findByRole("list", { name: "Folders" });
-    expect(within(folders).getByRole("link", { name: /Winter coat/ })).toBeVisible();
-    expect(within(folders).queryByText("Not downloaded")).not.toBeInTheDocument();
+    const grid = await screen.findByRole("list", { name: "Your projects" });
+    expect(within(grid).getByRole("link", { name: /Winter coat/ })).toBeVisible();
+    expect(within(grid).queryByText("Not downloaded")).not.toBeInTheDocument();
 
-    await userEvent.setup().click(within(folders).getByRole("link", { name: /Winter coat/ }));
+    await userEvent.setup().click(within(grid).getByRole("link", { name: /Winter coat/ }));
     expect(await screen.findByRole("heading", { name: "Winter coat" })).toBeVisible();
     const inside = screen.getByRole("list", { name: "Files" });
     expect(within(inside).getByText("Size 16")).toBeVisible();
@@ -222,9 +222,9 @@ describe("Projects while offline", () => {
     window.dispatchEvent(new Event("offline"));
 
     await screen.findByText(/Showing the projects downloaded to this device/);
-    const folders = await screen.findByRole("list", { name: "Folders" });
-    expect(within(folders).getByText("1 of 2 steps done")).toBeVisible();
-    await userEvent.setup().click(within(folders).getByRole("link", { name: /Winter coat/ }));
+    const grid = await screen.findByRole("list", { name: "Your projects" });
+    expect(within(grid).getByText("1 of 2 steps done")).toBeVisible();
+    await userEvent.setup().click(within(grid).getByRole("link", { name: /Winter coat/ }));
 
     const checklist = await screen.findByRole("region", { name: "Checklist" });
     expect(within(checklist).getByText(/1 of 2 steps done/)).toBeVisible();

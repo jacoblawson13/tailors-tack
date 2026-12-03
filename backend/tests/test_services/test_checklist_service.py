@@ -72,15 +72,16 @@ def test_a_new_project_starts_with_the_starter_steps_none_done(
     assert projects.counts(owner, [project])[project.id].steps_total == len(STARTER_STEPS)
 
 
-def test_a_folder_inside_a_project_gets_its_own_starter_steps(
+def test_each_project_counts_only_its_own_steps(
     checklist: ChecklistService, owner: User, project: Project, projects: ProjectService
 ) -> None:
-    folder = projects.create(owner, name="Bodice", parent_id=project.id)
-    checklist.complete(owner, folder.id, _step(checklist, owner, folder, "Sew").id)
+    """Folders were removed (Sprint 4 item 4): a former folder is a project of its own."""
+    bodice = projects.create(owner, name="Bodice")
+    checklist.complete(owner, bodice.id, _step(checklist, owner, bodice, "Sew").id)
 
-    counts = projects.counts(owner, [project, folder])
+    counts = projects.counts(owner, [project, bodice])
 
-    assert counts[folder.id].steps_done == 1
+    assert counts[bodice.id].steps_done == 1
     assert counts[project.id].steps_done == 0
 
 

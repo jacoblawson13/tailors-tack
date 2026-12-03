@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, exists, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import ColumnElement, delete, func, or_, select
+from sqlalchemy.orm import Session
 
 from app.models.pattern import Pattern
 from app.models.project import Project, ProjectPattern, ProjectPatternSort, ProjectSort
@@ -24,11 +24,10 @@ class ProjectPage:
 
 @dataclass(frozen=True)
 class ProjectCounts:
-    """What a folder tile shows: how many patterns and folders are directly inside,
-    and (filled in by the service) how many checklist steps are done."""
+    """What a project tile shows: how many patterns are in it and (filled in by the
+    service) how many checklist steps are done."""
 
     patterns: int = 0
-    folders: int = 0
     steps_done: int = 0
     steps_total: int = 0
 
@@ -124,34 +123,10 @@ class ProjectRepository:
         )
         return self._db.scalars(statement).one_or_none()
 
-    def inside(
-        self, owner_id: int, project_id: int, *, deleted_at: datetime | None
-    ) -> list[Project]:
-        """Every folder within one, at any depth, deleted at `deleted_at` (None for live)."""
-        found: list[Project] = []
-        parents = [project_id]
-        while parents:
-            deleted = (
-                Project.deleted_at.is_(None)
-                if deleted_at is None
-                else Project.deleted_at == deleted_at
-            )
-            children = list(
-                self._db.scalars(
-                    select(Project).where(
-                        Project.owner_id == owner_id, Project.parent_id.in_(parents), deleted
-                    )
-                )
-            )
-            found += children
-            parents = [c.id for c in children]
-        return found
-
-    def patterns_in(self, owner_id: int, project_ids: list[int]) -> list[Pattern]:
-        """Her patterns in her library filed under any of these projects, each once."""
-        # A subquery rather than DISTINCT: PostgreSQL cannot compare the JSON tag column.
+    def patterns_in(self, owner_id: int, project_id: int) -> list[Pattern]:
+        """Her patterns in her library filed under this project."""
         filed = select(ProjectPattern.pattern_id).where(
-            ProjectPattern.project_id.in_(project_ids),
+            ProjectPattern.project_id == project_id,
             ProjectPattern.active.is_(True),
         )
         statement = (
@@ -182,34 +157,18 @@ class ProjectRepository:
         sort: ProjectSort,
         page: int,
         page_size: int,
-        top_level: bool = False,
-        parent_id: int | None = None,
         deleted_after: datetime | None = None,
         available_offline: bool | None = None,
     ) -> ProjectPage:
-        """Her projects. `top_level` keeps only those in no folder; `parent_id` only
-        those directly inside that folder.
-
-        With `deleted_after`, her Recently Deleted instead: each folder she deleted
-        after that moment, but not the folders inside it that went with it.
-        """
+        """Her projects. With `deleted_after`, her Recently Deleted instead: each
+        project she deleted after that moment."""
         filters: list[ColumnElement[bool]] = [Project.owner_id == owner_id]
         if deleted_after is None:
             filters.append(Project.deleted_at.is_(None))
         else:
-            parent = aliased(Project)
-            went_with_parent = (
-                exists()
-                .where(parent.id == Project.parent_id, parent.deleted_at == Project.deleted_at)
-                .correlate(Project)
-            )
-            filters += [Project.deleted_at > deleted_after, ~went_with_parent]
-        if top_level:
-            filters.append(Project.parent_id.is_(None))
+            filters.append(Project.deleted_at > deleted_after)
         if available_offline is not None:
             filters.append(Project.available_offline.is_(available_offline))
-        if parent_id is not None:
-            filters.append(Project.parent_id == parent_id)
         if q:
             filters.append(_contains(Project.name, q))
         items, total = self._page(
@@ -217,12 +176,12 @@ class ProjectRepository:
         )
         return ProjectPage(items=items, total=total)
 
-    def counts(self, owner_id: int, project_ids: list[int]) -> dict[int, ProjectCounts]:
-        """Patterns (in her library, not Recently Deleted) and folders directly inside
-        each project. Counted on every read, never stored."""
+    def pattern_counts(self, owner_id: int, project_ids: list[int]) -> dict[int, int]:
+        """Patterns (in her library, not Recently Deleted) filed under each project.
+        Counted on every read, never stored."""
         if not project_ids:
             return {}
-        patterns: dict[int, int] = {
+        counted: dict[int, int] = {
             project_id: count
             for project_id, count in self._db.execute(
                 select(ProjectPattern.project_id, func.count())
@@ -236,25 +195,7 @@ class ProjectRepository:
                 .group_by(ProjectPattern.project_id)
             )
         }
-        folders: dict[int, int] = {
-            parent_id: count
-            for parent_id, count in self._db.execute(
-                select(Project.parent_id, func.count())
-                .where(
-                    Project.parent_id.in_(project_ids),
-                    Project.owner_id == owner_id,
-                    Project.deleted_at.is_(None),
-                )
-                .group_by(Project.parent_id)
-            )
-            if parent_id is not None
-        }
-        return {
-            project_id: ProjectCounts(
-                patterns=patterns.get(project_id, 0), folders=folders.get(project_id, 0)
-            )
-            for project_id in project_ids
-        }
+        return {project_id: counted.get(project_id, 0) for project_id in project_ids}
 
     # --- Patterns filed under projects -------------------------------------------
 

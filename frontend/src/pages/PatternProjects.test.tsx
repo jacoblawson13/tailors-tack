@@ -212,24 +212,26 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers only top-level projects, plus a folder it is already in so it can come out", async () => {
+  it("offers every project alphabetically, with the ones it is in ticked", async () => {
     const owner = seedUser();
     seedPatterns(1, owner.id);
-    const fall = seedOwnProject(owner.id, { name: "Fall 2026" });
-    const inner = seedOwnProject(owner.id, { name: "Test", parent_id: fall.id });
-    seedOwnProject(owner.id, { name: "test2", parent_id: inner.id });
-    const sewing = seedOwnProject(owner.id, { name: "Sewing" });
-    const dresses = seedOwnProject(owner.id, { name: "Dresses", parent_id: sewing.id });
+    seedOwnProject(owner.id, { name: "Sewing" });
+    const dresses = seedOwnProject(owner.id, { name: "Dresses" });
+    seedOwnProject(owner.id, { name: "Fall 2026" });
     seedFiled(dresses.id, PATTERN, "12");
     const user = userEvent.setup();
     const dialog = await openAssign(user);
 
-    expect(await within(dialog).findByRole("checkbox", { name: "Fall 2026" })).toBeVisible();
-    expect(within(dialog).queryByRole("checkbox", { name: /^Test/ })).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("checkbox", { name: /^test2/ })).not.toBeInTheDocument();
-    // Filed in a folder before this rule: shown, ticked and named with its parent.
-    expect(within(dialog).getByRole("checkbox", { name: "Dresses (in Sewing)" })).toBeChecked();
-    expect(within(dialog).getByText("(in Sewing)")).toBeVisible();
+    await within(dialog).findByRole("checkbox", { name: "Fall 2026" });
+    expect(
+      within(dialog)
+        .getAllByRole("checkbox")
+        .map((box) => [box.closest("label")?.textContent, (box as HTMLInputElement).checked]),
+    ).toEqual([
+      ["Dresses", true],
+      ["Fall 2026", false],
+      ["Sewing", false],
+    ]);
   });
 
   it("starts a new project in the window, ticked, and saves its size (AT-7.1)", async () => {

@@ -1,5 +1,8 @@
-"""Projects as folders (SCRUM-26, 2026-10-28): folders inside folders, renaming,
-moving folders and patterns, and the counts a folder tile shows, through the API.
+"""Managing projects through the API: renaming, moving patterns between projects,
+deleting and restoring, sizes, and the count a project tile shows.
+
+Projects were folders that could nest (SCRUM-26, 2026-10-28) until Sprint 4 item 4
+removed folders; the tests at the top prove the folder API is gone.
 """
 
 from typing import Any
@@ -23,10 +26,8 @@ async def dress_id(client: httpx.AsyncClient) -> int:
     return int(response.json()["id"])
 
 
-async def _project(
-    client: httpx.AsyncClient, name: str, parent_id: object = None, fabric: str | None = None
-) -> dict[str, Any]:
-    response = await client.post(PROJECTS, json={"name": name, "parent_id": parent_id})
+async def _project(client: httpx.AsyncClient, name: str) -> dict[str, Any]:
+    response = await client.post(PROJECTS, json={"name": name})
     assert response.status_code == 201
     data: dict[str, Any] = response.json()
     return data
@@ -46,113 +47,73 @@ async def _switch_to_new_user(client: httpx.AsyncClient) -> None:
     await sign_up(client, username="other_user", email="other@example.com")
 
 
-# --- Folders inside folders -----------------------------------------------------
+# --- Folders are gone (Sprint 4 item 4) --------------------------------------------
 
 
-async def test_create_inside_a_folder_returns_201_with_its_parent(
+async def test_create_refuses_a_parent_id_with_422(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     sewing = await _project(client, "Sewing")
 
     response = await client.post(PROJECTS, json={"name": "Dresses", "parent_id": sewing["id"]})
 
-    assert response.status_code == 201
-    assert response.json()["parent_id"] == sewing["id"]
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert [p["name"] for p in (await client.get(PROJECTS)).json()["items"]] == ["Sewing"]
 
 
-async def test_create_inside_a_missing_folder_returns_404(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    response = await client.post(PROJECTS, json={"name": "Dresses", "parent_id": 999})
-
-    assert response.status_code == 404
-    assert response.json()["code"] == "project_not_found"
-
-
-async def test_create_inside_another_users_folder_returns_404(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    hers = await _project(client, "Sewing")
-    await _switch_to_new_user(client)
-
-    response = await client.post(PROJECTS, json={"name": "Mine", "parent_id": hers["id"]})
-
-    assert response.status_code == 404
-    assert response.json()["code"] == "project_not_found"
-
-
-async def test_top_level_lists_only_projects_in_no_folder(
-    client: httpx.AsyncClient, dress_id: int
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "move", {"parent_id": None}),
+        ("GET", "projects", None),
+    ],
+)
+async def test_the_folder_endpoints_no_longer_exist(
+    client: httpx.AsyncClient, dress_id: int, method: str, path: str, body: object
 ) -> None:
     sewing = await _project(client, "Sewing")
-    await _project(client, "Dresses", sewing["id"])
 
-    everything = (await client.get(PROJECTS)).json()
-    top = (await client.get(PROJECTS, params={"top_level": "true"})).json()
+    response = await client.request(method, f"{PROJECTS}/{sewing['id']}/{path}", json=body)
 
-    assert [p["name"] for p in everything["items"]] == ["Sewing", "Dresses"]
-    assert [p["name"] for p in top["items"]] == ["Sewing"]
-    assert top["total"] == 1
+    assert response.status_code == 404
 
 
-async def test_list_folders_returns_those_directly_inside_by_name(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
+async def test_a_project_has_no_folder_fields(client: httpx.AsyncClient, dress_id: int) -> None:
     sewing = await _project(client, "Sewing")
-    tops = await _project(client, "Tops", sewing["id"])
-    await _project(client, "Dresses", sewing["id"])
-    await _project(client, "Blouses", tops["id"])
 
-    response = await client.get(f"{PROJECTS}/{sewing['id']}/projects")
+    response = await client.get(f"{PROJECTS}/{sewing['id']}")
 
     assert response.status_code == 200
-    data = response.json()
-    assert set(data) == {"items", "total", "page", "page_size"}
-    assert [p["name"] for p in data["items"]] == ["Dresses", "Tops"]
-    assert data["total"] == 2
+    assert set(response.json()) == {
+        "id",
+        "name",
+        "pattern_count",
+        "steps_done",
+        "steps_total",
+        "available_offline",
+        "created_at",
+        "deleted_at",
+        "purge_at",
+    }
 
 
-async def test_list_folders_of_a_missing_project_returns_404(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    response = await client.get(f"{PROJECTS}/999/projects")
-
-    assert response.status_code == 404
-    assert response.json()["code"] == "project_not_found"
+# --- The count on a project tile (derived, never stored) -------------------------
 
 
-async def test_read_gives_the_breadcrumb_outermost_first(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
-    linen = await _project(client, "Linen dress", dresses["id"])
-
-    response = await client.get(f"{PROJECTS}/{linen['id']}")
-
-    assert response.status_code == 200
-    assert response.json()["path"] == [
-        {"id": sewing["id"], "name": "Sewing"},
-        {"id": dresses["id"], "name": "Dresses"},
-    ]
-
-
-# --- Counts on a folder tile (derived, never stored) ----------------------------
-
-
-async def test_counts_are_patterns_and_folders_directly_inside(
+async def test_pattern_count_is_the_patterns_filed_under_it(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     skirt_id = int((await upload(client, title="A-line Skirt")).json()["id"])
     sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
+    coats = await _project(client, "Coats")
     await _file(client, sewing["id"], dress_id)
     await _file(client, sewing["id"], skirt_id)
-    await _file(client, dresses["id"], dress_id)
+    await _file(client, coats["id"], dress_id)
 
     data = (await client.get(f"{PROJECTS}/{sewing['id']}")).json()
 
-    assert (data["pattern_count"], data["folder_count"]) == (2, 1)
+    assert data["pattern_count"] == 2
 
 
 async def test_pattern_count_is_worked_out_on_read_not_stored(
@@ -182,10 +143,8 @@ async def test_pattern_count_is_worked_out_on_read_not_stored(
 # --- PATCH /projects/{id} ---------------------------------------------------------
 
 
-async def test_rename_changes_the_name_and_keeps_the_fabric(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    project = await _project(client, "Sewing", fabric="Linen")
+async def test_rename_changes_the_name(client: httpx.AsyncClient, dress_id: int) -> None:
+    project = await _project(client, "Sewing")
 
     response = await client.patch(f"{PROJECTS}/{project['id']}", json={"name": "  Summer  "})
 
@@ -224,78 +183,6 @@ async def test_update_a_missing_project_returns_404(
 
     assert response.status_code == 404
     assert response.json()["code"] == "project_not_found"
-
-
-# --- POST /projects/{id}/move -----------------------------------------------------
-
-
-async def test_move_puts_a_folder_inside_another(client: httpx.AsyncClient, dress_id: int) -> None:
-    sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses")
-
-    response = await client.post(
-        f"{PROJECTS}/{dresses['id']}/move", json={"parent_id": sewing["id"]}
-    )
-
-    assert response.status_code == 200
-    assert response.json()["parent_id"] == sewing["id"]
-    assert response.json()["path"] == [{"id": sewing["id"], "name": "Sewing"}]
-
-
-async def test_move_to_null_returns_a_folder_to_the_top_level(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
-
-    response = await client.post(f"{PROJECTS}/{dresses['id']}/move", json={"parent_id": None})
-
-    assert response.status_code == 200
-    assert response.json()["parent_id"] is None
-
-
-async def test_move_into_itself_returns_409(client: httpx.AsyncClient, dress_id: int) -> None:
-    sewing = await _project(client, "Sewing")
-
-    response = await client.post(
-        f"{PROJECTS}/{sewing['id']}/move", json={"parent_id": sewing["id"]}
-    )
-
-    assert response.status_code == 409
-    assert response.json()["code"] == "project_move_cycle"
-
-
-async def test_move_into_a_folder_within_it_returns_409(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
-    linen = await _project(client, "Linen dress", dresses["id"])
-
-    response = await client.post(f"{PROJECTS}/{sewing['id']}/move", json={"parent_id": linen["id"]})
-
-    assert response.status_code == 409
-    assert response.json()["code"] == "project_move_cycle"
-    assert (await client.get(f"{PROJECTS}/{sewing['id']}")).json()["parent_id"] is None
-
-
-async def test_move_into_a_missing_folder_returns_404(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    sewing = await _project(client, "Sewing")
-
-    response = await client.post(f"{PROJECTS}/{sewing['id']}/move", json={"parent_id": 999})
-
-    assert response.status_code == 404
-    assert response.json()["code"] == "project_not_found"
-
-
-async def test_move_with_a_bad_parent_returns_422(client: httpx.AsyncClient, dress_id: int) -> None:
-    sewing = await _project(client, "Sewing")
-
-    response = await client.post(f"{PROJECTS}/{sewing['id']}/move", json={"parent_id": 0})
-
-    assert response.status_code == 422
 
 
 # --- POST /projects/{id}/patterns/{pattern_id}/move -------------------------------
@@ -378,15 +265,14 @@ async def test_move_pattern_with_no_target_returns_422(
 # --- POST /projects/{id}/delete and /restore ---------------------------------------
 
 
-async def test_delete_moves_the_folders_to_recently_deleted_and_keeps_every_pattern(
+async def test_delete_moves_the_project_to_recently_deleted_and_keeps_every_pattern(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     """Backlog item 11 (AT-11.1, AT-11.2, AT-11.3)."""
     skirt_id = int((await upload(client, title="A-line Skirt")).json()["id"])
     sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
     elsewhere = await _project(client, "Elsewhere")
-    await _file(client, dresses["id"], dress_id)
+    await _file(client, sewing["id"], dress_id)
     await _file(client, sewing["id"], skirt_id)
     await _file(client, elsewhere["id"], skirt_id)
 
@@ -395,11 +281,9 @@ async def test_delete_moves_the_folders_to_recently_deleted_and_keeps_every_patt
     assert response.status_code == 200
     assert response.json() == {
         "project_id": sewing["id"],
-        "folder_count": 1,
         "kept_patterns": ["Chloe Dress", "A-line Skirt"],
     }
     assert (await client.get(f"{PROJECTS}/{sewing['id']}")).status_code == 404
-    assert (await client.get(f"{PROJECTS}/{dresses['id']}")).status_code == 404
     assert [p["name"] for p in (await client.get(PROJECTS)).json()["items"]] == ["Elsewhere"]
     # Both PDFs are still in her library, readable, and not in Recently Deleted.
     assert (await client.get(f"/api/v1/patterns/{dress_id}")).status_code == 200
@@ -413,7 +297,7 @@ async def test_delete_moves_the_folders_to_recently_deleted_and_keeps_every_patt
     assert (await client.get(f"{PROJECTS}/{elsewhere['id']}/patterns")).json()["total"] == 1
 
 
-async def test_delete_an_empty_folder_lists_no_patterns(
+async def test_delete_an_empty_project_lists_no_patterns(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     sewing = await _project(client, "Sewing")
@@ -421,7 +305,7 @@ async def test_delete_an_empty_folder_lists_no_patterns(
     response = await client.post(f"{PROJECTS}/{sewing['id']}/delete")
 
     assert response.status_code == 200
-    assert response.json() == {"project_id": sewing["id"], "folder_count": 0, "kept_patterns": []}
+    assert response.json() == {"project_id": sewing["id"], "kept_patterns": []}
 
 
 async def test_delete_keeps_a_patterns_notes_and_clips(
@@ -442,7 +326,7 @@ async def test_delete_keeps_a_patterns_notes_and_clips(
     assert [c["title"] for c in clips["items"]] == ["Collar"]
 
 
-async def test_restoring_a_deleted_folder_puts_its_patterns_back_in_it(
+async def test_restoring_a_deleted_project_puts_its_patterns_back_in_it(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     """AT-11.5."""
@@ -500,49 +384,38 @@ async def test_a_deleted_project_leaves_its_pdf_notes_visible_with_their_origin(
     ]
 
 
-async def test_recently_deleted_lists_each_deleted_folder_but_not_those_inside(
+async def test_recently_deleted_lists_each_deleted_project(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     sewing = await _project(client, "Sewing")
-    await _project(client, "Dresses", sewing["id"])
+    coats = await _project(client, "Coats")
+    await _project(client, "Kept")
     await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+    await client.post(f"{PROJECTS}/{coats['id']}/delete")
 
-    response = await client.get(PROJECTS, params={"deleted": "true"})
+    response = await client.get(PROJECTS, params={"deleted": "true", "sort": "name"})
 
     data = response.json()
-    assert [p["name"] for p in data["items"]] == ["Sewing"]
+    assert [p["name"] for p in data["items"]] == ["Coats", "Sewing"]
     item = data["items"][0]
     assert item["deleted_at"] is not None
     assert item["purge_at"] > item["deleted_at"]
 
 
-async def test_restore_brings_back_the_folder_with_the_folders_deleted_with_it(
+async def test_restore_brings_back_only_that_project(
     client: httpx.AsyncClient, dress_id: int
 ) -> None:
     sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
+    coats = await _project(client, "Coats")
     await client.post(f"{PROJECTS}/{sewing['id']}/delete")
+    await client.post(f"{PROJECTS}/{coats['id']}/delete")
 
     response = await client.post(f"{PROJECTS}/{sewing['id']}/restore")
 
     assert response.status_code == 200
-    assert (response.json()["deleted_at"], response.json()["folder_count"]) == (None, 1)
-    assert (await client.get(f"{PROJECTS}/{dresses['id']}")).status_code == 200
-    assert (await client.get(PROJECTS, params={"deleted": "true"})).json()["total"] == 0
-
-
-async def test_restore_puts_a_folder_whose_parent_is_still_deleted_at_the_top(
-    client: httpx.AsyncClient, dress_id: int
-) -> None:
-    sewing = await _project(client, "Sewing")
-    dresses = await _project(client, "Dresses", sewing["id"])
-    await client.post(f"{PROJECTS}/{dresses['id']}/delete")
-    await client.post(f"{PROJECTS}/{sewing['id']}/delete")
-
-    response = await client.post(f"{PROJECTS}/{dresses['id']}/restore")
-
-    assert response.status_code == 200
-    assert (response.json()["parent_id"], response.json()["path"]) == (None, [])
+    assert (response.json()["id"], response.json()["deleted_at"]) == (sewing["id"], None)
+    deleted = (await client.get(PROJECTS, params={"deleted": "true"})).json()
+    assert [p["name"] for p in deleted["items"]] == ["Coats"]
 
 
 async def test_restore_a_project_not_in_recently_deleted_returns_409(

@@ -1597,19 +1597,6 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
-          },
-          "parent_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The folder it sits in; null for none.",
-            "title": "Parent Id"
           }
         },
         "required": [
@@ -1618,32 +1605,9 @@
         "title": "ProjectCreate",
         "type": "object"
       },
-      "ProjectCrumb": {
-        "description": "One folder in the breadcrumb above a project.",
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "ProjectCrumb",
-        "type": "object"
-      },
       "ProjectDeleteRead": {
-        "description": "What deleting a folder did, for the message she sees.",
+        "description": "What deleting a project did, for the message she sees.",
         "properties": {
-          "folder_count": {
-            "title": "Folder Count",
-            "type": "integer"
-          },
           "kept_patterns": {
             "items": {
               "type": "string"
@@ -1658,129 +1622,9 @@
         },
         "required": [
           "project_id",
-          "folder_count",
           "kept_patterns"
         ],
         "title": "ProjectDeleteRead",
-        "type": "object"
-      },
-      "ProjectDetailRead": {
-        "description": "One project, with the folders above it, outermost first.",
-        "properties": {
-          "available_offline": {
-            "title": "Available Offline",
-            "type": "boolean"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "deleted_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deleted At"
-          },
-          "folder_count": {
-            "title": "Folder Count",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "parent_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Id"
-          },
-          "path": {
-            "items": {
-              "$ref": "#/components/schemas/ProjectCrumb"
-            },
-            "title": "Path",
-            "type": "array"
-          },
-          "pattern_count": {
-            "title": "Pattern Count",
-            "type": "integer"
-          },
-          "purge_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Purge At"
-          },
-          "steps_done": {
-            "title": "Steps Done",
-            "type": "integer"
-          },
-          "steps_total": {
-            "title": "Steps Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "parent_id",
-          "pattern_count",
-          "folder_count",
-          "steps_done",
-          "steps_total",
-          "available_offline",
-          "created_at",
-          "deleted_at",
-          "purge_at",
-          "path"
-        ],
-        "title": "ProjectDetailRead",
-        "type": "object"
-      },
-      "ProjectMove": {
-        "description": "Put a project inside another folder of hers, or at the top level with null.",
-        "properties": {
-          "parent_id": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The folder it sits in; null for none.",
-            "title": "Parent Id"
-          }
-        },
-        "required": [
-          "parent_id"
-        ],
-        "title": "ProjectMove",
         "type": "object"
       },
       "ProjectPatternSort": {
@@ -1795,7 +1639,7 @@
         "type": "string"
       },
       "ProjectRead": {
-        "description": "A project, with what a folder tile shows. The counts are worked out on every read.",
+        "description": "A project, with what its tile shows. The count is worked out on every read.",
         "properties": {
           "available_offline": {
             "title": "Available Offline",
@@ -1818,10 +1662,6 @@
             ],
             "title": "Deleted At"
           },
-          "folder_count": {
-            "title": "Folder Count",
-            "type": "integer"
-          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1829,17 +1669,6 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "parent_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Id"
           },
           "pattern_count": {
             "title": "Pattern Count",
@@ -1869,9 +1698,7 @@
         "required": [
           "id",
           "name",
-          "parent_id",
           "pattern_count",
-          "folder_count",
           "steps_done",
           "steps_total",
           "available_offline",
@@ -5948,7 +5775,7 @@
     },
     "/api/v1/projects": {
       "get": {
-        "description": "All her projects, oldest first by default, wherever they are filed.",
+        "description": "All her projects, oldest first by default.",
         "operationId": "list_projects_api_v1_projects_get",
         "parameters": [
           {
@@ -6003,25 +5830,13 @@
             }
           },
           {
-            "description": "Only projects that are not inside another folder.",
-            "in": "query",
-            "name": "top_level",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Only projects that are not inside another folder.",
-              "title": "Top Level",
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q`, `top_level` and `available_offline` are ignored.",
+            "description": "Her Recently Deleted instead: each project she deleted in the last 30 days. `q` and `available_offline` are ignored.",
             "in": "query",
             "name": "deleted",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Her Recently Deleted instead: each folder she deleted in the last 30 days, without the folders that went with it. `q`, `top_level` and `available_offline` are ignored.",
+              "description": "Her Recently Deleted instead: each project she deleted in the last 30 days. `q` and `available_offline` are ignored.",
               "title": "Deleted",
               "type": "boolean"
             }
@@ -6093,7 +5908,7 @@
         ]
       },
       "post": {
-        "description": "Start a project, inside one of her folders if `parent_id` is given.\n\nFile patterns under it with `POST /projects/{id}/patterns`.",
+        "description": "Start a project. File patterns under it with `POST /projects/{id}/patterns`.",
         "operationId": "create_project_api_v1_projects_post",
         "requestBody": {
           "content": {
@@ -6155,7 +5970,7 @@
     },
     "/api/v1/projects/{project_id}": {
       "get": {
-        "description": "One project, with the folders above it for the breadcrumb.",
+        "description": "One project.",
         "operationId": "read_project_api_v1_projects__project_id__get",
         "parameters": [
           {
@@ -6173,7 +5988,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectDetailRead"
+                  "$ref": "#/components/schemas/ProjectRead"
                 }
               }
             },
@@ -6244,7 +6059,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectDetailRead"
+                  "$ref": "#/components/schemas/ProjectRead"
                 }
               }
             },
@@ -6934,7 +6749,7 @@
     },
     "/api/v1/projects/{project_id}/delete": {
       "post": {
-        "description": "Move a folder, and the folders inside it, to Recently Deleted for 30 days.\n\nIts patterns are not deleted: they stay in her library, and in any other\nproject they are in. The answer lists them.",
+        "description": "Move a project to Recently Deleted for 30 days.\n\nIts patterns are not deleted: they stay in her library, and in any other\nproject they are in. The answer lists them.",
         "operationId": "delete_project_api_v1_projects__project_id__delete_post",
         "parameters": [
           {
@@ -6997,7 +6812,7 @@
     },
     "/api/v1/projects/{project_id}/make-available-offline": {
       "post": {
-        "description": "Keep this project, and every PDF in it and its folders, on every device she signs\nin on (Sprint 4 item 7).",
+        "description": "Keep this project, and every PDF in it, on every device she signs in on\n(Sprint 4 item 7).",
         "operationId": "make_project_available_offline_api_v1_projects__project_id__make_available_offline_post",
         "parameters": [
           {
@@ -7015,7 +6830,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectDetailRead"
+                  "$ref": "#/components/schemas/ProjectRead"
                 }
               }
             },
@@ -7063,89 +6878,6 @@
           }
         },
         "summary": "Make Project Available Offline",
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/api/v1/projects/{project_id}/move": {
-      "post": {
-        "description": "Put a project inside another of her folders, or at the top level.",
-        "operationId": "move_project_api_v1_projects__project_id__move_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProjectMove"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectDetailRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "No such project or pattern in her library"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "The folder would go inside itself or a folder within it"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          }
-        },
-        "summary": "Move Project",
         "tags": [
           "projects"
         ]
@@ -7734,120 +7466,6 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/projects": {
-      "get": {
-        "description": "The folders directly inside this one, by name by default.",
-        "operationId": "list_folders_api_v1_projects__project_id__projects_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Search project names.",
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Search project names.",
-              "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ProjectSort",
-              "default": "name"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_ProjectRead_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "No such project or pattern in her library"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          }
-        },
-        "summary": "List Folders",
-        "tags": [
-          "projects"
-        ]
-      }
-    },
     "/api/v1/projects/{project_id}/remove-download": {
       "post": {
         "description": "Stop keeping this project offline. Each device deletes its copies when it next checks.",
@@ -7868,7 +7486,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectDetailRead"
+                  "$ref": "#/components/schemas/ProjectRead"
                 }
               }
             },
@@ -7923,7 +7541,7 @@
     },
     "/api/v1/projects/{project_id}/restore": {
       "post": {
-        "description": "Bring a folder back from Recently Deleted, with the folders deleted with it.",
+        "description": "Bring a project back from Recently Deleted.",
         "operationId": "restore_project_api_v1_projects__project_id__restore_post",
         "parameters": [
           {
@@ -7941,7 +7559,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectDetailRead"
+                  "$ref": "#/components/schemas/ProjectRead"
                 }
               }
             },

@@ -8,9 +8,8 @@ import { Button } from "./Button";
 import { FolderIcon } from "./icons";
 
 /**
- * Project folders in Recently Deleted, each with Restore. Restoring brings back the
- * folder and the folders deleted with it. Their PDFs never left her library, so they
- * show in the folder again straight away.
+ * Projects in Recently Deleted, each with Restore. Their PDFs never left her
+ * library, so they show in the project again straight away.
  */
 export function DeletedProjects() {
   const deleted = useDeletedProjects();
@@ -19,7 +18,7 @@ export function DeletedProjects() {
   const [failed, setFailed] = useState("");
   const messageRef = useRef<HTMLParagraphElement>(null);
 
-  // The folder's row is gone, so focus moves to the message about it.
+  // The project's row is gone, so focus moves to the message about it.
   useEffect(() => {
     if (restored) messageRef.current?.focus();
   }, [restored]);
@@ -30,8 +29,7 @@ export function DeletedProjects() {
         Deleted projects
       </h2>
       <p className="mt-1 text-sm text-muted">
-        Deleting a project never deletes its files. Restoring it brings back its folders, with its
-        files in them.
+        Deleting a project never deletes its files. Restoring it puts its files back in it.
       </p>
       {restored && (
         <p

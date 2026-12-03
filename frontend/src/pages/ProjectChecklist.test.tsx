@@ -1,6 +1,6 @@
 /**
  * Project lifecycle checklist (draft AT-12.x): each project has steps she ticks off,
- * adds, renames, reorders and removes, and its progress shows on its folder tile.
+ * adds, renames, reorders and removes, and its progress shows on its project tile.
  */
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -279,8 +279,8 @@ describe("Progress on the Projects page", () => {
     seedProjectWithSteps([{ text: "Wash", done: true }, "Cut", "Sew"]);
     renderRoute("/projects");
 
-    const folders = await screen.findByRole("list", { name: "Folders" });
-    expect(within(folders).getByText("1 of 3 steps done")).toBeVisible();
+    const grid = await screen.findByRole("list", { name: "Your projects" });
+    expect(within(grid).getByText("1 of 3 steps done")).toBeVisible();
   });
 
   it("starts a new project with the starter steps, none done", async () => {
@@ -292,7 +292,7 @@ describe("Progress on the Projects page", () => {
     await user.type(screen.getByRole("textbox", { name: /name/i }), "Wool coat");
     await user.click(screen.getByRole("button", { name: /save|create/i }));
 
-    const folders = await screen.findByRole("list", { name: "Folders" });
-    expect(await within(folders).findByText("0 of 9 steps done")).toBeVisible();
+    const grid = await screen.findByRole("list", { name: "Your projects" });
+    expect(await within(grid).findByText("0 of 9 steps done")).toBeVisible();
   });
 });

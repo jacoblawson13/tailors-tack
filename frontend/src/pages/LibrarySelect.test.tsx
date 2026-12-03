@@ -81,12 +81,10 @@ describe("Selecting several files in My library", () => {
     expect(screen.getByRole("checkbox", { name: "Select Pattern 1" })).not.toBeChecked();
   });
 
-  it("offers only top-level projects, never a folder inside one", async () => {
+  it("offers every project, alphabetically", async () => {
     const { owner, user } = await openLibrary();
-    const fall = seedOwnProject(owner.id, { name: "Fall 2026" });
-    const inner = seedOwnProject(owner.id, { name: "Test", parent_id: fall.id });
-    seedOwnProject(owner.id, { name: "test2", parent_id: inner.id });
     seedOwnProject(owner.id, { name: "Winter" });
+    seedOwnProject(owner.id, { name: "Fall 2026" });
 
     await user.click(screen.getByRole("checkbox", { name: "Select Pattern 1" }));
     await user.click(within(bar()).getByRole("button", { name: "Add to project" }));

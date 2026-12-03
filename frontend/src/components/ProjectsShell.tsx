@@ -2,9 +2,8 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import { errorMessage, type OwnProject } from "../api/client";
-import { useMyProjects, useUnfilePattern } from "../api/queries";
+import { useUnfilePattern } from "../api/queries";
 import { useOfflineDownloads } from "../api/useOfflineDownloads";
-import { folderAndInside } from "../lib/projectTree";
 import type { useFolderDrop } from "../lib/useFolderDrop";
 import type { MenuItem } from "./ActionMenu";
 import { AssignProjectsDialog } from "./AssignProjectsDialog";
@@ -15,7 +14,7 @@ import { ProjectsSidebar } from "./ProjectsSidebar";
 import { PrintDialog } from "./PrintDialog";
 import { RenameProjectDialog } from "./RenameProjectDialog";
 
-/** The Projects section: the folder tree on the left, the page on the right. */
+/** The Projects section: the list of projects on the left, the page on the right. */
 export function ProjectsShell({
   folders,
   children,
@@ -33,7 +32,6 @@ export function ProjectsShell({
 
 type Open =
   | { kind: "rename"; project: Pick<OwnProject, "id" | "name"> }
-  | { kind: "move-folder"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "delete"; project: Pick<OwnProject, "id" | "name"> }
   | { kind: "move-pattern"; patternId: number; title: string; fromProjectId: number }
   | { kind: "assign"; patternId: number; title: string }
@@ -47,17 +45,16 @@ type Open =
     };
 
 /**
- * The ⋯ and right-click menus for folders and patterns in the Projects section,
+ * The ⋯ and right-click menus for projects and patterns in the Projects section,
  * and the windows they open. Every menu action does what a drag would, so iPad and
  * keyboard users can do everything without dragging.
  */
 export function useItemMenus(
   folders: ReturnType<typeof useFolderDrop>,
-  /** Called instead of showing the message here, when the folder on screen was deleted. */
+  /** Called instead of showing the message here, when the project on screen was deleted. */
   onDeletedHere?: (projectId: number, message: string) => boolean,
 ) {
   const navigate = useNavigate();
-  const all = useMyProjects();
   const unfile = useUnfilePattern();
   const downloads = useOfflineDownloads();
   const [open, setOpen] = useState<Open | null>(null);
@@ -85,12 +82,6 @@ export function useItemMenus(
       label: "Rename…",
       onSelect: () => {
         setOpen({ kind: "rename", project });
-      },
-    },
-    {
-      label: "Move to…",
-      onSelect: () => {
-        setOpen({ kind: "move-folder", project });
       },
     },
     {
@@ -183,25 +174,9 @@ export function useItemMenus(
       />
     ) : open?.kind === "rename" ? (
       <RenameProjectDialog project={open.project} onClose={close} onSaved={saved} />
-    ) : open?.kind === "move-folder" ? (
-      <ChooseFolderDialog
-        title={`Move “${open.project.name}”`}
-        allowTop
-        exclude={folderAndInside(all.data?.items ?? [], open.project.id)}
-        onClose={close}
-        onChoose={(target) => {
-          close();
-          void folders.drop(
-            { kind: "project", projectId: open.project.id, name: open.project.name },
-            target,
-          );
-        }}
-      />
     ) : open?.kind === "move-pattern" ? (
       <ChooseFolderDialog
         title={`Move “${open.title}”`}
-        allowTop={false}
-        topLevelOnly
         exclude={new Set([open.fromProjectId])}
         onClose={close}
         onChoose={(target) => {

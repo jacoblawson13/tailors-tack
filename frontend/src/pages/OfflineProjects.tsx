@@ -15,7 +15,8 @@ import { SavedChecklist } from "../components/ProjectChecklist";
 export function OfflineProjectsList() {
   const downloads = useOfflineDownloads();
   const navigate = useNavigate();
-  // Each project she chose, not the folders inside it (those open from the project).
+  // Each project she chose. A copy of a folder saved before folders were removed is
+  // left out until the next sync replaces it.
   const chosen = [...(downloads.savedProjects?.values() ?? [])]
     .filter((record) => record.chosenId === record.projectId)
     .sort((left, right) => left.project.name.localeCompare(right.project.name));
@@ -36,9 +37,9 @@ export function OfflineProjectsList() {
       <p role="status" className="mt-4 text-sm text-muted">
         Showing the projects downloaded to this device. Changes need a connection.
       </p>
-      <h2 className="sr-only">Folders</h2>
+      <h2 className="sr-only">Your projects</h2>
       <ul
-        aria-label="Folders"
+        aria-label="Your projects"
         className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4"
       >
         {chosen.map(({ project }) => (
@@ -83,13 +84,10 @@ export function OfflineProjectFolder({ id }: { id: number }) {
     );
   }
 
-  const { project, folders, files } = record;
-  // The breadcrumb starts at the project she downloaded; folders above it aren't saved.
-  const from = project.path.findIndex((crumb) => crumb.id === record.chosenId);
-  const trail = from >= 0 ? project.path.slice(from) : [];
+  const { project, files } = record;
   return (
     <section aria-labelledby="folder-heading">
-      <Breadcrumbs trail={[{ id: null, name: "Projects" }, ...trail]} current={project.name} />
+      <Breadcrumbs trail={[{ id: null, name: "Projects" }]} current={project.name} />
       <div className="mt-2 flex items-center gap-2">
         <h1 id="folder-heading" className="text-2xl font-semibold break-words">
           {project.name}
@@ -100,26 +98,8 @@ export function OfflineProjectFolder({ id }: { id: number }) {
         Downloaded {new Date(record.savedAt).toLocaleString()}. Changes need a connection.
       </p>
       <SavedChecklist steps={record.steps} />
-      {folders.length === 0 && files.length === 0 && (
+      {files.length === 0 && (
         <p className="mt-6 text-muted">This project was empty when it was downloaded.</p>
-      )}
-      {folders.length > 0 && (
-        <>
-          <h2 className="mt-6 text-lg font-semibold">Folders</h2>
-          <ul
-            aria-label="Folders"
-            className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
-          >
-            {folders.map((folder) => (
-              <FolderTile
-                key={folder.id}
-                project={folder}
-                badge={<OfflineBadge status={downloads.projectStatus(folder.id)} />}
-                menuItems={[]}
-              />
-            ))}
-          </ul>
-        </>
       )}
       {files.length > 0 && (
         <>

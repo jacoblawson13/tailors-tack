@@ -162,12 +162,6 @@ class PatternAlreadyInProjectError(BusinessRuleError):
     code = "pattern_already_in_project"
 
 
-class ProjectMoveCycleError(BusinessRuleError):
-    """A folder cannot go inside itself, or inside one of the folders within it."""
-
-    code = "project_move_cycle"
-
-
 class ProjectNotDeletedError(BusinessRuleError):
     """Restore was asked for a project that is not in Recently Deleted."""
 

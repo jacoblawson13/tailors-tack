@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-/** Projects › Sewing › Dresses: where she is, with a link back up to each folder. */
+/** Projects › Sewing: where she is, with a link back to Projects. */
 export function Breadcrumbs({
   trail,
   current,
