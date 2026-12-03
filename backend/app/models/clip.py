@@ -38,6 +38,9 @@ class Clip(Base):
     pattern_id: Mapped[int] = mapped_column(
         ForeignKey("patterns.id", ondelete="CASCADE"), index=True
     )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True, default=None
+    )
     page_number: Mapped[int] = mapped_column(Integer)
     x: Mapped[float] = mapped_column(Float)
     y: Mapped[float] = mapped_column(Float)

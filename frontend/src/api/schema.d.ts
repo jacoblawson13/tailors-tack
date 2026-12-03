@@ -199,6 +199,26 @@ export interface paths {
     patch: operations["update_clip_description_api_v1_patterns__pattern_id__clips__clip_id__description_patch"];
     trace?: never;
   };
+  "/api/v1/patterns/{pattern_id}/clips/{clip_id}/project": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Assign Clip Project
+     * @description File a clip under a project containing the PDF, or mark it unassigned.
+     */
+    patch: operations["assign_clip_project_api_v1_patterns__pattern_id__clips__clip_id__project_patch"];
+    trace?: never;
+  };
   "/api/v1/patterns/{pattern_id}/clips/{clip_id}/tags": {
     parameters: {
       query?: never;
@@ -1009,6 +1029,8 @@ export interface components {
        * @example 3
        */
       page_number: number;
+      /** Project Id */
+      project_id?: number | null;
       /** Tags */
       tags?: string[];
       /**
@@ -1040,6 +1062,11 @@ export interface components {
       /** Description */
       description: string;
     };
+    /** ClipProject */
+    ClipProject: {
+      /** Project Id */
+      project_id?: number | null;
+    };
     /** ClipRead */
     ClipRead: {
       /**
@@ -1057,6 +1084,8 @@ export interface components {
       page_number: number;
       /** Pattern Id */
       pattern_id: number;
+      /** Project Id */
+      project_id: number | null;
       /** Strokes Snapshot */
       strokes_snapshot: components["schemas"]["SnapshotLineRead"][];
       /** Tags */
@@ -2617,6 +2646,60 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ClipDescription"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClipRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern or clip in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  assign_clip_project_api_v1_patterns__pattern_id__clips__clip_id__project_patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pattern_id: number;
+        clip_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClipProject"];
       };
     };
     responses: {

@@ -7,12 +7,13 @@ from collections.abc import Sequence
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import ClipNotFoundError, PatternNotFoundError
+from app.core.errors import ClipNotFoundError, PatternNotFoundError, ProjectNotFoundError
 from app.models.clip import Clip, ClipSort, SnapshotLine
 from app.models.stroke import Stroke
 from app.models.user import User
 from app.repositories.clip_repository import ClipPage, ClipRepository
 from app.repositories.pattern_repository import PatternRepository
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.stroke_repository import StrokeRepository
 
 
@@ -40,12 +41,29 @@ class ClipService:
         self._db = db
         self._clips = ClipRepository(db)
         self._patterns = PatternRepository(db)
+        self._projects = ProjectRepository(db)
         self._strokes = StrokeRepository(db)
 
     def _require_pattern(self, owner: User, pattern_id: int) -> None:
         """Someone else's pattern is reported as not found, like one that never existed."""
         if self._patterns.get_for_owner(owner.id, pattern_id) is None:
             raise PatternNotFoundError(f"Pattern {pattern_id} does not exist.")
+
+    def _check_project(self, owner: User, pattern_id: int, project_id: int | None) -> None:
+        if (
+            project_id is not None
+            and self._projects.get_filed(owner.id, project_id, pattern_id) is None
+        ):
+            raise ProjectNotFoundError(f"Project {project_id} does not contain this PDF.")
+
+    def assign_project(
+        self, owner: User, pattern_id: int, clip_id: int, project_id: int | None
+    ) -> Clip:
+        clip = self.get(owner, pattern_id, clip_id)
+        self._check_project(owner, pattern_id, project_id)
+        clip.project_id = project_id
+        self._db.commit()
+        return clip
 
     def create(
         self,
@@ -59,8 +77,10 @@ class ClipService:
         height: float,
         title: str | None,
         tags: list[str] | None = None,
+        project_id: int | None = None,
     ) -> Clip:
         self._require_pattern(owner, pattern_id)
+        self._check_project(owner, pattern_id, project_id)
         # A snapshot, by product decision: the clip keeps the drawings as they are now.
         snapshot: list[SnapshotLine] = [
             {"points": stroke.points, "color": stroke.color, "width": stroke.width}
@@ -70,6 +90,7 @@ class ClipService:
         clip = self._clips.add(
             Clip(
                 pattern_id=pattern_id,
+                project_id=project_id,
                 page_number=page_number,
                 x=x,
                 y=y,

@@ -25,9 +25,11 @@ import {
 import { readCameFromLibrary, type ReturningToClip } from "../lib/clipReturn";
 import { useInView } from "../lib/useInView";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
+import { useSelectedProjectId } from "../lib/useSelectedProject";
+import { useProjects } from "../api/queries";
 import { validatePageNumber } from "../lib/validation";
 import { Button } from "./Button";
-import { ClipsBoard, ClipsList } from "./ClipsBoard";
+import { ClipsList } from "./ClipsList";
 import { ClipForm, ClipSelector } from "./ClipTool";
 import { MarkupLayer, type MarkupTool } from "./MarkupLayer";
 import { NotesColumns } from "./NotesColumns";
@@ -87,7 +89,7 @@ type Opened = { status: "opening" } | { status: "ready"; doc: PdfDocument } | { 
 
 /**
  * Where "Show in PDF" sends her (backlog item 8): a page, and the clip to outline on
- * it. The whiteboard hands over the clip itself; a link from outside the pattern
+ * it. The clip list hands over the clip itself; a link from outside the pattern
  * carries only its id, and the clip is read from the API.
  */
 interface SourceTarget {
@@ -104,7 +106,7 @@ interface SourceView {
 }
 
 /**
- * Where "Back to clips" takes her after "Show in PDF": the whiteboard, or the library
+ * Where "Back to clips" takes her after "Show in PDF": the clip list, or the library
  * results she came from. Either way that clip is brought back into view.
  */
 type ReturnTo = { to: "board"; clipId: number } | { to: "library"; from: string; clipId: number };
@@ -230,7 +232,7 @@ function Workspace({
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  // A clip to go back to, from "Show in PDF" on the whiteboard or a link from the library.
+  // A clip to return to after "Show in PDF" from the list or library.
   const [target, setTarget] = useState(() => readSourceTarget(searchParams));
   // Read once: the link's state is dropped with its `?page=&clip=` below, so a reload
   // does not offer to go back.
@@ -238,11 +240,8 @@ function Workspace({
     const library = target ? readCameFromLibrary(location.state) : null;
     return library ? { to: "library", ...library } : null;
   });
-  // The whiteboard clip to bring back into view when the board next opens.
+  // The clip to bring back into view when the list next opens.
   const [restoreClipId, setRestoreClipId] = useState<number | null>(null);
-  // Opening Clips always starts in List View. Whiteboard placement remains saved
-  // by the existing API independently of this temporary display preference.
-  const [clipLayout, setClipLayout] = useState<"list" | "whiteboard">("list");
   const [view, setView] = useState<"pdf" | "clips">(() =>
     target ? "pdf" : readViewerView(patternId),
   );
@@ -296,19 +295,17 @@ function Workspace({
     setTarget(null);
     setReturnTo(null);
     setRestoreClipId(back.clipId);
-    setClipLayout("list");
     setView("clips");
   }
 
-  // The board is only there online; the library is a page like any other.
+  // The clip list is available online; the library is a page like any other.
   const offerBack = returnTo && (returnTo.to === "library" || online) ? returnTo : null;
 
   function showClips() {
-    setClipLayout("list");
     setView("clips");
     // Coming back to the PDF resumes where she was, not at the last clip.
     setTarget(null);
-    // Switching views herself ends the trip: no Back to clips, a plain board.
+    // Switching views herself ends the trip: no Back to clips.
     setReturnTo(null);
     setRestoreClipId(null);
   }
@@ -352,47 +349,16 @@ function Workspace({
         />
       ) : (
         <div>
-          <div role="group" aria-label="Clip layout" className="mb-4 flex gap-2">
-            <ViewButton
-              pressed={clipLayout === "list"}
-              onClick={() => {
-                setClipLayout("list");
-              }}
-            >
-              List
-            </ViewButton>
-            <ViewButton
-              pressed={clipLayout === "whiteboard"}
-              onClick={() => {
-                setClipLayout("whiteboard");
-              }}
-            >
-              Whiteboard
-            </ViewButton>
-          </div>
-          {clipLayout === "list" ? (
-            <ClipsList
-              doc={doc}
-              patternId={patternId}
-              restoreClipId={restoreClipId}
-              onShowInPdf={(clip) => {
-                setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
-                setReturnTo({ to: "board", clipId: clip.id });
-                setView("pdf");
-              }}
-            />
-          ) : (
-            <ClipsBoard
-              doc={doc}
-              patternId={patternId}
-              restoreClipId={restoreClipId}
-              onShowInPdf={(clip) => {
-                setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
-                setReturnTo({ to: "board", clipId: clip.id });
-                setView("pdf");
-              }}
-            />
-          )}
+          <ClipsList
+            doc={doc}
+            patternId={patternId}
+            restoreClipId={restoreClipId}
+            onShowInPdf={(clip) => {
+              setTarget({ pageNumber: clip.page_number, clipId: clip.id, clip });
+              setReturnTo({ to: "board", clipId: clip.id });
+              setView("pdf");
+            }}
+          />
         </div>
       )}
     </div>
@@ -580,6 +546,13 @@ function PdfPages({
   const [focusForm, setFocusForm] = useState(0);
   const [saved, setSaved] = useState(false);
   const createClip = useCreateClip(patternId);
+  const [selectedProjectId] = useSelectedProjectId();
+  const clipProjects = useProjects(patternId);
+  const validProjects = clipProjects.data?.items ?? [];
+  const clipProjectId =
+    validProjects.find((project) => project.id === selectedProjectId)?.id ??
+    validProjects[0]?.id ??
+    null;
   const clipHintId = useId();
 
   // Reader controls must survive sign-out and sign-in on the same device.
@@ -779,11 +752,16 @@ function PdfPages({
     figures.current.get(pageNumber)?.querySelector<HTMLElement>('[role="application"]')?.focus();
   }
 
-  function saveClip(title: string) {
+  function saveClip(title: string, projectId?: number | null) {
     if (!selection) return;
     const { pageNumber, region } = selection;
     createClip.mutate(
-      { page_number: pageNumber, ...region, title: title.trim() || null },
+      {
+        page_number: pageNumber,
+        ...region,
+        title: title.trim() || null,
+        project_id: projectId === undefined ? clipProjectId : projectId,
+      },
       {
         onSuccess: () => {
           setSelection(null);
@@ -848,7 +826,7 @@ function PdfPages({
     window.scrollBy({ top: next.getBoundingClientRect().top - visibleTop - PAGE_STEP_GAP_PX });
   }
 
-  // A jump scrolls even to page 1: the window may still be scrolled down the whiteboard.
+  // A jump scrolls even to page 1: the window may still be scrolled down the clip list.
   const jumped = source !== null;
   useLayoutEffect(() => {
     if (startingPage !== 1 || jumped) {
@@ -866,7 +844,7 @@ function PdfPages({
     outlineRef.current?.scrollIntoView({ block: "nearest" });
   }, [outlinedClip?.id]);
 
-  // Focus was on the whiteboard or a link that is now gone; put it on what happened.
+  // Focus was on the clip list or a link that is now gone; put it on what happened.
   useEffect(() => {
     if (jumped) sourceMessageRef.current?.focus({ preventScroll: true });
   }, [jumped]);
@@ -1605,7 +1583,7 @@ function PdfPages({
         className={
           sideNotesHidden
             ? "min-w-0"
-            : "min-w-0 lg:grid lg:grid-cols-[9.75rem_minmax(0,1fr)_9.75rem] lg:items-start lg:gap-2 2xl:grid-cols-[10.5rem_minmax(0,1fr)_10.5rem] 2xl:gap-3"
+            : "min-w-0 lg:grid lg:grid-cols-[9.75rem_minmax(0,1fr)_9.75rem] lg:items-start lg:gap-2 2xl:grid-cols-[14rem_minmax(0,1fr)_14rem] 2xl:gap-3"
         }
       >
         {/* Pages zoomed wider than the column scroll sideways inside this box. While the
@@ -1696,6 +1674,7 @@ function PdfPages({
                   )}
                   {online && clipping && selection?.pageNumber === pageNumber && (
                     <ClipForm
+                      key={clipProjectId ?? "unassigned"}
                       region={selection.region}
                       focusRequest={focusForm}
                       saving={createClip.isPending}
@@ -1705,6 +1684,8 @@ function PdfPages({
                           : undefined
                       }
                       onSave={saveClip}
+                      projects={validProjects}
+                      defaultProjectId={clipProjectId}
                       onCancel={cancelSelection}
                     />
                   )}

@@ -179,7 +179,7 @@ class PdfSplitService:
                 )
                 self._db.add(new_pattern)
                 self._db.flush()
-                self._copy_page_work(source.id, new_pattern.id, start, end)
+                self._copy_page_work(source.id, new_pattern.id, start, end, replacing)
                 if copy_projects:
                     self._copy_projects(source.id, new_pattern.id)
                 outputs.append(SplitOutput(id=new_pattern.id, title=title, start=start, end=end))
@@ -193,7 +193,9 @@ class PdfSplitService:
                 self._store.delete(key)
             raise
 
-    def _copy_page_work(self, source_id: int, target_id: int, start: int, end: int) -> None:
+    def _copy_page_work(
+        self, source_id: int, target_id: int, start: int, end: int, replacing: bool
+    ) -> None:
         notes = self._db.scalars(
             select(Note).where(
                 Note.pattern_id == source_id,
@@ -241,6 +243,7 @@ class PdfSplitService:
         for clip in clips:
             new = Clip(
                 pattern_id=target_id,
+                project_id=clip.project_id if replacing else None,
                 page_number=clip.page_number - start + 1,
                 x=clip.x,
                 y=clip.y,

@@ -328,7 +328,7 @@ export function LibraryPage() {
                 }}
               />
             )}
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-2">
+            <ul className="mt-3 grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
               {data.items.map((pattern) => (
                 <PatternRow
                   key={pattern.id}

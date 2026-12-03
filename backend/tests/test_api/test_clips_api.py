@@ -12,6 +12,7 @@ CLIP_FIELDS = {
     "id",
     "strokes_snapshot",
     "pattern_id",
+    "project_id",
     "page_number",
     "x",
     "y",
@@ -426,3 +427,79 @@ async def test_clip_description_requires_a_real_owned_clip(
             f"{_clips(pattern_id)}/{created['id']}/description", json={"description": "Private"}
         )
     ).status_code == 401
+
+
+# Sprint: clips are PDF-owned but may be filed under one of that PDF's projects.
+async def test_clip_project_can_be_assigned_and_cleared(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    created_project = await client.post(
+        f"/api/v1/patterns/{pattern_id}/projects", json={"name": "Winter coat"}
+    )
+    assert created_project.status_code == 201
+    project_id = created_project.json()["id"]
+    created = await _create(client, pattern_id, title="Pocket", project_id=project_id)
+    assert created.status_code == 201
+    clip_id = created.json()["id"]
+    assert created.json()["project_id"] == project_id
+
+    changed = await client.patch(
+        f"{_clips(pattern_id)}/{clip_id}/project", json={"project_id": None}
+    )
+    assert changed.status_code == 200
+    assert changed.json()["project_id"] is None
+    assert (await client.get(f"{_clips(pattern_id)}/{clip_id}")).json()["project_id"] is None
+    reassigned = await client.patch(
+        f"{_clips(pattern_id)}/{clip_id}/project", json={"project_id": project_id}
+    )
+    assert reassigned.status_code == 200
+    assert reassigned.json()["project_id"] == project_id
+
+
+async def test_clip_cannot_be_assigned_to_project_without_its_pdf(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    project_id = (
+        await client.post(f"/api/v1/patterns/{pattern_id}/projects", json={"name": "Existing"})
+    ).json()["id"]
+    other_pattern_id = (await upload(client, title="Another PDF")).json()["id"]
+    created = await _create(client, other_pattern_id, title="Other PDF clip")
+    assert created.status_code == 201
+    clip_id = created.json()["id"]
+
+    invalid_new = await _create(client, other_pattern_id, project_id=project_id)
+    assert invalid_new.status_code == 404
+    invalid_assignment = await client.patch(
+        f"{_clips(other_pattern_id)}/{clip_id}/project", json={"project_id": project_id}
+    )
+    assert invalid_assignment.status_code == 404
+    assert (await client.get(f"{_clips(other_pattern_id)}/{clip_id}")).json()["project_id"] is None
+
+
+async def test_clip_project_assignment_is_private(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    first = await _create(client, pattern_id)
+    assert first.status_code == 201
+    clip_id = first.json()["id"]
+    await _switch_to_new_user(client)
+    own_pattern_id = (await upload(client, title="New user's pattern")).json()["id"]
+    other_project = (
+        await client.post(f"/api/v1/patterns/{own_pattern_id}/projects", json={"name": "Other"})
+    ).json()["id"]
+    response = await client.patch(
+        f"{_clips(pattern_id)}/{clip_id}/project", json={"project_id": other_project}
+    )
+    assert response.status_code == 404
+    assert response.json()["code"] == "pattern_not_found"
+
+
+async def test_legacy_clip_without_project_is_still_visible(
+    client: httpx.AsyncClient, pattern_id: int
+) -> None:
+    created = await _create(client, pattern_id)
+    assert created.status_code == 201
+    assert created.json()["project_id"] is None
+    listed = await client.get(_clips(pattern_id))
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["project_id"] is None

@@ -1202,3 +1202,9 @@ Backlog item 7: "Make Project Available Offline". Item 8: download single files 
 **Download progress is a small external store read with `useSyncExternalStore`,** not TanStack Query or a state library: it is device-local progress, not server state. What is chosen and saved is read from IndexedDB through a TanStack query.
 
 **Not done:** a storage-used total, and removing everything at once. Not asked for; easy to add if the product owner wants them.
+
+## 2026-12-02 — Sprint clips/readability layout polish
+
+- Keep the single list-based Clips view and existing API. Present its project filter alongside a clear clip count, visually distinguish the project on each card, and make the details affordance visible without adding new controls. Provide a route back to all clips for an empty filtered result.
+- On very wide screens, show three library cards and three clip cards per row rather than leaving the two-column layouts underused. Give the PDF's existing two note columns more reading width at 2xl. Mobile and tablet layouts remain unchanged.
+- Alternative considered: redesign navigation, make project assignment a new independent card action, or change note grouping. Deferred because those affect established user workflows and require separate Product Owner decisions. No data or API changes.

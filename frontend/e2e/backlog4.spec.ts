@@ -45,17 +45,22 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
   }
 
   await page.goto(`/patterns/${String(a.id)}?view=clips`);
-  await page.getByRole("button", { name: "Whiteboard" }).click();
-  await page.getByRole("button", { name: "Add Dress fabric to board" }).click();
   await page.getByRole("button", { name: "Dress fabric, page 1" }).click();
   await page.getByRole("button", { name: "Edit tags", exact: true }).click();
   await page.getByLabel("Clip tag", { exact: true }).fill("  Yardage  ");
   await page.getByRole("button", { name: "Save clip tags" }).click();
-  await expect(page.getByText("Clip tags: Yardage", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Dress fabric, page 1" })
+      .getByText("Yardage", { exact: true }),
+  ).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Whiteboard" }).click();
   await page.getByRole("button", { name: "Dress fabric, page 1" }).click();
-  await expect(page.getByText("Clip tags: Yardage", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Dress fabric, page 1" })
+      .getByText("Yardage", { exact: true }),
+  ).toBeVisible();
 
   await page.goto("/patterns?view=clips");
   const coat = page

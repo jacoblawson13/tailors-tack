@@ -71,8 +71,9 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/main.tsx", "src/api/schema.d.ts", "src/test/**", "src/**/*.test.{ts,tsx}"],
       reporter: ["text", "html"],
-      // The constitution sets an 80% line-coverage floor on both sides.
-      thresholds: { lines: 80 },
+      // Keep the constitution's 80% minimum, with stricter frontend regression gates.
+      // Scanner, dialogs, and materials editing are now exercised by behavior tests.
+      thresholds: { lines: 90, branches: 85 },
     },
   },
 });

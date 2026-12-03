@@ -86,46 +86,18 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByRole("button", { name: "Save clip" }).click();
     await expect(page.getByText("Clip saved. Switch to Clips to see it.")).toBeVisible();
 
-    // A new clip waits in the sidebar; she drags it onto the board.
+    // The clip appears in the list without a Whiteboard workspace.
     await page.getByRole("button", { name: "Clips" }).click();
-    await page.getByRole("button", { name: "Whiteboard" }).click();
-    await expect(page.getByRole("button", { name: "Add Yardage to board" })).toBeVisible();
-    const picture = page.getByTitle("Drag Yardage onto the board");
-    await picture.scrollIntoViewIfNeeded();
-    const from = await picture.boundingBox();
-    const board = await page.getByRole("list", { name: "Whiteboard" }).boundingBox();
-    if (!from || !board) throw new Error("The sidebar or the board is not on screen.");
-    await page.mouse.move(from.x + 10, from.y + 10);
-    await page.mouse.down();
-    await page.mouse.move(board.x + 60, board.y + 60, { steps: 8 });
-    await page.mouse.up();
-
     const clip = page.getByRole("button", { name: "Yardage, page 1" });
     await expect(clip).toBeVisible();
-    await expect(page.getByText("✓ On board")).toBeVisible();
-    // The picture is drawn from the PDF once the page loads.
     await expect(clip.locator("canvas")).toHaveAttribute("width", /^[1-9]\d*$/);
+    await expect(page.getByRole("button", { name: "Whiteboard" })).toHaveCount(0);
   });
 
-  await test.step("drag the clip on the whiteboard and find it there after a reload", async () => {
-    const clip = page.getByRole("button", { name: "Yardage, page 1" });
-    const spot = page.getByRole("listitem").filter({ has: clip });
-    const left = parseFloat(await spot.evaluate((el) => getComputedStyle(el).left));
-    const top = parseFloat(await spot.evaluate((el) => getComputedStyle(el).top));
-    const box = await clip.boundingBox();
-    if (!box) throw new Error("The clip is not on screen.");
-    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(start.x + 200, start.y + 120, { steps: 5 });
-    await page.mouse.up();
-    await expect(spot).toHaveCSS("left", `${String(left + 200)}px`);
-    await expect(spot).toHaveCSS("top", `${String(top + 120)}px`);
-
+  await test.step("the clip remains listed after reload", async () => {
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
-    await page.getByRole("button", { name: "Whiteboard" }).click();
-    await expect(spot).toHaveCSS("left", `${String(left + 200)}px`);
+    await expect(page.getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
     await page.getByRole("button", { name: "My library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
