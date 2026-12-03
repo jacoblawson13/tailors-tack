@@ -7,6 +7,7 @@ import { ActionMenu, MenuButton, useActionMenu } from "../components/ActionMenu"
 import { AddPatternsDialog } from "../components/AddPatternsDialog";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { Button } from "../components/Button";
+import { ExportProject } from "../components/ExportProject";
 import { OutcomeLine } from "../components/Outcome";
 import { OfflineBadge } from "../components/OfflineBadge";
 import { PatternTile } from "../components/PatternTile";
@@ -111,6 +112,7 @@ function FolderPage({ id }: { id: number }) {
             >
               Upload here
             </Link>
+            <ExportProject projectId={here.id} />
           </div>
         </div>
 

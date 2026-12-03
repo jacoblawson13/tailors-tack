@@ -6,6 +6,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { useLocation, useNavigate } from "react-router";
 
 import type { PatternKind } from "../lib/patternKind";
+import { fetchPatternFile } from "./patternFile";
 import type { components } from "./schema";
 
 import { requestOfflineSync, resetDownloadProgress } from "./offlineDownloads";
@@ -456,12 +457,7 @@ export function usePatternFile(id: number, enabled = true) {
         if (saved) return saved;
       }
       try {
-        return unwrap(
-          await api.GET("/api/v1/patterns/{pattern_id}/file", {
-            params: { path: { pattern_id: id } },
-            parseAs: "blob",
-          }),
-        );
+        return await fetchPatternFile(id);
       } catch (error) {
         if (isConnectionFailure(error)) {
           const saved = await cachedIfDisconnected(ownerId, id, (record) => record.pdf);
