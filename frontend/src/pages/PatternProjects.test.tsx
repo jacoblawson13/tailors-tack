@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import { delay, http } from "msw";
 
 import {
@@ -55,7 +56,8 @@ describe("The project tabs on a file", () => {
     seedProject(PATTERN, { name: "Arrived" });
     server.use(
       http.get(PROJECTS_URL, async () => {
-        await delay(50);
+        // The page asks for projects as soon as it opens, alongside the file itself.
+        await delay(300);
         return undefined; // Fall through to the normal handler.
       }),
     );
@@ -566,6 +568,8 @@ describe("Projects while offline", () => {
   });
 
   afterEach(() => {
+    // TanStack Query hears the "offline" event too and would pause the next test's saves.
+    onlineManager.setOnline(true);
     if (original) Object.defineProperty(navigator, "onLine", original);
     else Reflect.deleteProperty(navigator, "onLine");
   });
@@ -586,5 +590,32 @@ describe("Projects while offline", () => {
     expect(
       within(projects).queryByRole("button", { name: "+ Add to project" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("The way back from a file", () => {
+  it("goes back to the project the file was opened under, by its name", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    const project = seedOwnProject(owner.id, { name: "Winter coat" });
+    seedFiled(project.id, PATTERN);
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN)}?project=${String(project.id)}`);
+
+    await user.click(await screen.findByRole("button", { name: "Back to Winter coat" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
+    await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Winter coat" })).toBeVisible();
+  });
+
+  it("goes back to My library when the file wasn't opened under a project", async () => {
+    const owner = seedUser();
+    seedPatterns(1, owner.id);
+    seedFiled(seedOwnProject(owner.id, { name: "Winter coat" }).id, PATTERN);
+    await openProjects();
+
+    expect(screen.getByRole("button", { name: "My library" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to Winter coat" })).not.toBeInTheDocument();
   });
 });

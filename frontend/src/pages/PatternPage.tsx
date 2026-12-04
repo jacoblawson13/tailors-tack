@@ -14,6 +14,7 @@ import {
   useUpdateDesignerTags,
   usePattern,
   usePatternFile,
+  useProjects,
   useSaveReadingPosition,
 } from "../api/queries";
 import { Button } from "../components/Button";
@@ -26,6 +27,7 @@ import { ProjectSizeBar } from "../components/ProjectSizeBar";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 import { useOfflineDownloads } from "../api/useOfflineDownloads";
 import { OfflineBadge } from "../components/OfflineBadge";
+import { useSelectedProjectId } from "../lib/useSelectedProject";
 
 function readId(raw: string | undefined): number | null {
   const id = Number(raw);
@@ -50,6 +52,11 @@ function Pattern({ id }: { id: number }) {
   const offline = downloads.fileStatus(id);
   const offlineToggle = downloads.menuItem("file", id);
   const navigate = useNavigate();
+  // Opened under a project (`?project=`), the way back goes to that project.
+  const [selectedProjectId] = useSelectedProjectId();
+  const projects = useProjects(id);
+  const backProject =
+    projects.data?.items.find((project) => project.id === selectedProjectId) ?? null;
   const saveReadingPosition = useSaveReadingPosition(id);
   const savePosition = saveReadingPosition.mutate;
   // The page she is on, once the viewer has reported it. Persist on sign-out,
@@ -210,11 +217,14 @@ function Pattern({ id }: { id: number }) {
       <button
         type="button"
         className="inline-flex min-h-11 items-center text-thread underline"
+        // The project's own tab shares its name, so say where this one goes.
+        aria-label={backProject ? `Back to ${backProject.name}` : undefined}
         onClick={() => {
-          void navigate("/patterns");
+          void navigate(backProject ? `/projects/${String(backProject.id)}` : "/patterns");
         }}
       >
-        <span aria-hidden="true">←&nbsp;</span>My library
+        <span aria-hidden="true">←&nbsp;</span>
+        {backProject ? backProject.name : "My library"}
       </button>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
