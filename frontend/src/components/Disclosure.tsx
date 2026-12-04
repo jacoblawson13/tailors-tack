@@ -19,7 +19,8 @@ function remember(key: string, open: boolean): void {
 
 /**
  * Its heading is the button that opens it, and a one-line summary shows what is
- * inside while it is closed. This browser remembers whether she left it open.
+ * inside while it is closed. With a `storageKey`, this browser remembers whether she
+ * left it open; without one, it starts in `defaultOpen` every time.
  */
 export function Disclosure({
   title,
@@ -32,14 +33,16 @@ export function Disclosure({
   title: string;
   /** What is inside, in a few words, shown beside the heading while closed. */
   summary: ReactNode;
-  /** Where this browser remembers whether it was left open. */
-  storageKey: string;
+  /** Where this browser remembers whether it was left open. Omit to not remember. */
+  storageKey?: string;
   /** Initial state when this browser has no saved preference. */
   defaultOpen?: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(() => remembered(storageKey) ?? defaultOpen);
+  const [open, setOpen] = useState(
+    () => (storageKey ? remembered(storageKey) : null) ?? defaultOpen,
+  );
   const contentId = useId();
   const summaryId = useId();
   return (
@@ -57,7 +60,7 @@ export function Disclosure({
             className="flex min-h-11 items-center gap-2 rounded-card px-3 py-2 text-left hover:bg-wash"
             onClick={() => {
               setOpen(!open);
-              remember(storageKey, !open);
+              if (storageKey) remember(storageKey, !open);
             }}
           >
             <span

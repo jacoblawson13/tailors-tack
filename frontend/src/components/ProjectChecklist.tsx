@@ -39,15 +39,10 @@ export function stepTextError(text: string): string {
   return "";
 }
 
-/** Where this browser remembers whether a project's checklist was left folded. */
-export function checklistOpenKey(projectId: number): string {
-  return `tailors-tack:project-checklist-open:${String(projectId)}`;
-}
-
 /**
  * A project's checklist: tick steps off, add, rename, reorder (drag, keyboard or ⋯ menu)
- * and remove them. It folds away under its heading and says how far along it is while
- * folded.
+ * and remove them. It starts folded under its heading each time the project opens, and
+ * says how far along it is while folded.
  */
 export function ProjectChecklist({ projectId }: { projectId: number }) {
   const checklist = useChecklist(projectId);
@@ -95,13 +90,7 @@ export function ProjectChecklist({ projectId }: { projectId: number }) {
   }
 
   return (
-    <Disclosure
-      title="Checklist"
-      summary={summary}
-      storageKey={checklistOpenKey(projectId)}
-      defaultOpen
-      className="mt-6 shadow-card"
-    >
+    <Disclosure title="Checklist" summary={summary} className="mt-6 shadow-card">
       {body}
       <OutcomeLine ref={outcomeRef} outcome={outcome} />
     </Disclosure>

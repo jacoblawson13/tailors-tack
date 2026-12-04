@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 
 import { error, fake, liveSteps, seedOwnProject, seedSteps, seedUser } from "../test/handlers";
-import { checklistOpenKey, landingIndex } from "../components/ProjectChecklist";
+import { landingIndex } from "../components/ProjectChecklist";
 import { renderRoute } from "../test/render";
 import { server } from "../test/server";
 
@@ -21,6 +21,13 @@ function seedProjectWithSteps(steps: Parameters<typeof seedSteps>[1]) {
 }
 
 const checklist = () => screen.getByRole("region", { name: "Checklist" });
+
+/** Open a project; its checklist starts folded, so unfold it. */
+async function openChecklist(path: string) {
+  const view = renderRoute(path);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Checklist" }));
+  return view;
+}
 const stepList = async () => within(await screen.findByRole("list", { name: "Steps" }));
 /** The steps in the order shown, read from each checkbox's label. */
 const stepTexts = () =>
@@ -43,7 +50,7 @@ describe("A project's checklist", () => {
         return HttpResponse.json({});
       }),
     );
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
 
     expect(await screen.findByText("Loading the checklist…")).toBeVisible();
   });
@@ -54,7 +61,7 @@ describe("A project's checklist", () => {
       "Cut the fabric",
       "Sew",
     ]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
 
     const steps = await stepList();
     expect(steps.getByRole("checkbox", { name: "Wash and dry the fabric" })).toBeChecked();
@@ -66,7 +73,7 @@ describe("A project's checklist", () => {
 
   it("says so when the project has no steps, and still offers to add one", async () => {
     const project = seedProjectWithSteps([]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
 
     expect(await screen.findByText("No steps yet.")).toBeVisible();
     expect(within(checklist()).getByRole("textbox", { name: "New step" })).toBeVisible();
@@ -79,7 +86,7 @@ describe("A project's checklist", () => {
         once: true,
       }),
     );
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("We couldn’t load the checklist.");
@@ -90,7 +97,7 @@ describe("A project's checklist", () => {
 
   it("ticks a step and counts it", async () => {
     const project = seedProjectWithSteps(["Cut the fabric", "Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     const sew = (await stepList()).getByRole("checkbox", { name: "Sew" });
 
     await userEvent.setup().click(sew);
@@ -102,7 +109,7 @@ describe("A project's checklist", () => {
 
   it("ticks a step from the keyboard with the space bar", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     const sew = (await stepList()).getByRole("checkbox", { name: "Sew" });
     const user = userEvent.setup();
 
@@ -115,7 +122,7 @@ describe("A project's checklist", () => {
 
   it("unticks a step ticked by mistake", async () => {
     const project = seedProjectWithSteps([{ text: "Sew", done: true }]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     const sew = (await stepList()).getByRole("checkbox", { name: "Sew" });
 
     await userEvent.setup().click(sew);
@@ -127,7 +134,7 @@ describe("A project's checklist", () => {
 
   it("treats a step already ticked on her other device as done, with no error", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     const sew = (await stepList()).getByRole("checkbox", { name: "Sew" });
     // Ticked elsewhere after this page loaded.
     const stored = liveSteps(project.id)[0];
@@ -147,7 +154,7 @@ describe("A project's checklist", () => {
         error(500, "server_error", "The server had a problem."),
       ),
     );
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     const sew = (await stepList()).getByRole("checkbox", { name: "Sew" });
 
     await userEvent.setup().click(sew);
@@ -160,7 +167,7 @@ describe("A project's checklist", () => {
 
   it("adds her own step at the end", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     const user = userEvent.setup();
 
@@ -175,7 +182,7 @@ describe("A project's checklist", () => {
 
   it("refuses a step with no words, with the message on the New step box", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     const user = userEvent.setup();
 
@@ -190,7 +197,7 @@ describe("A project's checklist", () => {
 
   it("renames a step from its ⋯ menu", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     const user = userEvent.setup();
 
@@ -206,7 +213,7 @@ describe("A project's checklist", () => {
 
   it("refuses to rename a step to nothing, with the message on the rename box", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     const user = userEvent.setup();
 
@@ -221,7 +228,7 @@ describe("A project's checklist", () => {
 
   it("leaves a step as it was when she cancels a rename", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     const user = userEvent.setup();
 
@@ -235,7 +242,7 @@ describe("A project's checklist", () => {
 
   it("moves steps up and down from their ⋯ menus", async () => {
     const project = seedProjectWithSteps(["Cut the fabric", "Wash and dry the fabric", "Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
 
     await chooseFromStepMenu("Wash and dry the fabric", "Move up");
@@ -251,7 +258,7 @@ describe("A project's checklist", () => {
 
   it("offers no Move up on the first step and no Move down on the last", async () => {
     seedProjectWithSteps(["First", "Last"]);
-    renderRoute(`/projects/${String(fake.ownProjects[0]?.id)}`);
+    await openChecklist(`/projects/${String(fake.ownProjects[0]?.id)}`);
     await stepList();
     const user = userEvent.setup();
 
@@ -264,7 +271,7 @@ describe("A project's checklist", () => {
 
   it("removes a step from its ⋯ menu and counts only the steps left", async () => {
     const project = seedProjectWithSteps([{ text: "Sew", done: true }, "Make a test version"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
 
     await chooseFromStepMenu("Make a test version", "Remove");
@@ -276,60 +283,42 @@ describe("A project's checklist", () => {
 });
 
 describe("Folding the checklist away", () => {
-  it("starts open, folds under its heading and still says how far along it is", async () => {
+  it("starts folded every time, still saying how far along it is", async () => {
     const project = seedProjectWithSteps([{ text: "Wash", done: true }, "Cut", "Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
-    await stepList();
-    const heading = within(checklist()).getByRole("button", { name: "Checklist" });
-    expect(heading).toHaveAttribute("aria-expanded", "true");
-
-    await userEvent.setup().click(heading);
-
+    const first = renderRoute(`/projects/${String(project.id)}`);
+    const heading = await screen.findByRole("button", { name: "Checklist" });
+    await waitFor(() => {
+      expect(heading).toHaveAccessibleDescription("1 of 3 steps done");
+    });
     expect(heading).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("checkbox", { name: "Sew" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "New step" })).not.toBeInTheDocument();
-    expect(heading).toHaveAccessibleDescription("1 of 3 steps done");
+
+    // Leaving it open doesn't make it open next time.
+    await userEvent.setup().click(heading);
+    expect(await screen.findByRole("checkbox", { name: "Sew" })).toBeVisible();
+    first.unmount();
+    renderRoute(`/projects/${String(project.id)}`);
+    expect(await screen.findByRole("button", { name: "Checklist" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
-  it("opens again from the keyboard", async () => {
+  it("opens and folds again from the keyboard", async () => {
     const project = seedProjectWithSteps(["Sew"]);
-    window.localStorage.setItem(checklistOpenKey(project.id), "closed");
     renderRoute(`/projects/${String(project.id)}`);
-    const region = await screen.findByRole("region", { name: "Checklist" });
-    const heading = within(region).getByRole("button", { name: "Checklist" });
-    await waitFor(() => {
-      expect(heading).toHaveAccessibleDescription("0 of 1 step done");
-    });
+    const heading = await screen.findByRole("button", { name: "Checklist" });
     const user = userEvent.setup();
 
     heading.focus();
     await user.keyboard("{Enter}");
-
     expect(heading).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByRole("checkbox", { name: "Sew" })).toBeVisible();
-  });
 
-  it("remembers it was folded for that project only", async () => {
-    const owner = seedUser();
-    const coat = seedOwnProject(owner.id, { name: "Coat" });
-    const dress = seedOwnProject(owner.id, { name: "Dress" });
-    seedSteps(coat.id, ["Sew"]);
-    seedSteps(dress.id, ["Hem"]);
-    const first = renderRoute(`/projects/${String(coat.id)}`);
-    await stepList();
-    await userEvent.setup().click(within(checklist()).getByRole("button", { name: "Checklist" }));
-    first.unmount();
-
-    const again = renderRoute(`/projects/${String(coat.id)}`);
-    const region = await screen.findByRole("region", { name: "Checklist" });
-    expect(within(region).getByRole("button", { name: "Checklist" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    again.unmount();
-
-    renderRoute(`/projects/${String(dress.id)}`);
-    expect(await screen.findByRole("checkbox", { name: "Hem" })).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(heading).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("checkbox", { name: "Sew" })).not.toBeInTheDocument();
   });
 });
 
@@ -364,7 +353,7 @@ describe("Dragging steps into a new order", () => {
 
   it("drops a step dragged down by its handle where she lets go, and saves it", async () => {
     const project = seedProjectWithSteps(["Wash", "Cut", "Sew", "Hem"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     layOutRows();
 
@@ -380,7 +369,7 @@ describe("Dragging steps into a new order", () => {
 
   it("drops a step dragged up to the top", async () => {
     const project = seedProjectWithSteps(["Wash", "Cut", "Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     layOutRows();
 
@@ -405,7 +394,7 @@ describe("Dragging steps into a new order", () => {
     server.events.on("request:start", ({ request }) => {
       if (request.url.endsWith("/move")) moves += 1;
     });
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     layOutRows();
 
@@ -423,7 +412,7 @@ describe("Dragging steps into a new order", () => {
         error(500, "server_error", "The server had a problem."),
       ),
     );
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     layOutRows();
 
@@ -437,7 +426,7 @@ describe("Dragging steps into a new order", () => {
 
   it("moves a step with the arrow keys on its handle, and explains how", async () => {
     const project = seedProjectWithSteps(["Wash", "Cut", "Sew"]);
-    renderRoute(`/projects/${String(project.id)}`);
+    await openChecklist(`/projects/${String(project.id)}`);
     await stepList();
     const handle = screen.getByRole("button", { name: "Reorder Wash" });
     const user = userEvent.setup();

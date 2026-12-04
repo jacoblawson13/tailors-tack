@@ -25,7 +25,7 @@ import { PrintDialog } from "../components/PrintDialog";
 import { ProjectSizeBar } from "../components/ProjectSizeBar";
 import { useRegisterSignOutHandler } from "../components/SignOutGuard";
 import { useOfflineDownloads } from "../api/useOfflineDownloads";
-import { OfflineBadge, offlineLabel } from "../components/OfflineBadge";
+import { OfflineBadge } from "../components/OfflineBadge";
 
 function readId(raw: string | undefined): number | null {
   const id = Number(raw);
@@ -236,6 +236,12 @@ function Pattern({ id }: { id: number }) {
               {offlineToggle.label}
             </Button>
           )}
+          {/* A file kept by a downloaded project has no button of its own, so say why. */}
+          {offline.inChosenProject && !offline.chosen && (
+            <p className="inline-flex min-h-11 items-center rounded-control border border-line bg-wash px-3 text-sm font-semibold text-ink">
+              Project is available offline
+            </p>
+          )}
           {online && (
             <>
               <Button
@@ -260,11 +266,6 @@ function Pattern({ id }: { id: number }) {
           )}
         </div>
       </div>
-      {offline.inChosenProject && !offline.chosen && (
-        <p className="mt-1 text-sm text-muted">
-          {offlineLabel(offline)} with a project you made available offline.
-        </p>
-      )}
       <p
         ref={detailsSavedRef}
         role="status"

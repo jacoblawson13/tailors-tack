@@ -183,6 +183,27 @@ describe("a whole project (item 7)", () => {
   });
 });
 
+describe("a file kept by a downloaded project", () => {
+  it("says the project is available offline in place of its own button", async () => {
+    const owner = seedUser();
+    const [pattern] = files(1, owner);
+    if (!pattern) throw new Error("Expected a file");
+    const project = seedOwnProject(owner.id, { name: "Winter coat" });
+    seedFiled(project.id, pattern.id);
+    const projects = renderRoute("/projects");
+    await chooseFromMenu("More for Winter coat", "Make available offline");
+    const grid = await screen.findByRole("list", { name: "Your projects" });
+    await within(grid).findByRole("img", { name: "Downloaded" });
+    projects.unmount();
+
+    renderRoute(`/patterns/${String(pattern.id)}?project=${String(project.id)}`);
+
+    expect(await screen.findByText("Project is available offline")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Make available offline" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove download" })).toBeNull();
+  });
+});
+
 describe("Projects while offline", () => {
   it("lists only downloaded projects and opens one to read its files", async () => {
     const owner = seedUser();
