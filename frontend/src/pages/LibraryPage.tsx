@@ -602,7 +602,7 @@ function SelectionBar({
             onChange(event.target.checked ? [...others, ...pageFiles] : others);
           }}
         />
-        Select all on this page
+        Select All
       </label>
       {count > 0 && (
         <>
