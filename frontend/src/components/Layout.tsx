@@ -113,7 +113,20 @@ export function Layout() {
                   )}
                 </div>
                 <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-2 sm:col-start-3">
-                  <span className="hidden whitespace-nowrap text-sm text-muted xl:inline">
+                  {/* Always shown, so someone with two accounts can tell which one is open.
+                      Phones have room for the name only; a long name is cut short and
+                      the tooltip has it all. */}
+                  <span
+                    className="min-w-0 max-w-[7rem] truncate text-sm text-muted sm:hidden"
+                    title={user.username}
+                  >
+                    <span className="sr-only">{online ? "Signed in as" : "Offline reader:"} </span>
+                    {user.username}
+                  </span>
+                  <span
+                    className="hidden min-w-0 max-w-[16rem] truncate text-sm text-muted sm:inline"
+                    title={user.username}
+                  >
                     {online ? "Signed in as" : "Offline reader:"} {user.username}
                   </span>
                   <Button

@@ -549,10 +549,10 @@ function PdfPages({
   const [selectedProjectId] = useSelectedProjectId();
   const clipProjects = useProjects(patternId);
   const validProjects = clipProjects.data?.items ?? [];
+  // A new clip goes to the project the file was opened under (`?project=`). Opened
+  // from anywhere else, such as My library, it starts unassigned.
   const clipProjectId =
-    validProjects.find((project) => project.id === selectedProjectId)?.id ??
-    validProjects[0]?.id ??
-    null;
+    validProjects.find((project) => project.id === selectedProjectId)?.id ?? null;
   const clipHintId = useId();
 
   // Reader controls must survive sign-out and sign-in on the same device.

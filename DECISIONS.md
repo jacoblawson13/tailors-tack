@@ -1304,3 +1304,19 @@ CI on main failed after PR #59 at ESLint, so the tests never ran there; run loca
 
 **Render.** The "build failed for tailorstack" email (exit status 2) was the frontend build's `tsc` error on `Promise.withResolvers` at the PR #59 merge, already fixed by 9afd973. The "server failure on tailors-tac-api" email is dated 2026-11-30, before migrations 0024 and 0025 existed; both were also checked on PostgreSQL 16 with nested, offline and deleted folders and whiteboard clips, upgrading, downgrading and upgrading again. The cause of the 2026-11-30 exit is not known from here; Render's logs for that date would show it.
 
+
+## 2026-12-04 — Site walkthrough polish
+
+Jacob walked through the whole site (2026-12-04) and asked for these changes. Each is small and changes no API.
+
+**"Select All"** replaces "Select all on this page" in My library. It still selects only the files on the page shown (25 per page). Alternative: select every file in the library. Not decided; asked of Jacob.
+
+**A new clip starts in the project the file was opened under** (`?project=` in the address, set by opening the file from a project or by choosing one of its project tabs). Opened from anywhere else, it starts as Unassigned. Before, it fell back to the file's first project. The picker on the clip form can still change it.
+
+**"Project is available offline"** now shows in the file page's top-right, where the Make available offline button would be, when one of the file's projects is downloaded. The small line under the title that said the same thing was removed.
+
+**The project checklist starts folded every time a project opens.** This reverses the 2026-12-03 choice (start open, remember per project in this browser). `Disclosure`'s `storageKey` is now optional; the checklist passes none, so nothing is remembered. Alternative: start folded but still remember when it was left open. Not taken: Jacob asked for it not to open every time.
+
+**The file page's back link goes to the project it was opened under** ("← Winter coat"), else to My library as before. It follows the selected project tab. Alternative: always the project the file was first opened from. Not taken for now; offered to Jacob.
+
+**"Signed in as <username>" shows at every screen width**, not only 1280 px and wider, so someone with two accounts can tell which one is open. Phones show the username alone (truncated, full name in the tooltip, "Signed in as" read by screen readers).

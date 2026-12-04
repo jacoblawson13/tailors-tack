@@ -470,6 +470,41 @@ describe("Making a clip", () => {
     expect(fake.boardItems.get(PATTERN_A) ?? []).toEqual([]);
   });
 
+  it("files a new clip under the project the file was opened from", async () => {
+    const ownerId = seedOwnPatterns();
+    seedFiled(seedOwnProject(ownerId, { name: "Blue coat" }).id, PATTERN_A);
+    const project = seedOwnProject(ownerId, { name: "Red jacket" });
+    seedFiled(project.id, PATTERN_A);
+    const user = userEvent.setup();
+    renderRoute(`/patterns/${String(PATTERN_A)}?project=${String(project.id)}`);
+    await user.click(await screen.findByRole("button", { name: "Clip an area" }));
+
+    await dragOnPageOne(user, { x: 100, y: 100 }, { x: 300, y: 250 });
+    expect(screen.getByRole("combobox", { name: "Project for this clip" })).toHaveDisplayValue(
+      "Red jacket",
+    );
+    await user.click(screen.getByRole("button", { name: "Save clip" }));
+
+    expect(await screen.findByText("Clip saved. Switch to Clips to see it.")).toBeVisible();
+    expect(fake.clips[0]?.project_id).toBe(project.id);
+  });
+
+  it("leaves a new clip unassigned when the file wasn't opened from a project", async () => {
+    const ownerId = seedOwnPatterns();
+    seedFiled(seedOwnProject(ownerId, { name: "Blue coat" }).id, PATTERN_A);
+    const user = userEvent.setup();
+    await turnOnClipTool(user);
+
+    await dragOnPageOne(user, { x: 100, y: 100 }, { x: 300, y: 250 });
+    expect(screen.getByRole("combobox", { name: "Project for this clip" })).toHaveDisplayValue(
+      "Unassigned",
+    );
+    await user.click(screen.getByRole("button", { name: "Save clip" }));
+
+    expect(await screen.findByText("Clip saved. Switch to Clips to see it.")).toBeVisible();
+    expect(fake.clips[0]?.project_id).toBeNull();
+  });
+
   it("saves a clip with no title", async () => {
     seedOwnPatterns();
     const user = userEvent.setup();

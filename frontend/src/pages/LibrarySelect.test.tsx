@@ -53,7 +53,7 @@ describe("Selecting several files in My library", () => {
 
   it("selects and unselects every file on the page", async () => {
     const { user } = await openLibrary();
-    const all = within(bar()).getByRole("checkbox", { name: "Select all on this page" });
+    const all = within(bar()).getByRole("checkbox", { name: "Select All" });
     await user.click(all);
     expect(within(bar()).getByText("3 files selected")).toBeVisible();
     expect(screen.getByRole("checkbox", { name: "Select Pattern 2" })).toBeChecked();
