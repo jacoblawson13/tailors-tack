@@ -48,6 +48,7 @@ describe("Split file on the upload form", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["Wrap Dress - Pattern", "Wrap Dress - Instructions"]);
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const done = await screen.findByText(/Added “Wrap Dress” and split it into 2 files/);
@@ -66,6 +67,7 @@ describe("Split file on the upload form", () => {
     await user.type(within(parts).getByLabelText("Part 1 type name (optional)"), "Fabric chart");
     await user.type(within(parts).getByLabelText("Part 1 pages"), "2");
     await user.click(within(parts).getByRole("checkbox", { name: "Keep original" }));
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(await screen.findByText(/Split it into 1 file/)).toBeVisible();
@@ -91,6 +93,7 @@ describe("Split file on the upload form", () => {
     const { user, parts } = await startSplit();
     const pages = within(parts).getByLabelText("Part 1 pages");
     await user.type(pages, "4-9");
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(pages).toBeInvalid();
@@ -105,6 +108,7 @@ describe("Split file on the upload form", () => {
     await user.click(within(parts).getByRole("button", { name: "Add part" }));
     const second = within(parts).getByLabelText("Part 2 pages");
     await user.type(second, "five");
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(second).toHaveAccessibleDescription(/Enter one page, such as 4, or a range/);
@@ -136,6 +140,7 @@ describe("Split file on the upload form", () => {
     const parts = screen.getByRole("group", { name: "Parts" });
     await within(parts).findByText("6 pages");
     await user.type(within(parts).getByLabelText("Part 1 pages"), "1-6");
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

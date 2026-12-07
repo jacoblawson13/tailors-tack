@@ -22,6 +22,7 @@ test("Designer Tags survive upload, editing and reload and can be reused", async
   await expect(page.getByRole("alert")).toHaveText("That Designer Tag is already selected.");
   await page.getByLabel("Custom Designer Tag").fill("");
   await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByText("Studio audit", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Tag audit " + runId, exact: true }).click();

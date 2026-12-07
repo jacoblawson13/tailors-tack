@@ -25,6 +25,7 @@ test("two photos, a JPG and an iPhone HEIC, upload as one two-page PDF", async (
   await expect(page.getByRole("list", { name: /2 files chosen/ })).toHaveText(
     /photo\.jpg\s*photo\.heic/,
   );
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
   await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();
 

@@ -550,7 +550,7 @@ function PdfPages({
   const clipProjects = useProjects(patternId);
   const validProjects = clipProjects.data?.items ?? [];
   // A new clip goes to the project the file was opened under (`?project=`). Opened
-  // from anywhere else, such as My library, it starts unassigned.
+  // from anywhere else, such as the Pattern Library, it starts unassigned.
   const clipProjectId =
     validProjects.find((project) => project.id === selectedProjectId)?.id ?? null;
   const clipHintId = useId();

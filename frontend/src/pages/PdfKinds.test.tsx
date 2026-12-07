@@ -30,6 +30,7 @@ describe("Saying what a PDF is", () => {
     await user.click(within(what).getByRole("radio", { name: "Instructions" }));
     await user.type(screen.getByLabelText("Title"), "Chloe instructions");
     await user.upload(screen.getByLabelText("File"), pdf());
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const row = (await screen.findByRole("heading", { name: "Chloe instructions" })).closest("li");
@@ -54,6 +55,7 @@ describe("Saying what a PDF is", () => {
     await user.click(screen.getByRole("radio", { name: "Projector file" }));
     await user.type(screen.getByLabelText("Title"), "Chloe projector");
     await user.upload(screen.getByLabelText("File"), pdf());
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const files = await screen.findByRole("list", { name: "Files" });
@@ -101,6 +103,7 @@ describe("Naming her own type under Other", () => {
     await user.type(name, "  Fabric chart ");
     await user.type(screen.getByLabelText("Title"), "Chloe fabric");
     await user.upload(screen.getByLabelText("File"), pdf());
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const row = (await screen.findByRole("heading", { name: "Chloe fabric" })).closest("li");
@@ -131,6 +134,7 @@ describe("Naming her own type under Other", () => {
     expect(screen.queryByLabelText("Name this type")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Title"), "Dress fabric");
     await user.upload(screen.getByLabelText("File"), pdf());
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     await screen.findByRole("heading", { name: "Dress fabric" });
@@ -162,6 +166,7 @@ describe("Naming her own type under Other", () => {
     await user.click(await screen.findByRole("radio", { name: "Other" }));
     await user.type(screen.getByLabelText("Title"), "Something");
     await user.upload(screen.getByLabelText("File"), pdf());
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     const row = (await screen.findByRole("heading", { name: "Something" })).closest("li");
@@ -180,6 +185,7 @@ describe("Naming her own type under Other", () => {
     await user.type(name, "x".repeat(51));
     await user.type(screen.getByLabelText("Title"), "Too long");
     await user.upload(screen.getByLabelText("File"), pdf());
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(name).toBeInvalid();

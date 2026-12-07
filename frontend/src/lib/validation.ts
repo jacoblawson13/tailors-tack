@@ -156,6 +156,18 @@ export function validateProjectName(value: string): string | undefined {
   return undefined;
 }
 
+/** At most this many characters in a pattern folder's name (matches the API). */
+export const MAX_FOLDER_NAME_LENGTH = 200;
+
+export function validateFolderName(value: string): string | undefined {
+  const name = value.trim();
+  if (!name) return "Enter a name for the pattern folder, such as Fall Dress.";
+  if (name.length > MAX_FOLDER_NAME_LENGTH) {
+    return `Pattern folder names must be ${String(MAX_FOLDER_NAME_LENGTH)} characters or fewer.`;
+  }
+  return undefined;
+}
+
 /** Size is optional; blank means she has not recorded it. */
 export function validateProjectSize(value: string): string | undefined {
   return value.trim().length > MAX_PROJECT_SIZE_LENGTH

@@ -50,7 +50,7 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   await page.getByLabel("Email").fill(`offline_${unique}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 
   const profileResponse = await page.request.get("/api/v1/users/me");
   expect(profileResponse.ok()).toBeTruthy();
@@ -59,8 +59,9 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(`Offline sample ${unique}`);
   await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 
   const libraryResponse = await page.request.get("/api/v1/patterns");
   expect(libraryResponse.ok()).toBeTruthy();
@@ -92,9 +93,9 @@ test("Story 10: opened PDF and notes are saved privately and cleared on sign-out
 
   // Leave the reader so its PDF leaves the in-memory query cache, then reopen
   // through client-side navigation while offline. That exercises the IDB fallback.
-  await page.getByRole("button", { name: "My library" }).click();
+  await page.getByRole("button", { name: "Pattern Library" }).click();
   await page.getByRole("button", { name: "Leave", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
   await page.context().setOffline(true);
   await page.getByRole("link", { name: `Offline sample ${unique}` }).click();
   await expect(page.getByRole("heading", { name: `Offline sample ${unique}` })).toBeVisible();

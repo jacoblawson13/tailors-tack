@@ -615,7 +615,7 @@ describe("The way back from a file", () => {
     seedFiled(seedOwnProject(owner.id, { name: "Winter coat" }).id, PATTERN);
     await openProjects();
 
-    expect(screen.getByRole("button", { name: "My library" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Pattern Library" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Back to Winter coat" })).not.toBeInTheDocument();
   });
 });

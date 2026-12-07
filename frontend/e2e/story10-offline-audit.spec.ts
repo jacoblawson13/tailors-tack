@@ -13,7 +13,7 @@ async function createAccount(page: Page, suffix: string): Promise<void> {
   await page.getByLabel("Email").fill(`audit_${suffix}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 }
 
 async function changePage(page: Page, target: number): Promise<void> {
@@ -81,8 +81,9 @@ test("AT-10.3: notes on both pages survive a full offline reopen", async ({ page
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("File", { exact: true }).setInputFiles(twoPagePdf);
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
   const listResponse = await page.request.get("/api/v1/patterns");
   expect(listResponse.ok()).toBe(true);
   const library = (await listResponse.json()) as { items: { id: number; title: string }[] };
@@ -141,8 +142,9 @@ test("offline storage unavailable: the reader does not offer a download it can't
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("File", { exact: true }).setInputFiles(twoPagePdf);
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
   const listResponse = await page.request.get("/api/v1/patterns");
   expect(listResponse.ok()).toBe(true);
   const library = (await listResponse.json()) as { items: { id: number; title: string }[] };

@@ -26,7 +26,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     seedUser();
     renderRoute("/patterns");
 
-    await screen.findByRole("heading", { name: "My library" });
+    await screen.findByRole("heading", { name: "Pattern Library" });
     const status = within(screen.getByRole("banner")).getByRole("status");
     expect(status).toHaveTextContent("Offline mode");
     expect(status).toHaveTextContent("Saved files are readable; editing resumes when connected.");
@@ -38,7 +38,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     renderRoute("/patterns");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    expect(await within(main).findByRole("link", { name: "Library" })).toHaveAttribute(
+    expect(await within(main).findByRole("link", { name: "Pattern Library" })).toHaveAttribute(
       "href",
       "/patterns",
     );
@@ -54,7 +54,7 @@ describe("Story 10 — connection indicator (AT-10.7)", () => {
     seedUser();
     renderRoute("/patterns");
 
-    await screen.findByRole("heading", { name: "My library" });
+    await screen.findByRole("heading", { name: "Pattern Library" });
     expect(screen.queryByText(/Offline mode/)).not.toBeInTheDocument();
 
     act(() => {

@@ -52,7 +52,7 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   await page.getByLabel("Email").fill(`reopen_${unique}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 
   const me = await page.request.get("/api/v1/users/me");
   expect(me.ok()).toBeTruthy();
@@ -61,8 +61,9 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 
   const response = await page.request.get("/api/v1/patterns");
   expect(response.ok()).toBeTruthy();
@@ -99,7 +100,7 @@ test("AT-10.4: a fresh offline tab opens the saved library, PDF and notes", asyn
   await context.setOffline(true);
   const reopened = await context.newPage();
   await reopened.goto(`/patterns?reopened=${unique}`);
-  await expect(reopened.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(reopened.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
   await expect(reopened.getByRole("link", { name: title })).toBeVisible();
   await expect(
     reopened.getByText("Showing only files saved for offline reading", { exact: false }),

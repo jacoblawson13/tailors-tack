@@ -44,6 +44,128 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/pattern-groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Pattern Groups
+     * @description Her pattern folders with at least one file in her library. A to Z by default.
+     */
+    get: operations["list_pattern_groups_api_v1_pattern_groups_get"];
+    put?: never;
+    /**
+     * Create Pattern Group
+     * @description Group files she already has into a new pattern folder.
+     */
+    post: operations["create_pattern_group_api_v1_pattern_groups_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/pattern-groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Pattern Group */
+    get: operations["read_pattern_group_api_v1_pattern_groups__group_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename Pattern Group */
+    patch: operations["rename_pattern_group_api_v1_pattern_groups__group_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/pattern-groups/{group_id}/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Delete Pattern Group
+     * @description Move every file in the folder to Recently Deleted, for 30 days.
+     */
+    post: operations["delete_pattern_group_api_v1_pattern_groups__group_id__delete_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/pattern-groups/{group_id}/files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Files To Pattern Group
+     * @description Move files into this folder. A file already in another folder leaves that one.
+     */
+    post: operations["add_files_to_pattern_group_api_v1_pattern_groups__group_id__files_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/pattern-groups/{group_id}/files/{pattern_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove File From Pattern Group
+     * @description Take a file out of the folder. The file stays in her library and its projects.
+     */
+    delete: operations["remove_file_from_pattern_group_api_v1_pattern_groups__group_id__files__pattern_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/pattern-groups/{group_id}/ungroup": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ungroup Pattern Group
+     * @description Remove the folder. Every file in it stays in her library, on its own.
+     */
+    post: operations["ungroup_pattern_group_api_v1_pattern_groups__group_id__ungroup_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/patterns": {
     parameters: {
       query?: never;
@@ -59,7 +181,7 @@ export interface paths {
     put?: never;
     /**
      * Upload Pattern
-     * @description Add a PDF to the signed-in user's library.
+     * @description Add a PDF to the signed-in user's library, optionally into a pattern folder.
      */
     post: operations["upload_pattern_api_v1_patterns_post"];
     delete?: never;
@@ -833,6 +955,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/projects/{project_id}/pattern-groups": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * File Pattern Group
+     * @description Add a pattern folder to a project: each of its files not already there is filed.
+     */
+    post: operations["file_pattern_group_api_v1_projects__project_id__pattern_groups_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/pattern-groups/{group_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Unfile Pattern Group
+     * @description Take a pattern folder out of a project. Its files stay in her library.
+     */
+    delete: operations["unfile_pattern_group_api_v1_projects__project_id__pattern_groups__group_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/projects/{project_id}/patterns": {
     parameters: {
       query?: never;
@@ -1069,6 +1231,11 @@ export interface components {
        */
       file: string[];
       /**
+       * Group Id
+       * @description Put it in this pattern folder of hers.
+       */
+      group_id?: number | null;
+      /**
        * @description What the PDF is.
        * @default pattern
        */
@@ -1078,6 +1245,11 @@ export interface components {
        * @description Her name for an "other" PDF. Ignored for the other kinds.
        */
       kind_name?: string | null;
+      /**
+       * New Group Name
+       * @description Make a new pattern folder with this name, such as "Fall Dress", and put it there.
+       */
+      new_group_name?: string | null;
       /**
        * Title
        * @example Sarah Wide Sleeve Sweater
@@ -1294,6 +1466,10 @@ export interface components {
       material_notes: string;
       /** Materials */
       materials: components["schemas"]["MaterialRead"][];
+      /** Pattern Group Id */
+      pattern_group_id?: number | null;
+      /** Pattern Group Name */
+      pattern_group_name?: string | null;
       /** Pattern Id */
       pattern_id: number;
       pattern_kind: components["schemas"]["PatternKind"];
@@ -1494,6 +1670,17 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** Page[PatternGroupRead] */
+    Page_PatternGroupRead_: {
+      /** Items */
+      items: components["schemas"]["PatternGroupRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /** Page[PatternProjectRead] */
     Page_PatternProjectRead_: {
       /** Items */
@@ -1568,6 +1755,70 @@ export interface components {
       size?: string | null;
     };
     /**
+     * PatternGroupCreate
+     * @description Group files she already has into a new pattern folder.
+     */
+    PatternGroupCreate: {
+      /**
+       * Name
+       * @example Fall Dress
+       */
+      name: string;
+      /** Pattern Ids */
+      pattern_ids: number[];
+    };
+    /**
+     * PatternGroupDeleteRead
+     * @description What deleting a folder did, for the message she sees.
+     */
+    PatternGroupDeleteRead: {
+      /** Deleted Titles */
+      deleted_titles: string[];
+      /** Group Id */
+      group_id: number;
+    };
+    /**
+     * PatternGroupFilesAdd
+     * @description Files to move into the folder, from another folder or from on their own.
+     */
+    PatternGroupFilesAdd: {
+      /** Pattern Ids */
+      pattern_ids: number[];
+    };
+    /**
+     * PatternGroupRead
+     * @description A pattern folder, such as "Fall Dress", and what is worked out from its files.
+     */
+    PatternGroupRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** File Count */
+      file_count: number;
+      /** Id */
+      id: number;
+      /** Kinds */
+      kinds: components["schemas"]["PatternKind"][];
+      /** Name */
+      name: string;
+    };
+    /**
+     * PatternGroupSort
+     * @description Whitelisted sort keys. A leading '-' means descending.
+     * @enum {string}
+     */
+    PatternGroupSort: "name" | "-name" | "created_at" | "-created_at";
+    /** PatternGroupUpdate */
+    PatternGroupUpdate: {
+      /**
+       * Name
+       * @example Fall Dress
+       */
+      name: string;
+    };
+    /**
      * PatternKind
      * @description What an uploaded PDF is. One make often needs several (product owner,
      *     2026-10-29): the pattern, its instructions, sometimes a projector file.
@@ -1629,6 +1880,10 @@ export interface components {
       file_revision?: string | null;
       /** File Size Bytes */
       file_size_bytes: number;
+      /** Group Id */
+      group_id?: number | null;
+      /** Group Name */
+      group_name?: string | null;
       /** Id */
       id: number;
       kind: components["schemas"]["PatternKind"];
@@ -1709,6 +1964,19 @@ export interface components {
       kept_patterns: string[];
       /** Project Id */
       project_id: number;
+    };
+    /**
+     * ProjectGroupFile
+     * @description Add a pattern folder to a project: all its files are filed there.
+     */
+    ProjectGroupFile: {
+      /** Group Id */
+      group_id: number;
+      /**
+       * Size
+       * @example 12
+       */
+      size?: string | null;
     };
     /**
      * ProjectPatternSort
@@ -2096,6 +2364,418 @@ export interface operations {
       };
     };
   };
+  list_pattern_groups_api_v1_pattern_groups_get: {
+    parameters: {
+      query?: {
+        /** @description Search folder names and their files' titles and designers. */
+        q?: string | null;
+        sort?: components["schemas"]["PatternGroupSort"];
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_PatternGroupRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_pattern_group_api_v1_pattern_groups_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatternGroupCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternGroupRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A file is not in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description She already has a pattern folder with this name (`duplicate_group_name`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_pattern_group_api_v1_pattern_groups__group_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternGroupRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern folder in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  rename_pattern_group_api_v1_pattern_groups__group_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatternGroupUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternGroupRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern folder in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description She already has a pattern folder with this name (`duplicate_group_name`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_pattern_group_api_v1_pattern_groups__group_id__delete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternGroupDeleteRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern folder in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  add_files_to_pattern_group_api_v1_pattern_groups__group_id__files_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PatternGroupFilesAdd"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatternGroupRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such folder, or a file is not in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  remove_file_from_pattern_group_api_v1_pattern_groups__group_id__files__pattern_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: number;
+        pattern_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such folder, or the file is not in it */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  ungroup_pattern_group_api_v1_pattern_groups__group_id__ungroup_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        group_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such pattern folder in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   list_patterns_api_v1_patterns_get: {
     parameters: {
       query?: {
@@ -2108,6 +2788,10 @@ export interface operations {
         deleted?: boolean;
         /** @description Only PDFs she did (true) or did not (false) make available offline. */
         available_offline?: boolean | null;
+        /** @description Only the files in this pattern folder. */
+        group_id?: number | null;
+        /** @description Only files in a pattern folder (true) or on their own (false). */
+        grouped?: boolean | null;
       };
       header?: never;
       path?: never;
@@ -2175,7 +2859,16 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description She already has a pattern with this title */
+      /** @description No such pattern folder (`group_id`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description She already has a pattern with this title (`duplicate_title`), or a pattern folder with the new folder's name (`duplicate_group_name`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -2193,7 +2886,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description Missing title, a file that is not a PDF or photo, a damaged photo, or a PDF sent along with other files */
+      /** @description Missing title, a file that is not a PDF or photo, a damaged photo, or a PDF sent along with other files, or both `group_id` and `new_group_name` */
       422: {
         headers: {
           [name: string]: unknown;
@@ -4998,6 +5691,116 @@ export interface operations {
       };
       /** @description It is already available offline (`already_available_offline`) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  file_pattern_group_api_v1_projects__project_id__pattern_groups_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectGroupFile"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FiledPatternRead"][];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern folder */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Every file in it is already in the project (`group_already_in_project`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  unfile_pattern_group_api_v1_projects__project_id__pattern_groups__group_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        group_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or folder, or the folder is not in it */
+      404: {
         headers: {
           [name: string]: unknown;
         };

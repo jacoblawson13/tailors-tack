@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { errorMessage, type Pattern } from "../api/client";
-import { useDeletePattern, usePatterns } from "../api/queries";
+import { usePatternFolder, usePatternFolders, useRemoveFromFolder } from "../api/patternFolders";
+import { useDeletePattern, usePatterns, type PatternFilter } from "../api/queries";
 import { useOfflineDownloads } from "../api/useOfflineDownloads";
 import { ActionMenu, MenuButton, useActionMenu } from "../components/ActionMenu";
 import { AssignProjectsDialog } from "../components/AssignProjectsDialog";
@@ -12,6 +13,12 @@ import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Pagination, readPage } from "../components/Pagination";
 import { KindBadge } from "../components/KindBadge";
 import { OfflineBadge } from "../components/OfflineBadge";
+import {
+  filesCount,
+  GroupIntoFolderDialog,
+  PatternFolderCard,
+  useFolderActions,
+} from "../components/PatternFolderCard";
 import { PatternPreview } from "../components/PatternPreview";
 import { PrintDialog } from "../components/PrintDialog";
 import { LibraryClips } from "../components/LibraryClips";
@@ -21,6 +28,8 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 export interface AddedState {
   added?: string;
+  /** The pattern folder the new file went into. */
+  folder?: string;
   /** Projects the new pattern was filed under from the upload form. */
   filedUnder?: number[];
   /** Projects it could not be filed under, each with the reason. */
@@ -40,6 +49,9 @@ export function LibraryPage() {
   const tag = params.get("tag") ?? "";
   const clipsView = params.get("view") === "clips";
   const page = readPage(params);
+  const folderParam = Number(params.get("folder"));
+  // Inside one pattern folder ("Fall Dress"), only its files show.
+  const folderId = Number.isInteger(folderParam) && folderParam >= 1 ? folderParam : null;
   const location = useLocation();
   const addedState = location.state as AddedState | null;
   const added = addedState?.added;
@@ -47,7 +59,14 @@ export function LibraryPage() {
   const notFiled = addedState?.notFiled ?? [];
   const addedParts = addedState?.addedParts ?? [];
   const notSplit = addedState?.notSplit;
-  const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q);
+  // Online, the library shows pattern folders, then the files on their own. Offline,
+  // every file saved on this device shows, as before folders.
+  const only: PatternFilter = !online ? {} : folderId ? { folderId } : { inFolder: false };
+  const showFolders = online && !clipsView && folderId === null;
+  const folders = usePatternFolders(q);
+  const hasFolders = showFolders && (folders.data?.total ?? 0) > 0;
+  const { data, isPending, isError, error, refetch, isRefetching } = usePatterns(page, q, only);
+  const [notice, setNotice] = useState("");
   const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const deletedRef = useRef<HTMLParagraphElement>(null);
@@ -69,7 +88,7 @@ export function LibraryPage() {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
         <div className="min-w-0">
           <h1 id="library-heading" className="text-2xl font-semibold tracking-tight">
-            My library
+            Pattern Library
           </h1>
         </div>
         {online && (
@@ -182,9 +201,21 @@ export function LibraryPage() {
         </form>
       </div>
 
+      {notice && (
+        <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
+          <span aria-hidden="true">✓ </span>
+          {notice}
+        </p>
+      )}
+
+      {online && !clipsView && folderId !== null && (
+        <FolderHeader folderId={folderId} onDone={setNotice} />
+      )}
+
       {added && addedParts.length === 0 && !deletedTitle && (
         <p role="status" className="mt-4 rounded-md border border-ink/20 bg-white p-3">
-          <span aria-hidden="true">✓ </span>Added “{added}” to your library
+          <span aria-hidden="true">✓ </span>Added “{added}” to{" "}
+          {addedState.folder ? `the “${addedState.folder}” pattern folder` : "your library"}
           {filedCount > 0 &&
             ` and filed it under ${String(filedCount)} ${filedCount === 1 ? "project" : "projects"}`}
           .{" "}
@@ -267,7 +298,19 @@ export function LibraryPage() {
           connection.
         </p>
       )}
+      {showFolders && (
+        <FoldersSection
+          q={q}
+          folders={folders}
+          onDone={(message) => {
+            setNotice(message);
+          }}
+        />
+      )}
       <div className="mt-3">
+        {showFolders && hasFolders && (data?.total ?? 0) > 0 && (
+          <h2 className="mb-2 mt-6 text-lg font-semibold">Files on their own</h2>
+        )}
         {clipsView && online ? (
           <LibraryClips page={page} q={q} tag={tag} />
         ) : isPending ? (
@@ -281,6 +324,10 @@ export function LibraryPage() {
               {isRefetching ? "Trying again…" : "Try again"}
             </Button>
           </div>
+        ) : data.total === 0 &&
+          (hasFolders || folders.isPending) &&
+          showFolders ? null : data.total === 0 && folderId !== null && online ? (
+          <p className="text-muted">There are no files in this pattern folder.</p>
         ) : data.total === 0 ? (
           <div className="rounded-3xl border border-dashed border-line bg-white p-10 text-center shadow-sm">
             <h2 className="text-lg font-semibold">
@@ -309,7 +356,11 @@ export function LibraryPage() {
         ) : (
           <>
             <p className="text-sm font-semibold text-muted">
-              {data.total} {data.total === 1 ? "file" : "files"} in your collection
+              {folderId !== null && online
+                ? `${filesCount(data.total)} in this pattern folder`
+                : hasFolders
+                  ? `${filesCount(data.total)} not in a pattern folder`
+                  : `${filesCount(data.total)} in your collection`}
             </p>
             {online && (
               <SelectionBar
@@ -319,6 +370,11 @@ export function LibraryPage() {
                 onAssigned={(message) => {
                   setSelected([]);
                   setAssigned(message);
+                }}
+                onGrouped={(message) => {
+                  setSelected([]);
+                  setAssigned("");
+                  setNotice(message);
                 }}
                 onDeleted={(count) => {
                   setSelected([]);
@@ -343,6 +399,11 @@ export function LibraryPage() {
                     setDeletedTitle(title);
                   }}
                   onAssigned={setAssigned}
+                  onFoldered={(message) => {
+                    setSelected((all) => all.filter((f) => f.id !== pattern.id));
+                    setNotice(message);
+                  }}
+                  folderId={online ? folderId : null}
                   readOnly={!online}
                 />
               ))}
@@ -361,6 +422,8 @@ function PatternRow({
   onSelect,
   onDeleted,
   onAssigned,
+  onFoldered,
+  folderId,
   readOnly = false,
 }: {
   pattern: Pattern;
@@ -368,11 +431,17 @@ function PatternRow({
   onSelect: (selected: boolean) => void;
   onDeleted: (title: string) => void;
   onAssigned: (message: string) => void;
+  /** Called with a sentence after it moves into or out of a pattern folder. */
+  onFoldered: (message: string) => void;
+  /** The pattern folder being shown, if any: its menu can take the file out. */
+  folderId: number | null;
   readOnly?: boolean;
 }) {
   const navigate = useNavigate();
   const menu = useActionMenu();
   const [assigning, setAssigning] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const takeOut = useRemoveFromFolder();
   const [printing, setPrinting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const remove = useDeletePattern();
@@ -483,6 +552,33 @@ function PatternRow({
                 },
               },
               {
+                label: "Move to pattern folder…",
+                onSelect: () => {
+                  setMoving(true);
+                },
+              },
+              ...(folderId !== null && pattern.group_id === folderId
+                ? [
+                    {
+                      label: "Remove from this folder",
+                      onSelect: () => {
+                        // Awaited, not a mutate callback: the row leaves the list as
+                        // soon as the folder refreshes, and the message must still show.
+                        void takeOut.mutateAsync({ folderId, patternId: pattern.id }).then(
+                          () => {
+                            onFoldered(
+                              `Took “${pattern.title}” out of the pattern folder. It’s still in your library.`,
+                            );
+                          },
+                          (failure: unknown) => {
+                            onFoldered(`“${pattern.title}” wasn’t moved. ${errorMessage(failure)}`);
+                          },
+                        );
+                      },
+                    },
+                  ]
+                : []),
+              {
                 label: "Delete…",
                 onSelect: () => {
                   setConfirming(true);
@@ -498,6 +594,18 @@ function PatternRow({
           title={pattern.title}
           onClose={() => {
             setPrinting(false);
+          }}
+        />
+      )}
+      {moving && (
+        <GroupIntoFolderDialog
+          files={[{ id: pattern.id, title: pattern.title }]}
+          onClose={() => {
+            setMoving(false);
+          }}
+          onSaved={(message) => {
+            setMoving(false);
+            onFoldered(message);
           }}
         />
       )}
@@ -544,15 +652,17 @@ function SelectionBar({
   pageFiles,
   onChange,
   onAssigned,
+  onGrouped,
   onDeleted,
 }: {
   selected: readonly ChosenFile[];
   pageFiles: readonly ChosenFile[];
   onChange: (files: ChosenFile[]) => void;
   onAssigned: (message: string) => void;
+  onGrouped: (message: string) => void;
   onDeleted: (count: number) => void;
 }) {
-  const [dialog, setDialog] = useState<"add" | "new" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "new" | "group" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
@@ -631,6 +741,15 @@ function SelectionBar({
             variant="secondary"
             className="!min-h-10 text-sm"
             onClick={() => {
+              setDialog("group");
+            }}
+          >
+            Group into pattern folder
+          </Button>
+          <Button
+            variant="secondary"
+            className="!min-h-10 text-sm"
+            onClick={() => {
               setConfirming(true);
             }}
           >
@@ -664,7 +783,19 @@ function SelectionBar({
           />
         </div>
       )}
-      {dialog && (
+      {dialog === "group" && (
+        <GroupIntoFolderDialog
+          files={selected}
+          onClose={() => {
+            setDialog(null);
+          }}
+          onSaved={(message) => {
+            setDialog(null);
+            onGrouped(message);
+          }}
+        />
+      )}
+      {(dialog === "add" || dialog === "new") && (
         <BulkProjectsDialog
           files={selected}
           startNew={dialog === "new"}
@@ -677,6 +808,124 @@ function SelectionBar({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** The pattern folders, above the files on their own. */
+function FoldersSection({
+  q,
+  folders,
+  onDone,
+}: {
+  q: string;
+  folders: ReturnType<typeof usePatternFolders>;
+  onDone: (message: string) => void;
+}) {
+  // The files below say they are loading; one message is enough.
+  if (folders.isPending) return null;
+  if (folders.isError) {
+    return (
+      <div role="alert" className="mt-3 space-y-3">
+        <p>We couldn’t load your pattern folders. {errorMessage(folders.error)}</p>
+        <Button
+          variant="secondary"
+          disabled={folders.isRefetching}
+          onClick={() => void folders.refetch()}
+        >
+          {folders.isRefetching ? "Trying again…" : "Try again"}
+        </Button>
+      </div>
+    );
+  }
+  const { items, total } = folders.data;
+  if (total === 0) return null;
+  return (
+    <section aria-labelledby="folders-heading" className="mt-4">
+      <h2 id="folders-heading" className="text-lg font-semibold">
+        Pattern folders
+      </h2>
+      <ul className="mt-2 grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+        {items.map((folder) => (
+          <PatternFolderCard key={folder.id} folder={folder} onDone={onDone} />
+        ))}
+      </ul>
+      {total > items.length && (
+        <p className="mt-2 text-sm text-muted">
+          Showing {items.length} of {total} pattern folders.{" "}
+          {q ? "Narrow your search to find others." : "Search to find others."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Inside one pattern folder: its name, Upload to this folder, and its ⋯ menu. */
+function FolderHeader({
+  folderId,
+  onDone,
+}: {
+  folderId: number;
+  onDone: (message: string) => void;
+}) {
+  const folder = usePatternFolder(folderId);
+  if (folder.isPending) {
+    return (
+      <p role="status" className="mt-4 text-muted">
+        Loading this pattern folder…
+      </p>
+    );
+  }
+  if (folder.isError) {
+    return (
+      <div role="alert" className="mt-4 space-y-3">
+        <p>We couldn’t open this pattern folder. {errorMessage(folder.error)}</p>
+        <Link to="/patterns" className="text-thread underline">
+          Back to Pattern Library
+        </Link>
+      </div>
+    );
+  }
+  return <FolderHeaderLoaded folder={folder.data} onDone={onDone} />;
+}
+
+function FolderHeaderLoaded({
+  folder,
+  onDone,
+}: {
+  folder: NonNullable<ReturnType<typeof usePatternFolder>["data"]>;
+  onDone: (message: string) => void;
+}) {
+  const navigate = useNavigate();
+  const menu = useActionMenu();
+  const actions = useFolderActions(folder, onDone, {
+    afterRemoved: () => void navigate("/patterns"),
+  });
+  return (
+    <div className="mt-4">
+      <Link to="/patterns" className="text-sm text-thread underline underline-offset-4">
+        ← Pattern Library
+      </Link>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold break-words">{folder.name}</h2>
+        <div className="flex items-center gap-2">
+          <Link
+            to={`/patterns/new?folder=${String(folder.id)}`}
+            className="inline-flex min-h-10 items-center rounded-control bg-thread px-3 text-sm font-semibold text-white"
+          >
+            Upload to this folder
+          </Link>
+          {!actions.confirming && <MenuButton menu={menu} label={`More for ${folder.name}`} />}
+          {menu.open && (
+            <ActionMenu
+              menu={menu}
+              label={folder.name}
+              items={actions.items.filter((item) => item.label !== "Open")}
+            />
+          )}
+        </div>
+      </div>
+      {actions.panel}
     </div>
   );
 }

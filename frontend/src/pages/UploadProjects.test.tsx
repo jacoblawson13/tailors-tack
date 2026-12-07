@@ -68,6 +68,7 @@ describe("Filing a pattern under projects as it is added", () => {
     await user.type(within(group).getByLabelText("New project (optional)"), "Toile");
     await user.type(within(group).getByLabelText("Size you are cutting (optional)"), "12");
     await fillPattern(user);
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(
@@ -86,6 +87,7 @@ describe("Filing a pattern under projects as it is added", () => {
 
     await openUpload();
     await fillPattern(user);
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(await screen.findByText(/Added “Chloe Dress” to your library\./)).toBeVisible();
@@ -105,6 +107,7 @@ describe("Filing a pattern under projects as it is added", () => {
     const group = await openUpload();
     await user.click(await within(group).findByRole("checkbox", { name: "Summer outfit" }));
     await fillPattern(user);
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -122,6 +125,7 @@ describe("Filing a pattern under projects as it is added", () => {
     await user.click(size);
     await user.paste("x".repeat(101));
     await fillPattern(user);
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(size).toHaveAccessibleDescription(/100 characters or fewer/);
@@ -137,6 +141,7 @@ describe("Filing a pattern under projects as it is added", () => {
     await user.click(name);
     await user.paste("x".repeat(201));
     await fillPattern(user);
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     expect(name).toHaveAccessibleDescription(/200 characters or fewer/);

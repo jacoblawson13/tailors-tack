@@ -23,3 +23,35 @@ export function PatternIcon({ className = "size-10" }: { className?: string }) {
     </svg>
   );
 }
+
+/** A pattern folder: a small stack of pattern files, so it reads as "several files". */
+export function PatternFolderIcon({ className = "size-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false" className={className}>
+      <rect
+        x="10"
+        y="2"
+        width="26"
+        height="30"
+        rx="3"
+        className="fill-wash stroke-sky"
+        strokeWidth="2"
+      />
+      <rect
+        x="6"
+        y="5"
+        width="26"
+        height="30"
+        rx="3"
+        className="fill-wash stroke-sky"
+        strokeWidth="2"
+      />
+      <path
+        d="M4 8h15l7 7v21a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"
+        className="fill-white stroke-navy"
+        strokeWidth="2"
+      />
+      <path d="M8 26h12M8 31h9" className="stroke-coral" strokeWidth="2" strokeDasharray="3 2" />
+    </svg>
+  );
+}

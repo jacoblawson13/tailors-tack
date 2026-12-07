@@ -48,6 +48,7 @@ async function fillAndSubmit({
     }
   }
   if (file) await user.upload(screen.getByLabelText("File"), file);
+  await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
   await user.click(screen.getByRole("button", { name: "Upload" }));
 }
 
@@ -121,7 +122,7 @@ describe("Upload page", () => {
       designerTags: ["Bridal", "Made by Me"],
     });
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     // The library may still be loading, so there can be two status messages; find ours.
     expect(await screen.findByText(/Added “Chloe” to your library\./)).toHaveAttribute(
       "role",
@@ -225,7 +226,7 @@ describe("Upload page", () => {
 
     await fillAndSubmit({ file: withSize(pdf("exact.pdf"), 100 * 1024 * 1024) });
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
   });
 
   it.each([
@@ -245,7 +246,7 @@ describe("Upload page", () => {
 
     await fillAndSubmit({ title: "Photo pattern", file: files });
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     expect(sent).toEqual(files.map((f) => f.name));
     const added = fake.patterns.find((p) => p.title === "Photo pattern");
     expect(added?.original_filename).toBe(storedName);
@@ -267,9 +268,10 @@ describe("Upload page", () => {
     await user.upload(screen.getByLabelText("File"), photos);
     const order = screen.getByRole("list", { name: /3 files chosen.*in this order/ });
     expect(order).toHaveTextContent("front.jpgback.HEICsleeve.png");
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     expect(sent).toEqual(["front.jpg", "back.HEIC", "sleeve.png"]);
     expect(fake.patterns.filter((p) => p.title === "Three photos")).toHaveLength(1);
   });
@@ -355,6 +357,7 @@ describe("unfinished upload session restoration", () => {
     expect(screen.getByLabelText("Custom Designer Tag")).toHaveValue("draft-tag");
     // Re-submit without choosing the PDF again: this proves the actual File survived,
     // not merely the displayed filename.
+    await user.click(screen.getByRole("radio", { name: "Just this file (no folder)" }));
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("heading", { name: "Restorable Coat" })).toBeVisible();
   });
@@ -372,7 +375,7 @@ describe("unfinished upload session restoration", () => {
     await user.type(screen.getByLabelText("Username or email"), "different_reader");
     await user.type(screen.getByLabelText("Password"), "knit2purl2!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     const addPatternLink = screen.getAllByRole("link", { name: "Upload" })[0];
     if (!addPatternLink) throw new Error("Add pattern link is missing.");
     await user.click(addPatternLink);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { ApiError, errorMessage, type OwnProject } from "../api/client";
+import { useAddFolderToProject } from "../api/patternFolders";
 import { useFilePattern, useMyProjects } from "../api/queries";
 import { byName } from "../lib/projectOrder";
 import { Alert } from "./Alert";
@@ -20,14 +21,18 @@ const plural = (n: number) => `${String(n)} ${n === 1 ? "file" : "files"}`;
  * Put several chosen files into projects at once: tick existing projects, or
  * (with `startNew`) name a new project made of just these files. A file already
  * in a project is left there as it is.
+ *
+ * With `folder`, a whole pattern folder goes in instead: every file in it.
  */
 export function BulkProjectsDialog({
   files,
+  folder,
   startNew = false,
   onClose,
   onSaved,
 }: {
   files: readonly ChosenFile[];
+  folder?: { id: number; name: string };
   startNew?: boolean;
   onClose: () => void;
   /** Called with a sentence saying what happened. */
@@ -35,6 +40,8 @@ export function BulkProjectsDialog({
 }) {
   const all = useMyProjects();
   const file = useFilePattern();
+  const addFolder = useAddFolderToProject();
+  const what = folder ? `“${folder.name}”` : plural(files.length);
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [adding, setAdding] = useState(startNew);
   const [saving, setSaving] = useState(false);
@@ -45,6 +52,14 @@ export function BulkProjectsDialog({
   async function fileAll(targets: readonly { id: number; name: string }[]): Promise<string[]> {
     const failed: string[] = [];
     for (const project of targets) {
+      if (folder) {
+        try {
+          await addFolder.mutateAsync({ projectId: project.id, folderId: folder.id });
+        } catch (error) {
+          failed.push(`“${project.name}” (${errorMessage(error)})`);
+        }
+        continue;
+      }
       for (const chosen of files) {
         try {
           await file.mutateAsync({ projectId: project.id, patternId: chosen.id });
@@ -67,7 +82,7 @@ export function BulkProjectsDialog({
       return;
     }
     const names = targets.map((p) => `“${p.name}”`).join(", ");
-    onSaved(`Added ${plural(files.length)} to ${names}.`);
+    onSaved(`Added ${what} to ${names}.`);
   }
 
   const toggle = (id: number) => {
@@ -77,9 +92,7 @@ export function BulkProjectsDialog({
     setTicked(next);
   };
 
-  const title = startNew
-    ? `New project with ${plural(files.length)}`
-    : `Add ${plural(files.length)} to projects`;
+  const title = startNew ? `New project with ${what}` : `Add ${what} to projects`;
 
   return (
     <Dialog title={title} onClose={onClose} busy={saving}>
@@ -155,10 +168,14 @@ export function BulkProjectsDialog({
 
       {saving && (
         <p role="status" className="mt-3 text-muted">
-          Adding {plural(files.length)}…
+          Adding {what}…
         </p>
       )}
-      {failures.length > 0 && <Alert>Some files weren’t added: {failures.join(", ")}.</Alert>}
+      {failures.length > 0 && (
+        <Alert>
+          {folder ? "It wasn’t added to" : "Some files weren’t added:"} {failures.join(", ")}.
+        </Alert>
+      )}
       {!startNew && (
         <div className="mt-5 flex flex-wrap gap-2">
           <Button

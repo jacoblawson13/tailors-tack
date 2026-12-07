@@ -101,7 +101,7 @@ export function Layout() {
                 {/* Library and downloaded projects stay available offline; Upload needs the server. */}
                 <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-t border-line py-0.5 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:justify-center sm:border-0 sm:py-0">
                   <NavLink to="/patterns" end className={navLink}>
-                    Library
+                    Pattern Library
                   </NavLink>
                   <NavLink to="/projects" className={navLink}>
                     Projects

@@ -95,7 +95,7 @@ describe("Sign up page", () => {
 
     await fillAndSubmit({ password: "a1!" });
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
   });
 
   it("puts a taken username (409) on the username input", async () => {

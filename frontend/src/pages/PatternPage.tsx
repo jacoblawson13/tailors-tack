@@ -220,11 +220,19 @@ function Pattern({ id }: { id: number }) {
         // The project's own tab shares its name, so say where this one goes.
         aria-label={backProject ? `Back to ${backProject.name}` : undefined}
         onClick={() => {
-          void navigate(backProject ? `/projects/${String(backProject.id)}` : "/patterns");
+          // A file in a pattern folder goes back inside that folder (Sprint 5).
+          const folder = pattern.data.group_id;
+          void navigate(
+            backProject
+              ? `/projects/${String(backProject.id)}${folder ? `?folder=${String(folder)}` : ""}`
+              : folder
+                ? `/patterns?folder=${String(folder)}`
+                : "/patterns",
+          );
         }}
       >
         <span aria-hidden="true">←&nbsp;</span>
-        {backProject ? backProject.name : "My library"}
+        {backProject ? backProject.name : (pattern.data.group_name ?? "Pattern Library")}
       </button>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
