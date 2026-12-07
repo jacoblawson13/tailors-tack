@@ -33,7 +33,7 @@ async function openScanner(page: Page) {
   await page.getByLabel("Email").fill(`scan_${run}@example.com`);
   await page.getByLabel("Password").fill("ScanWithAValidPassword1!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: /My (patterns|library)/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
   await page.getByRole("button", { name: "Scan Document", exact: true }).click();
   return page.getByRole("dialog", { name: "Scan Document" });
 }
