@@ -15,6 +15,7 @@ from app.services.auth_service import AuthService
 from app.services.checklist_service import ChecklistService
 from app.services.clip_service import ClipService
 from app.services.note_service import NoteService
+from app.services.pattern_group_service import PatternGroupService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
 from app.services.print_service import PrintService
 from app.services.project_service import ProjectService
@@ -153,3 +154,10 @@ def clear_session_cookie(response: Response, settings: Settings) -> None:
         secure=settings.session_cookie_secure,
         samesite="lax",
     )
+
+
+def get_pattern_group_service(db: Annotated[Session, Depends(get_db)]) -> PatternGroupService:
+    return PatternGroupService(db)
+
+
+PatternGroupServiceDep = Annotated[PatternGroupService, Depends(get_pattern_group_service)]

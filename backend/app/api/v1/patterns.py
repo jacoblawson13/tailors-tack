@@ -3,7 +3,12 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from starlette.responses import FileResponse
 
-from app.api.v1.dependencies import CurrentUser, PatternServiceDep, PrintServiceDep
+from app.api.v1.dependencies import (
+    CurrentUser,
+    PatternGroupServiceDep,
+    PatternServiceDep,
+    PrintServiceDep,
+)
 from app.models.pattern import Pattern, PatternKind, PatternSort
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.pattern import (
@@ -19,6 +24,7 @@ from app.schemas.pattern import (
     ReadingPositionUpdate,
     Title,
 )
+from app.schemas.pattern_group import GroupName
 from app.services.pattern_service import IncomingFile
 
 router = APIRouter(
@@ -32,7 +38,12 @@ router = APIRouter(
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
-        409: {"model": ErrorResponse, "description": "She already has a pattern with this title"},
+        404: {"model": ErrorResponse, "description": "No such pattern folder (`group_id`)"},
+        409: {
+            "model": ErrorResponse,
+            "description": "She already has a pattern with this title (`duplicate_title`), "
+            "or a pattern folder with the new folder's name (`duplicate_group_name`)",
+        },
         413: {
             "model": ErrorResponse,
             "description": "Files are over 100 MB, or a photo is over 50 megapixels",
@@ -40,7 +51,7 @@ router = APIRouter(
         422: {
             "model": ErrorResponse,
             "description": "Missing title, a file that is not a PDF or photo, a damaged photo, "
-            "or a PDF sent along with other files",
+            "or a PDF sent along with other files, or both `group_id` and `new_group_name`",
         },
     },
 )
@@ -58,14 +69,26 @@ def upload_pattern(
     response: Response,
     user: CurrentUser,
     service: PatternServiceDep,
+    groups: PatternGroupServiceDep,
     designer: Annotated[Designer, Form(examples=["Elliott Makes"])] = None,
     designer_tags: Annotated[DesignerTags | None, Form()] = None,
     kind: Annotated[PatternKind, Form(description="What the PDF is.")] = PatternKind.PATTERN,
     kind_name: Annotated[
         KindName, Form(description='Her name for an "other" PDF. Ignored for the other kinds.')
     ] = None,
+    group_id: Annotated[
+        int | None, Form(ge=1, description="Put it in this pattern folder of hers.")
+    ] = None,
+    new_group_name: Annotated[
+        GroupName | None,
+        Form(
+            description='Make a new pattern folder with this name, such as "Fall Dress", '
+            "and put it there."
+        ),
+    ] = None,
 ) -> PatternRead:
-    """Add a PDF to the signed-in user's library."""
+    """Add a PDF to the signed-in user's library, optionally into a pattern folder."""
+    group = groups.target_for_upload(user, group_id=group_id, new_group_name=new_group_name)
     pattern = service.upload(
         user,
         title=title,
@@ -74,7 +97,9 @@ def upload_pattern(
         kind=kind,
         kind_name=kind_name,
         files=[IncomingFile(filename=f.filename, stream=f.file) for f in file],
+        group=group,
     )
+    groups.after_upload(user, pattern)
     response.headers["Location"] = f"/api/v1/patterns/{pattern.id}"
     return PatternRead.model_validate(pattern)
 
@@ -137,6 +162,13 @@ def list_patterns(
         bool | None,
         Query(description="Only PDFs she did (true) or did not (false) make available offline."),
     ] = None,
+    group_id: Annotated[
+        int | None, Query(ge=1, description="Only the files in this pattern folder.")
+    ] = None,
+    grouped: Annotated[
+        bool | None,
+        Query(description="Only files in a pattern folder (true) or on their own (false)."),
+    ] = None,
 ) -> Page[PatternRead]:
     """The signed-in user's patterns. Never anyone else's. Newest first by default."""
     result = service.list(
@@ -147,6 +179,8 @@ def list_patterns(
         page_size=page_size,
         deleted=deleted,
         available_offline=available_offline,
+        group_id=group_id,
+        grouped=grouped,
     )
     return Page[PatternRead](
         items=[PatternRead.model_validate(p) for p in result.items],

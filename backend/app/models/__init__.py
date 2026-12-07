@@ -4,6 +4,7 @@ from app.models.checklist_step import ChecklistStep
 from app.models.clip import Clip
 from app.models.note import Note
 from app.models.pattern import Pattern
+from app.models.pattern_group import PatternGroup
 from app.models.project import Project, ProjectMaterial, ProjectPattern
 from app.models.stroke import Stroke
 from app.models.user import User
@@ -15,6 +16,7 @@ __all__ = [
     "Clip",
     "Note",
     "Pattern",
+    "PatternGroup",
     "Project",
     "ProjectPattern",
     "ProjectMaterial",

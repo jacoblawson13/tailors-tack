@@ -142,6 +142,8 @@ class PatternRepository:
         page_size: int,
         deleted_after: datetime | None = None,
         available_offline: bool | None = None,
+        group_id: int | None = None,
+        grouped: bool | None = None,
     ) -> PatternPage:
         """Her library, or with `deleted_after` set, her Recently Deleted.
 
@@ -151,6 +153,10 @@ class PatternRepository:
         filters: list[ColumnElement[bool]] = [Pattern.owner_id == owner_id]
         if available_offline is not None:
             filters.append(Pattern.available_offline.is_(available_offline))
+        if group_id is not None:
+            filters.append(Pattern.group_id == group_id)
+        if grouped is not None:
+            filters.append(Pattern.group_id.is_not(None) if grouped else Pattern.group_id.is_(None))
         if deleted_after is None:
             filters.append(Pattern.deleted_at.is_(None))
         else:

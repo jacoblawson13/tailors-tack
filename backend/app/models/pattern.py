@@ -3,9 +3,10 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 
 from sqlalchemy import JSON, Boolean, ForeignKey, Index, String, false, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.models.pattern_group import PatternGroup
 from app.models.types import UTCDateTime, utc_now
 
 # Team rule (2026-10-13): a deleted pattern waits in Recently Deleted this long,
@@ -66,6 +67,12 @@ class Pattern(Base):
     # Set when she deletes it. Null means it is in her library. Whether it is still
     # in Recently Deleted, and when it goes for good, are worked out from this.
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    # The pattern folder it belongs to, such as "Fall Dress" (Sprint 5). Null for a
+    # file on its own. A file sits in at most one folder.
+    group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pattern_groups.id", ondelete="SET NULL"), default=None, index=True
+    )
+    group: Mapped[PatternGroup | None] = relationship(lazy="joined")
 
     # Product owner rule: no two patterns with the same title (exact match), per user.
     # Only patterns in her library count, so a deleted title can be used again.
@@ -84,6 +91,10 @@ class Pattern(Base):
     def file_revision(self) -> str:
         """An opaque, non-secret change token for the immutable PDF Blob."""
         return hashlib.sha256(self.file_key.encode("utf-8")).hexdigest()
+
+    @property
+    def group_name(self) -> str | None:
+        return None if self.group is None else self.group.name
 
     @property
     def purge_at(self) -> datetime | None:

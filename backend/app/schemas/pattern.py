@@ -64,6 +64,9 @@ class PatternRead(BaseModel):
     last_viewed_page: int | None
     # She chose "Make available offline"; every device she signs in on downloads it.
     available_offline: bool
+    # The pattern folder it is in, such as "Fall Dress", or both null (Sprint 5).
+    group_id: int | None = None
+    group_name: str | None = None
     created_at: datetime
     # Both null for a pattern in her library. For one in Recently Deleted, when she
     # deleted it and when it will be removed for good (derived, never stored).

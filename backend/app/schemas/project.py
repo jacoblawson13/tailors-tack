@@ -138,6 +138,9 @@ class FiledPatternRead(BaseModel):
     pattern_kind: PatternKind
     # Her own name for an "other" PDF, or null.
     pattern_kind_name: str | None
+    # The pattern folder the file is in, so a project can show "Fall Dress" (Sprint 5).
+    pattern_group_id: int | None = None
+    pattern_group_name: str | None = None
     size: str | None
     material_notes: str
     materials: list[MaterialRead]
@@ -152,6 +155,8 @@ class FiledPatternRead(BaseModel):
             pattern_title=filed.pattern.title,
             pattern_kind=filed.pattern.kind,
             pattern_kind_name=filed.pattern.kind_name,
+            pattern_group_id=filed.pattern.group_id,
+            pattern_group_name=filed.pattern.group_name,
             size=filed.size,
             material_notes=filed.material_notes,
             materials=[
