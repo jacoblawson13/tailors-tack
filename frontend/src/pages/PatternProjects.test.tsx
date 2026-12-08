@@ -28,6 +28,10 @@ function seedOwnPattern(): void {
 }
 
 const projectsSection = () => screen.getByRole("region", { name: "Projects" });
+/** The "Project" dropdown on the file page, and the text of its chosen option. */
+const projectDropdown = () =>
+  within(projectsSection()).getByRole<HTMLSelectElement>("combobox", { name: "Choose project" });
+const chosenProject = () => projectDropdown().selectedOptions[0]?.textContent;
 
 async function openProjects(path = `/patterns/${String(PATTERN)}`) {
   renderRoute(path);
@@ -64,7 +68,7 @@ describe("The project tabs on a file", () => {
     const projects = await openProjects();
 
     expect(within(projects).getByText("Loading projects…")).toBeVisible();
-    expect(await screen.findByRole("tab", { name: "Arrived, size 12" })).toBeVisible();
+    expect(await screen.findByRole("option", { name: "Arrived · 12" })).toBeInTheDocument();
   });
 
   it("says when the file is in no project yet", async () => {
@@ -96,7 +100,7 @@ describe("The project tabs on a file", () => {
     server.resetHandlers();
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByRole("tab", { name: "Back again, size 12" })).toBeVisible();
+    expect(await screen.findByRole("option", { name: "Back again · 12" })).toBeInTheDocument();
     expect(within(projectsSection()).queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -112,14 +116,14 @@ describe("The project tabs on a file", () => {
     const projects = await openProjects();
 
     expect(
-      await within(projects).findByRole("tab", { name: "Linen dress, size 12" }),
-    ).toBeVisible();
-    expect(within(projects).getByRole("tab", { name: "Toile, no size" })).toBeVisible();
-    const panel = within(projects).getByRole("tabpanel");
+      await within(projects).findByRole("option", { name: "Linen dress · 12" }),
+    ).toBeInTheDocument();
+    expect(within(projects).getByRole("option", { name: "Toile · no size" })).toBeInTheDocument();
+    const panel = within(projects).getByRole("group", { name: "Linen dress, size 12" });
     expect(within(panel).getByText("Washed linen, olive")).toBeVisible();
 
-    await user.click(within(projects).getByRole("tab", { name: /^Toile/ }));
-    const toile = within(projects).getByRole("tabpanel");
+    await user.selectOptions(projectDropdown(), "Toile · no size");
+    const toile = within(projects).getByRole("group", { name: "Toile, no size" });
     expect(within(toile).getByRole("textbox", { name: "Size for Toile" })).toHaveValue("");
     expect(within(toile).getByRole("textbox", { name: "Size for Toile" })).toHaveAttribute(
       "placeholder",
@@ -135,8 +139,10 @@ describe("The project tabs on a file", () => {
     seedProject(PATTERN + 1, { name: "Other pattern's make" });
     const projects = await openProjects();
 
-    expect(await within(projects).findByRole("tab", { name: /^Dress make/ })).toBeVisible();
-    expect(within(projects).getAllByRole("tab")).toHaveLength(1);
+    expect(
+      await within(projects).findByRole("option", { name: /^Dress make/ }),
+    ).toBeInTheDocument();
+    expect(within(projects).getAllByRole("option")).toHaveLength(1);
     expect(within(projects).queryByText("Other pattern's make")).not.toBeInTheDocument();
   });
 });
@@ -207,10 +213,10 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     // The old filing is still available for restoration.
     expect(fake.filed.find((f) => f.project_id === summer.id)?.active).toBe(false);
     expect(
-      await within(projectsSection()).findByRole("tab", { name: "Winter, no size" }),
-    ).toBeVisible();
+      await within(projectsSection()).findByRole("option", { name: "Winter · no size" }),
+    ).toBeInTheDocument();
     expect(
-      within(projectsSection()).queryByRole("tab", { name: /^Summer/ }),
+      within(projectsSection()).queryByRole("option", { name: /^Summer/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -250,8 +256,8 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(
-      await within(projectsSection()).findByRole("tab", { name: "Linen dress, size 12" }),
-    ).toBeVisible();
+      await within(projectsSection()).findByRole("option", { name: "Linen dress · 12" }),
+    ).toBeInTheDocument();
     expect(within(projectsSection()).getByText("No materials recorded.")).toBeVisible();
     expect(fake.filed.map((f) => [f.pattern_id, f.size])).toEqual([[PATTERN, "12"]]);
   });
@@ -275,8 +281,13 @@ describe("Assign to project (AT-7.1, AT-7.2; folders from SCRUM-26)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await within(projectsSection()).findByText(/added to “Summer dress”/);
-    const tabs = await within(projectsSection()).findAllByRole("tab", { name: /^Summer dress/ });
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Summer dress · 12", "Summer dress · 14"]);
+    const options = await within(projectsSection()).findAllByRole("option", {
+      name: /^Summer dress/,
+    });
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Summer dress · 12",
+      "Summer dress · 14",
+    ]);
   });
 
   it("asks for a name, tied to the name box, and starts nothing", async () => {
@@ -396,7 +407,7 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
     // The project picker and size moved to the top of the page (Sprint 4 item 5).
     expect(
-      within(projectNotes).queryByRole("combobox", { name: "Project" }),
+      within(projectNotes).queryByRole("combobox", { name: "Choose project" }),
     ).not.toBeInTheDocument();
   });
 
@@ -466,12 +477,8 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(patternColumn()).getByText("One's note")).toBeVisible();
     expect(within(patternColumn()).getByText("Project One", { selector: "li p" })).toBeVisible();
 
-    const tabs = screen.getByRole("tablist", { name: "Projects" });
-    expect(within(tabs).getByRole("tab", { name: /^Project Two/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await user.click(within(tabs).getByRole("tab", { name: /^Project One/ }));
+    expect(chosenProject()).toMatch(/^Project Two/);
+    await user.selectOptions(projectDropdown(), String(one.id));
 
     const oneNotes = await projectColumn("Project One");
     expect(await within(oneNotes).findByText("One's note")).toBeVisible();
@@ -494,11 +501,8 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(projectNotes).queryByText("Pattern-wide")).not.toBeInTheDocument();
     expect(within(patternColumn()).getByText("Pattern-wide")).toBeVisible();
     expect(within(patternColumn()).queryByText("Project only")).not.toBeInTheDocument();
-    // The notes are always on show, so the project tabs have no button for them.
-    expect(within(projectsSection()).getByRole("tab", { name: /^Project One/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    // The notes are always on show, so the project dropdown has no button for them.
+    expect(chosenProject()).toMatch(/^Project One/);
     expect(
       within(projectsSection()).queryByRole("button", { name: /notes/ }),
     ).not.toBeInTheDocument();
@@ -578,14 +582,15 @@ describe("Projects while offline", () => {
     seedOwnPattern();
     seedProject(PATTERN, { name: "Linen dress" });
     const projects = await openProjects();
-    await within(projects).findByRole("tab", { name: "Linen dress, size 12" });
+    await within(projects).findByRole("option", { name: "Linen dress · 12" });
 
     online = false;
     act(() => {
       window.dispatchEvent(new Event("offline"));
     });
 
-    expect(within(projects).getByRole("tab", { name: "Linen dress, size 12" })).toBeVisible();
+    expect(chosenProject()).toBe("Linen dress · 12");
+    expect(projectDropdown()).toBeVisible();
     expect(within(projects).getByText("Materials are read-only while offline.")).toBeVisible();
     expect(
       within(projects).queryByRole("button", { name: "+ Add to project" }),

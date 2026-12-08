@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { errorMessage, type Project } from "../api/client";
 import { useProjects, useUpdateFiledSize } from "../api/queries";
@@ -12,12 +12,13 @@ import { FieldError, fieldClasses } from "./TextField";
 
 /**
  * Top of the file page, under "Pattern by …" (Sprint 4, backlog item 5): the one
- * place for this file's projects. One tab per project the file is in, each showing
- * that project's size, so every size is visible at once. The selected tab holds its
- * size (typed and saved in place) and, below it, its materials. "+ Add to project"
- * opens the Assign to project window. The selected project lives in the URL
- * (`?project=`), so the notes columns follow the tabs. Size and materials belong
- * to the (project, file) pair.
+ * place for this file's projects. One box holds a "Choose project" dropdown listing
+ * every project the file is in, each option showing that project's size (Sprint 5:
+ * replaced one tab per project, which grew too wide with many projects), with
+ * "+ Add to project" beside it. Under a line, the same box holds the chosen
+ * project's size (typed and saved in place) and its materials. The selected project
+ * lives in the URL (`?project=`), so the notes columns follow the dropdown. Size and
+ * materials belong to the (project, file) pair.
  */
 export function ProjectSizeBar({ patternId, title }: { patternId: number; title: string }) {
   const online = useOnlineStatus();
@@ -26,7 +27,6 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
   const [saved, setSaved] = useState("");
   const [assigning, setAssigning] = useState(false);
   const baseId = useId();
-  const tabRefs = useRef(new Map<number, HTMLButtonElement>());
   const statusRef = useRef<HTMLParagraphElement>(null);
   const focusStatus = useRef(false);
 
@@ -69,7 +69,7 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
   const assign = online && (
     <Button
       variant="secondary"
-      className="!min-h-9 !rounded-b-none !border-dashed !px-2.5 text-sm"
+      className="!min-h-9 !border-dashed !px-2.5 text-sm"
       onClick={() => {
         setSaved("");
         setAssigning(true);
@@ -113,88 +113,43 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
     );
   }
 
-  const tabId = (id: number) => `${baseId}-tab-${String(id)}`;
-  const panelId = `${baseId}-panel`;
+  const selectId = `${baseId}-project`;
 
   function choose(next: Project) {
     setSaved("");
     selectProject(next.id);
   }
 
-  // Arrow keys, Home and End move between tabs, as in any tab list.
-  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = list.length - 1;
-    const to =
-      event.key === "ArrowRight"
-        ? index === last
-          ? 0
-          : index + 1
-        : event.key === "ArrowLeft"
-          ? index === 0
-            ? last
-            : index - 1
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? last
-              : null;
-    if (to === null) return;
-    event.preventDefault();
-    const next = list[to];
-    if (!next) return;
-    choose(next);
-    tabRefs.current.get(next.id)?.focus();
-  }
-
   return (
-    <section aria-label="Projects" className="mt-3 min-w-0">
-      <div className="flex min-w-0 flex-wrap items-end gap-1 border-b-2 border-thread">
-        <div role="tablist" aria-label="Projects" className="flex min-w-0 flex-wrap gap-1">
-          {list.map((p, index) => {
-            const selected = p.id === project.id;
-            return (
-              <button
-                key={p.id}
-                ref={(element) => {
-                  if (element) tabRefs.current.set(p.id, element);
-                  else tabRefs.current.delete(p.id);
-                }}
-                type="button"
-                role="tab"
-                id={tabId(p.id)}
-                aria-selected={selected}
-                // Read as "Linen dress, size 12" rather than with the visual separator.
-                aria-label={`${p.name}, ${p.size ? `size ${p.size}` : "no size"}`}
-                aria-controls={panelId}
-                tabIndex={selected ? 0 : -1}
-                className={`min-h-9 max-w-[16rem] truncate rounded-t-control border px-3 py-1 text-sm focus-visible:ring-4 focus-visible:ring-sky/40 focus-visible:outline-none ${
-                  selected
-                    ? "border-thread bg-thread font-semibold text-white"
-                    : "border-line border-b-transparent bg-wash text-ink hover:bg-surface"
-                }`}
-                onClick={() => {
-                  choose(p);
-                }}
-                onKeyDown={(event) => {
-                  onKeyDown(event, index);
-                }}
-              >
-                {p.name}
-                <span className={selected ? "font-normal" : "text-muted"}>
-                  {" · "}
-                  {p.size ?? "no size"}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+    <section
+      aria-label="Projects"
+      className="mt-3 min-w-0 rounded-control border border-line bg-surface px-3 py-2 text-sm"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2 pb-2">
+        <label htmlFor={selectId} className="font-semibold">
+          Choose project
+        </label>
+        <select
+          id={selectId}
+          value={project.id}
+          className="min-h-9 max-w-full min-w-0 rounded-control border border-field bg-surface py-1 pr-8 pl-3 text-sm font-semibold text-ink focus:border-thread focus:ring-4 focus:ring-sky/30 sm:max-w-[22rem]"
+          onChange={(event) => {
+            const next = list.find((p) => p.id === Number(event.target.value));
+            if (next) choose(next);
+          }}
+        >
+          {list.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {p.size ?? "no size"}
+            </option>
+          ))}
+        </select>
         {assign}
       </div>
       <div
-        role="tabpanel"
-        id={panelId}
-        aria-labelledby={tabId(project.id)}
-        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-b-control border border-t-0 border-line bg-surface px-3 py-2 text-sm"
+        role="group"
+        aria-label={`${project.name}, ${project.size ? `size ${project.size}` : "no size"}`}
+        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2"
       >
         <SizeField
           // A new project, or a size saved elsewhere, starts the box afresh.

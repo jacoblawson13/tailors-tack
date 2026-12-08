@@ -42,7 +42,7 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await assign.getByLabel("Size you are cutting").fill("12");
     await assign.getByRole("button", { name: "Save", exact: true }).click();
     await expect(projects.getByText(/added to “Linen dress”/)).toBeVisible();
-    await expect(projects.getByRole("tab", { name: "Linen dress, size 12" })).toBeVisible();
+    await expect(projects.getByRole("option", { name: "Linen dress · 12" })).toBeAttached();
   });
 
   await test.step("write a PDF note with its project-of-creation tag", async () => {
@@ -68,9 +68,9 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     const projectColumn = page.getByRole("complementary", { name: "Linen dress notes, page 1" });
     await expect(projectColumn).toBeVisible();
     await page
-      .getByRole("tablist", { name: "Projects" })
-      .getByRole("tab", { name: /^Winter dress/ })
-      .click();
+      .getByRole("region", { name: "Projects" })
+      .getByRole("combobox", { name: "Choose project" })
+      .selectOption({ label: "Winter dress · no size" });
     const show = page.getByRole("group", { name: "Notes to show" });
     await show.getByRole("button", { name: /^Other notes/ }).click();
     const otherNotes = page.getByRole("complementary", { name: "Other notes, page 1" });
