@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { OwnProject } from "../api/client";
 import { isOurDrag, readDrag, type DragItem } from "../lib/dragData";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
+import { formatDay, formatPrice } from "../lib/finished";
 import { FolderIcon } from "./icons";
 import { stepsLabel } from "./ProjectChecklist";
 
@@ -74,20 +75,45 @@ export function FolderTile({
         draggable={false}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1.5"
       >
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-wash ring-1 ring-sky/20">
+        <span className="relative flex size-12 shrink-0 items-center justify-center rounded-2xl bg-wash ring-1 ring-sky/20">
           <FolderIcon className="size-8" />
+          {project.is_complete && (
+            <span
+              aria-hidden="true"
+              className="absolute -right-1.5 -bottom-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white bg-success text-xs font-bold text-white"
+            >
+              ✓
+            </span>
+          )}
         </span>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
             <span className="block font-semibold break-words text-ink">{project.name}</span>
             {badge}
           </span>
-          <span className="block text-sm text-muted">{contentsLabel(project)}</span>
-          {/* Left out for a project with no steps, and for downloads saved before checklists. */}
-          {project.steps_total > 0 && (
-            <span className="block text-sm text-muted">
-              {stepsLabel(project.steps_done, project.steps_total)}
-            </span>
+          {project.is_complete && project.completed_on ? (
+            // Sprint 5 feature 2: a finished make shows when it was done and what it sold
+            // for in place of its counts. The words carry the meaning, not the green.
+            <>
+              <span className="block text-sm font-semibold text-success">
+                <span aria-hidden="true">✓ </span>Completed {formatDay(project.completed_on)}
+              </span>
+              <span className="block text-sm text-muted">
+                {project.sale_price_cents === null
+                  ? "No sale price"
+                  : `Sold for ${formatPrice(project.sale_price_cents)}`}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="block text-sm text-muted">{contentsLabel(project)}</span>
+              {/* Left out for a project with no steps, and for downloads saved before checklists. */}
+              {project.steps_total > 0 && (
+                <span className="block text-sm text-muted">
+                  {stepsLabel(project.steps_done, project.steps_total)}
+                </span>
+              )}
+            </>
           )}
         </span>
       </Link>
