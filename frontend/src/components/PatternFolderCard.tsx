@@ -15,9 +15,9 @@ import { BulkProjectsDialog, type ChosenFile } from "./BulkProjectsDialog";
 import { Button } from "./Button";
 import { ConfirmPanel } from "./ConfirmPanel";
 import { Dialog } from "./Dialog";
-import { PatternFolderIcon } from "./icons";
 import { KindBadge } from "./KindBadge";
 import { PatternFolderField, type FolderChoice } from "./PatternFolderField";
+import { PatternFolderPreview } from "./PatternFolderPreview";
 import { TextField } from "./TextField";
 
 export const filesCount = (n: number) => `${String(n)} ${n === 1 ? "file" : "files"}`;
@@ -45,7 +45,7 @@ export function PatternFolderCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <Link to={to} tabIndex={-1} aria-hidden="true">
-            <PatternFolderIcon className="size-14 shrink-0" />
+            <PatternFolderPreview coverId={folder.cover_pattern_id} />
           </Link>
           <div className="min-w-0">
             <h3 className="text-lg font-semibold break-words">

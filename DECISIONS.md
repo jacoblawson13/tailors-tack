@@ -1349,3 +1349,5 @@ The product owner wants one pattern's files (the pattern, its instructions, a pr
 **Ungroup vs Delete.** Ungroup removes the folder and leaves its files in the library and in their projects. Delete sends every file in it to Recently Deleted (each restorable as before) and lists their names.
 
 **Offline** the Pattern Library still shows a flat list of downloaded files.
+
+**Folder previews** (Jacob, 2026-12-08). A folder card shows the first page of one of its files on a small stack of sheets, with a folder badge. The file is the folder's first Pattern file, else its oldest file (`cover_pattern_id`, derived, never stored; project cards work it out from the files filed there). Alternatives: a picture she picks for each folder, or small previews of every file. Not taken: picking needs a new stored choice and a new menu, and several tiny pages are hard to read on a phone. Either can come later if she asks.

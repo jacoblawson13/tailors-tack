@@ -10,6 +10,8 @@ import { Breadcrumbs } from "../components/Breadcrumbs";
 import { Button } from "../components/Button";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { PatternFolderIcon } from "../components/icons";
+import { PatternFolderPreview } from "../components/PatternFolderPreview";
+import { folderCover } from "../lib/folderCover";
 import { ExportProject } from "../components/ExportProject";
 import { OutcomeLine } from "../components/Outcome";
 import { OfflineBadge } from "../components/OfflineBadge";
@@ -308,7 +310,9 @@ function ProjectFolderCard({
     <li className="min-w-0 rounded-card border border-sky/40 bg-white p-3 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <Link to={to} className="flex min-w-0 items-start gap-2 text-ink">
-          <PatternFolderIcon className="size-10 shrink-0" />
+          <PatternFolderPreview
+            coverId={folderCover(files.map((f) => ({ id: f.pattern_id, kind: f.pattern_kind })))}
+          />
           <span className="min-w-0">
             <span className="block font-semibold break-words underline decoration-transparent underline-offset-4 hover:decoration-thread">
               {name}

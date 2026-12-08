@@ -1458,6 +1458,17 @@
       "PatternGroupRead": {
         "description": "A pattern folder, such as \"Fall Dress\", and what is worked out from its files.",
         "properties": {
+          "cover_pattern_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Pattern Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1488,7 +1499,8 @@
           "name",
           "created_at",
           "file_count",
-          "kinds"
+          "kinds",
+          "cover_pattern_id"
         ],
         "title": "PatternGroupRead",
         "type": "object"

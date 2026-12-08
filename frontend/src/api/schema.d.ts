@@ -1790,6 +1790,8 @@ export interface components {
      * @description A pattern folder, such as "Fall Dress", and what is worked out from its files.
      */
     PatternGroupRead: {
+      /** Cover Pattern Id */
+      cover_pattern_id: number | null;
       /**
        * Created At
        * Format: date-time

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.anyio
 
 GROUPS = "/api/v1/pattern-groups"
 PROJECTS = "/api/v1/projects"
-GROUP_FIELDS = {"id", "name", "created_at", "file_count", "kinds"}
+GROUP_FIELDS = {"id", "name", "created_at", "file_count", "kinds", "cover_pattern_id"}
 
 
 @pytest.fixture
@@ -666,3 +666,44 @@ async def test_file_count_is_worked_out_not_stored(
 
     assert columns == {"id", "owner_id", "name", "created_at"}
     assert data["file_count"] == 1
+
+
+async def test_cover_is_the_folders_pattern_file_even_when_uploaded_later(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    instructions = await _file(
+        signed_in, "Fall Dress - Instructions", kind="instructions", new_group_name="Fall Dress"
+    )
+    pattern = await _file(
+        signed_in, "Fall Dress - Pattern", kind="pattern", group_id=instructions["group_id"]
+    )
+
+    data = (await signed_in.get(f"{GROUPS}/{instructions['group_id']}")).json()
+
+    assert data["cover_pattern_id"] == pattern["id"]
+
+
+async def test_cover_falls_back_to_the_first_file_and_is_worked_out_not_stored(
+    signed_in: httpx.AsyncClient,
+) -> None:
+    instructions = await _file(
+        signed_in, "Fall Dress - Instructions", kind="instructions", new_group_name="Fall Dress"
+    )
+    projector = await _file(
+        signed_in,
+        "Fall Dress - Projector file",
+        kind="projector_file",
+        group_id=instructions["group_id"],
+    )
+    pattern = await _file(
+        signed_in, "Fall Dress - Pattern", kind="pattern", group_id=instructions["group_id"]
+    )
+    columns = set(PatternGroup.__table__.columns.keys())
+
+    await signed_in.delete(f"/api/v1/patterns/{pattern['id']}")
+    listed = (await signed_in.get(GROUPS)).json()["items"]
+
+    assert "cover_pattern_id" not in columns
+    assert [item["cover_pattern_id"] for item in listed] == [instructions["id"]]
+    # The projector file is newer, so the older instructions file wins.
+    assert projector["id"] > instructions["id"]

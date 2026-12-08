@@ -35,6 +35,9 @@ class GroupSummary:
     file_count: int
     # The kinds of its files, each once, in PatternKind order.
     kinds: list[PatternKind]
+    # The file whose first page stands for the folder: its first Pattern file, else
+    # its first file of any kind (by upload order). None for an empty folder.
+    cover_pattern_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -132,21 +135,27 @@ class PatternGroupRepository:
         ids = [group.id for group in groups]
         counts: dict[int, int] = {}
         kinds: dict[int, set[PatternKind]] = {}
+        covers: dict[int, tuple[bool, int]] = {}
         if ids:
             rows = self._db.execute(
-                select(PatternGroup.id, Pattern.kind)
+                select(PatternGroup.id, Pattern.kind, Pattern.id)
                 .join(Pattern, Pattern.group_id == PatternGroup.id)
                 .where(PatternGroup.id.in_(ids), Pattern.deleted_at.is_(None))
             ).all()
-            for group_id, kind in rows:
+            for group_id, kind, pattern_id in rows:
                 counts[group_id] = counts.get(group_id, 0) + 1
                 kinds.setdefault(group_id, set()).add(PatternKind(kind))
+                # Smallest wins: a Pattern file (False) before any other, then oldest.
+                rank = (PatternKind(kind) is not PatternKind.PATTERN, pattern_id)
+                if group_id not in covers or rank < covers[group_id]:
+                    covers[group_id] = rank
         order = list(PatternKind)
         return [
             GroupSummary(
                 group=group,
                 file_count=counts.get(group.id, 0),
                 kinds=sorted(kinds.get(group.id, set()), key=order.index),
+                cover_pattern_id=covers[group.id][1] if group.id in covers else None,
             )
             for group in groups
         ]

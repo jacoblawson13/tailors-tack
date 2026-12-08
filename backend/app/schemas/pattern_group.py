@@ -25,6 +25,9 @@ class PatternGroupRead(BaseModel):
     file_count: int
     # The kinds of its files, each once, so a card can show "Pattern, Instructions".
     kinds: list[PatternKind]
+    # The file whose first page is the folder's preview: its first Pattern file,
+    # else its first file. Derived; None only for a folder with no files.
+    cover_pattern_id: int | None
 
     @classmethod
     def from_summary(cls, summary: GroupSummary) -> "PatternGroupRead":
@@ -34,6 +37,7 @@ class PatternGroupRead(BaseModel):
             created_at=summary.group.created_at,
             file_count=summary.file_count,
             kinds=summary.kinds,
+            cover_pattern_id=summary.cover_pattern_id,
         )
 
 

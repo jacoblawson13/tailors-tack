@@ -6,6 +6,7 @@
  * server.use(...) for error cases.
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
+import { folderCover } from "../lib/folderCover";
 import type { PatternKind } from "../lib/patternKind";
 
 import type {
@@ -560,6 +561,7 @@ function publicFolder(folder: (typeof fake.folders)[number]): PatternFolder {
     created_at: folder.created_at,
     file_count: files.length,
     kinds: order.filter((kind) => files.some((f) => f.kind === kind)),
+    cover_pattern_id: folderCover(files) ?? null,
   };
 }
 
