@@ -694,3 +694,76 @@ def test_remove_folders_migration_makes_every_folder_a_top_level_project(
         parents = conn.execute(text("SELECT parent_id FROM projects")).scalars()
         assert set(parents) == {None}
     engine.dispose()
+
+
+def test_pattern_groups_migration_leaves_every_file_on_its_own_and_keeps_its_work(
+    tmp_path: Path,
+) -> None:
+    """0026 (Sprint 5 feature 1): no file is grouped automatically, and rebuilding the
+    patterns table on SQLite keeps everything that points at a file, and still lets a
+    deleted file's title be used again."""
+    url = f"sqlite:///{tmp_path / 'groups.db'}"
+    config = _alembic_config(url)
+    engine = build_engine(url)
+    command.upgrade(config, "0025")
+
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, username, email, password_hash, created_at) "
+                "VALUES (1, 'sarah', 'sarah@example.com', 'x', '2026-01-01')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at, deleted_at) VALUES "
+                "(1, 1, 'Chloe Dress', 'k1', 1, 'a.pdf', '2026-01-01', NULL), "
+                "(2, 1, 'Old', 'k2', 1, 'b.pdf', '2026-01-01', '2026-12-01')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO projects (id, owner_id, name, created_at) "
+                "VALUES (1, 1, 'Summer', '2026-01-01')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO project_patterns (project_id, pattern_id, size, material_notes, "
+                "created_at, active) VALUES (1, 1, '12', '', '2026-01-01', 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO clips (id, pattern_id, page_number, x, y, width, height, "
+                "is_deleted, created_at) VALUES (1, 1, 1, 0, 0, 0.5, 0.5, 0, '2026-01-01')"
+            )
+        )
+
+    command.upgrade(config, "0026")
+
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT id, group_id FROM patterns ORDER BY id")).all() == [
+            (1, None),
+            (2, None),
+        ]
+        assert conn.execute(text("SELECT size FROM project_patterns")).scalar() == "12"
+        assert conn.execute(text("SELECT count(*) FROM clips")).scalar() == 1
+        # The deleted file's title can still be used again (partial unique index kept).
+        conn.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (3, 1, 'Old', 'k3', 1, 'c.pdf', '2026-12-07')"
+            )
+        )
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO patterns (id, owner_id, title, file_key, file_size_bytes, "
+                "original_filename, created_at) "
+                "VALUES (4, 1, 'Chloe Dress', 'k4', 1, 'd.pdf', '2026-12-07')"
+            )
+        )
+    engine.dispose()

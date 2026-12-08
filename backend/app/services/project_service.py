@@ -163,24 +163,28 @@ class ProjectService:
             raise PatternAlreadyInProjectError(
                 f"Pattern {pattern_id} is already in project {project_id}."
             )
-        existing = self._projects.get_any_filing(project_id, pattern_id)
+        filed = self.attach(self.get(owner, project_id), pattern_id, size=size)
+        self._db.commit()
+        return filed
+
+    def attach(self, project: Project, pattern_id: int, *, size: str | None) -> ProjectPattern:
+        """File a pattern under a project without committing. The caller has checked
+        that both are hers and that it is not already filed there, and commits."""
+        existing = self._projects.get_any_filing(project.id, pattern_id)
         if existing is not None:
             # Refiling restores the original size, materials, and notes exactly.
             existing.active = True
-            filed = existing
-        else:
-            project = self.get(owner, project_id)
-            filed = self._projects.file(
-                ProjectPattern(
-                    project_id=project_id,
-                    pattern_id=pattern_id,
-                    size=size,
-                    material_notes=project.legacy_fabric_pending or "",
-                )
+            return existing
+        filed = self._projects.file(
+            ProjectPattern(
+                project_id=project.id,
+                pattern_id=pattern_id,
+                size=size,
+                material_notes=project.legacy_fabric_pending or "",
             )
-            # One-time conversion for a previously empty legacy project.
-            project.legacy_fabric_pending = None
-        self._db.commit()
+        )
+        # One-time conversion for a previously empty legacy project.
+        project.legacy_fabric_pending = None
         return filed
 
     def get_filed(self, owner: User, project_id: int, pattern_id: int) -> ProjectPattern:

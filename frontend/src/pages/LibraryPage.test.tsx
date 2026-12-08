@@ -29,7 +29,7 @@ describe("Library page", () => {
   it("puts search in a distinct compact surface under the library header", async () => {
     seedUser();
     renderRoute("/patterns");
-    const heading = await screen.findByRole("heading", { name: "My library" });
+    const heading = await screen.findByRole("heading", { name: "Pattern Library" });
     expect(heading).toHaveClass("text-2xl");
     expect(screen.getByRole("search")).toHaveClass("flex", "flex-1");
     expect(screen.getByRole("search").parentElement).toContainElement(
@@ -59,12 +59,12 @@ describe("Library page", () => {
       within(main)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Tailor’s Tack", "Library", "Projects", "Upload"]);
-    expect(within(main).getByRole("link", { name: "Library" })).toHaveAttribute(
+    ).toEqual(["Tailor’s Tack", "Pattern Library", "Projects", "Upload"]);
+    expect(within(main).getByRole("link", { name: "Pattern Library" })).toHaveAttribute(
       "href",
       "/patterns",
     );
-    expect(within(main).getByRole("link", { name: "Library" })).toHaveAttribute(
+    expect(within(main).getByRole("link", { name: "Pattern Library" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -108,7 +108,7 @@ describe("Library page", () => {
     );
     renderRoute("/patterns");
 
-    await screen.findByRole("heading", { name: "My library" });
+    await screen.findByRole("heading", { name: "Pattern Library" });
     expect(screen.getByRole("status")).toHaveTextContent("Loading your library…");
   });
 
@@ -359,7 +359,7 @@ describe("Adding a pattern to projects from the library (SCRUM-26)", () => {
       within(screen.getByRole("menu", { name: "Pattern 1" }))
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Open", "Print", "Add to projects…", "Delete…"]);
+    ).toEqual(["Open", "Print", "Add to projects…", "Move to pattern folder…", "Delete…"]);
   });
 
   it("asks whether to include drawings when printing from a file's ⋯ menu", async () => {

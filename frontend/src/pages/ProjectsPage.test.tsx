@@ -145,17 +145,17 @@ describe("The Projects page", () => {
     expect(screen.queryByRole("link", { name: "View all files" })).not.toBeInTheDocument();
     await user.click(
       within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
-        name: "Library",
+        name: "Pattern Library",
       }),
     );
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
   });
 
   it("takes an old All patterns link to My patterns", async () => {
     seedUser();
     renderRoute("/projects/all");
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
   });
 });
 

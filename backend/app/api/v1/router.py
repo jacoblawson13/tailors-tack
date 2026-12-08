@@ -5,6 +5,7 @@ from app.api.v1 import (
     clips,
     health,
     notes,
+    pattern_groups,
     patterns,
     projects,
     sessions,
@@ -25,6 +26,8 @@ api_router.include_router(clips.library_router)
 api_router.include_router(notes.router)
 api_router.include_router(projects.router)
 api_router.include_router(projects.pattern_router)
+api_router.include_router(pattern_groups.router)
+api_router.include_router(pattern_groups.project_router)
 api_router.include_router(checklist.router)
 api_router.include_router(strokes.router)
 api_router.include_router(whiteboards.router)

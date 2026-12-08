@@ -5,6 +5,9 @@ import type { components, paths } from "./schema";
 export type User = components["schemas"]["UserRead"];
 export type Pattern = components["schemas"]["PatternRead"];
 export type PatternPage = components["schemas"]["Page_PatternRead_"];
+/** A pattern folder, such as "Fall Dress", holding the files a pattern came as. */
+export type PatternFolder = components["schemas"]["PatternGroupRead"];
+export type PatternFolderPage = components["schemas"]["Page_PatternGroupRead_"];
 export type DesignerTagPage = components["schemas"]["Page_DesignerTagRead_"];
 export type Clip = components["schemas"]["ClipRead"];
 export type ClipCreate = components["schemas"]["ClipCreate"];

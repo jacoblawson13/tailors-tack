@@ -1,15 +1,16 @@
 import { useState } from "react";
 
 import { errorMessage } from "../api/client";
+import { useAddFolderToProject, usePatternFolders } from "../api/patternFolders";
 import { useFilePattern, usePatterns, useProjectPatterns } from "../api/queries";
 import { validateProjectSize } from "../lib/validation";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
-import { PatternIcon } from "./icons";
+import { PatternFolderIcon, PatternIcon } from "./icons";
 import { TextField } from "./TextField";
 
-/** Choose PDFs from her library to add to one project. */
+/** Choose pattern folders and files from her library to add to one project. */
 export function AddPatternsDialog({
   projectId,
   projectName,
@@ -25,19 +26,31 @@ export function AddPatternsDialog({
   const library = usePatterns(1, q);
   const inProject = useProjectPatterns(projectId);
   const file = useFilePattern();
+  const folders = usePatternFolders(q);
+  const addFolder = useAddFolderToProject();
   const [chosen, setChosen] = useState<Map<number, string>>(new Map());
+  const [chosenFolders, setChosenFolders] = useState<Map<number, string>>(new Map());
+  const picked = chosen.size + chosenFolders.size;
   const [size, setSize] = useState("");
   const [sizeError, setSizeError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [failures, setFailures] = useState<string[]>([]);
   const already = new Set(inProject.data?.items.map((f) => f.pattern_id) ?? []);
+  const foldersHere = new Set(inProject.data?.items.map((f) => f.pattern_group_id) ?? []);
 
   const save = async () => {
     const problem = validateProjectSize(size);
     setSizeError(problem);
-    if (problem || chosen.size === 0) return;
+    if (problem || picked === 0) return;
     setSaving(true);
     const failed: string[] = [];
+    for (const [folderId, name] of chosenFolders) {
+      try {
+        await addFolder.mutateAsync({ projectId, folderId, size });
+      } catch (error) {
+        failed.push(`“${name}” (${errorMessage(error)})`);
+      }
+    }
     for (const [patternId, title] of chosen) {
       try {
         await file.mutateAsync({ projectId, patternId, size });
@@ -50,9 +63,14 @@ export function AddPatternsDialog({
       setFailures(failed);
       return;
     }
-    onSaved(
-      `Added ${String(chosen.size)} ${chosen.size === 1 ? "file" : "files"} to “${projectName}”.`,
-    );
+    const what = [
+      chosenFolders.size > 0 &&
+        `${String(chosenFolders.size)} pattern ${chosenFolders.size === 1 ? "folder" : "folders"}`,
+      chosen.size > 0 && `${String(chosen.size)} ${chosen.size === 1 ? "file" : "files"}`,
+    ]
+      .filter(Boolean)
+      .join(" and ");
+    onSaved(`Added ${what} to “${projectName}”.`);
   };
 
   return (
@@ -94,45 +112,88 @@ export function AddPatternsDialog({
               Try again
             </Button>
           </div>
-        ) : library.data.items.length === 0 ? (
+        ) : library.data.items.length === 0 && (folders.data?.total ?? 0) === 0 ? (
           <p className="text-muted">{q ? "No matching files." : "Your library is empty."}</p>
         ) : (
-          <fieldset>
-            <legend className="sr-only">Patterns</legend>
-            <ul className="space-y-1">
-              {library.data.items.map((pattern) => {
-                const here = already.has(pattern.id);
-                return (
-                  <li key={pattern.id}>
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 hover:bg-wash">
-                      <input
-                        type="checkbox"
-                        className="size-5 accent-thread"
-                        disabled={here}
-                        checked={here || chosen.has(pattern.id)}
-                        onChange={() => {
-                          const next = new Map(chosen);
-                          if (next.has(pattern.id)) next.delete(pattern.id);
-                          else next.set(pattern.id, pattern.title);
-                          setChosen(next);
-                        }}
-                      />
-                      <PatternIcon className="size-6 shrink-0" />
-                      <span className="break-words">
-                        {pattern.title}
-                        {here && <span className="text-sm text-muted"> · already here</span>}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-            {library.data.total > library.data.items.length && (
-              <p className="mt-2 text-sm text-muted">
-                Showing your newest {library.data.items.length}. Search to find others.
-              </p>
+          <>
+            {(folders.data?.items.length ?? 0) > 0 && (
+              <fieldset className="mb-4">
+                <legend className="font-semibold">Pattern folders</legend>
+                <p className="text-sm text-muted">Adds every file in the folder.</p>
+                <ul className="mt-1 space-y-1">
+                  {folders.data?.items.map((folder) => (
+                    <li key={folder.id}>
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 hover:bg-wash">
+                        <input
+                          type="checkbox"
+                          className="size-5 accent-thread"
+                          checked={chosenFolders.has(folder.id)}
+                          onChange={() => {
+                            const next = new Map(chosenFolders);
+                            if (next.has(folder.id)) next.delete(folder.id);
+                            else next.set(folder.id, folder.name);
+                            setChosenFolders(next);
+                          }}
+                        />
+                        <PatternFolderIcon className="size-6 shrink-0" />
+                        <span className="break-words">
+                          {folder.name}
+                          <span className="text-sm text-muted">
+                            {" "}
+                            · {folder.file_count} {folder.file_count === 1 ? "file" : "files"}
+                            {foldersHere.has(folder.id) && " · in this project"}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
             )}
-          </fieldset>
+            <fieldset>
+              <legend
+                className={(folders.data?.items.length ?? 0) > 0 ? "font-semibold" : "sr-only"}
+              >
+                Files
+              </legend>
+              <ul className="space-y-1">
+                {library.data.items.map((pattern) => {
+                  const here = already.has(pattern.id);
+                  return (
+                    <li key={pattern.id}>
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 hover:bg-wash">
+                        <input
+                          type="checkbox"
+                          className="size-5 accent-thread"
+                          disabled={here}
+                          checked={here || chosen.has(pattern.id)}
+                          onChange={() => {
+                            const next = new Map(chosen);
+                            if (next.has(pattern.id)) next.delete(pattern.id);
+                            else next.set(pattern.id, pattern.title);
+                            setChosen(next);
+                          }}
+                        />
+                        <PatternIcon className="size-6 shrink-0" />
+                        <span className="break-words">
+                          {pattern.title}
+                          {pattern.group_name && (
+                            <span className="text-sm text-muted"> · in {pattern.group_name}</span>
+                          )}
+                          {here && <span className="text-sm text-muted"> · already here</span>}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              {library.data.total > library.data.items.length && (
+                <p className="mt-2 text-sm text-muted">
+                  Showing your newest {library.data.items.length}. Search to find others.
+                </p>
+              )}
+            </fieldset>
+          </>
         )}
         <TextField
           className="mt-4"
@@ -146,15 +207,17 @@ export function AddPatternsDialog({
         />
       </div>
 
-      {failures.length > 0 && <Alert>Some files weren’t added: {failures.join(", ")}.</Alert>}
+      {failures.length > 0 && <Alert>Some weren’t added: {failures.join(", ")}.</Alert>}
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button disabled={saving || chosen.size === 0} onClick={() => void save()}>
+        <Button disabled={saving || picked === 0} onClick={() => void save()}>
           {saving
             ? "Adding…"
-            : `Add ${chosen.size > 0 ? String(chosen.size) : ""} ${chosen.size === 1 ? "file" : "files"}`.replace(
-                "  ",
-                " ",
-              )}
+            : chosenFolders.size > 0
+              ? "Add"
+              : `Add ${chosen.size > 0 ? String(chosen.size) : ""} ${chosen.size === 1 ? "file" : "files"}`.replace(
+                  "  ",
+                  " ",
+                )}
         </Button>
         <Button variant="secondary" disabled={saving} onClick={onClose}>
           Cancel

@@ -10,21 +10,28 @@ import {
   useSplitPattern,
   useUploadPattern,
 } from "../api/queries";
+import { usePatternFolders } from "../api/patternFolders";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { DesignerTagsField } from "../components/DesignerTagsField";
 import { FileField } from "../components/FileField";
 import { KindField } from "../components/KindField";
+import {
+  folderNameOf,
+  PatternFolderField,
+  type FolderChoice,
+} from "../components/PatternFolderField";
 import { SplitPartsField, type PartErrors } from "../components/SplitPartsField";
 import { TextField } from "../components/TextField";
 import { useFocusFirstInvalid } from "../lib/focus";
-import { NEW_PATTERN_KIND, type KindChoice } from "../lib/patternKind";
+import { kindLabel, NEW_PATTERN_KIND, type KindChoice } from "../lib/patternKind";
 import { openPdf } from "../lib/pdf";
 import { parsePages, partTitles, type PageRange, type Part } from "../lib/splitParts";
 import { forgetUploadDraft, readUploadDraft, rememberUploadDraft } from "../lib/sessionUploadDraft";
 import {
   hasErrors,
   validateDesigner,
+  validateFolderName,
   validateKindName,
   validateUploadFiles,
   validateProjectName,
@@ -34,10 +41,11 @@ import {
 } from "../lib/validation";
 import type { AddedState } from "./LibraryPage";
 
-type Field = "title" | "kindName" | "designer" | "file" | "newProject" | "size";
+type Field = "title" | "kindName" | "designer" | "file" | "newProject" | "size" | "folder";
 
 const FIELD_FOR_CODE: Record<string, Field> = {
   duplicate_title: "title",
+  duplicate_group_name: "folder",
   not_a_pdf: "file",
   file_too_large: "file",
   pdf_not_alone: "file",
@@ -102,8 +110,17 @@ export function UploadPage() {
   const [searchParams] = useSearchParams();
   const fromProject = Number(searchParams.get("project"));
   const fromProjectId = Number.isInteger(fromProject) && fromProject >= 1 ? fromProject : null;
+  // "Upload to this folder" in a pattern folder opens this form with that folder picked.
+  const fromFolder = Number(searchParams.get("folder"));
+  const fromFolderId = Number.isInteger(fromFolder) && fromFolder >= 1 ? fromFolder : null;
+  const folders = usePatternFolders();
+  const [folder, setFolder] = useState<FolderChoice>(
+    fromFolderId ? { mode: "existing", id: fromFolderId } : { mode: "new", name: "" },
+  );
 
-  const [title, setTitle] = useState(restoredDraft?.title ?? "");
+  const [typedTitle, setTitle] = useState(restoredDraft?.title ?? "");
+  // Until she types her own, the title follows the folder: "Fall Dress - Pattern".
+  const [titleTouched, setTitleTouched] = useState(Boolean(restoredDraft?.title));
   const [designer, setDesigner] = useState(restoredDraft?.designer ?? "");
   const [designerTags, setDesignerTags] = useState<string[]>(restoredDraft?.designerTags ?? []);
   const [customTag, setCustomTag] = useState(restoredDraft?.customTag ?? "");
@@ -122,6 +139,14 @@ export function UploadPage() {
       Boolean(restoredDraft?.customTag),
   );
   const [splitting, setSplitting] = useState(false);
+  const folderName = folderNameOf(folder, folders.data?.items);
+  // A split file's parts are named "<title> - <type>" already, so its title is the folder's.
+  const title =
+    titleTouched || !folderName
+      ? typedTitle
+      : splitting
+        ? folderName
+        : `${folderName} - ${kindLabel(kind.kind, kind.kindName.trim() || null)}`;
   const [parts, setParts] = useState<Part[]>(() => [newPart()]);
   const [keepOriginal, setKeepOriginal] = useState(true);
   const [partErrors, setPartErrors] = useState<Record<number, PartErrors>>({});
@@ -142,9 +167,16 @@ export function UploadPage() {
         )
       : null;
 
+  const cancelTo = fromProjectId
+    ? `/projects/${String(fromProjectId)}`
+    : fromFolderId
+      ? `/patterns?folder=${String(fromFolderId)}`
+      : "/patterns";
+
   useEffect(() => {
     rememberUploadDraft(ownerId, {
-      title,
+      // A title that only follows the folder is worked out again, not remembered.
+      title: titleTouched ? typedTitle : "",
       designer,
       designerTags,
       customTag,
@@ -152,7 +184,17 @@ export function UploadPage() {
       errors,
       formError,
     });
-  }, [ownerId, title, designer, designerTags, customTag, files, errors, formError]);
+  }, [
+    ownerId,
+    titleTouched,
+    typedTitle,
+    designer,
+    designerTags,
+    customTag,
+    files,
+    errors,
+    formError,
+  ]);
 
   function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -164,6 +206,12 @@ export function UploadPage() {
       file: validateUploadFiles(files),
       newProject: newProject.trim() ? validateProjectName(newProject) : undefined,
       size: validateProjectSize(size),
+      folder:
+        folder.mode === "new"
+          ? validateFolderName(folder.name)
+          : folder.mode === "existing" && folder.id === null
+            ? "Choose a pattern folder."
+            : undefined,
     };
     // A problem inside the folded section opens it, so the error can be seen and focused.
     if (found.newProject || found.size) setMoreOpen(true);
@@ -217,6 +265,12 @@ export function UploadPage() {
         kind: firstKind.kind,
         kindName: firstKind.kind === "other" ? firstKind.kindName.trim() : "",
         files,
+        folder:
+          folder.mode === "new"
+            ? { newName: folder.name.trim() }
+            : folder.mode === "existing" && folder.id !== null
+              ? { id: folder.id }
+              : undefined,
       },
       {
         onSuccess: (pattern) => {
@@ -238,9 +292,9 @@ export function UploadPage() {
 
   /** File it under the chosen projects, split it if asked, then go back. */
   async function afterUpload(patternId: number, uploadedTitle: string) {
-    const state: AddedState = { added: uploadedTitle };
-    // Back to the folder it came from, where the new file now shows; else the library.
-    const done = fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns";
+    const state: AddedState = { added: uploadedTitle, folder: folderName ?? undefined };
+    // Back to where it was started from, where the new file now shows; else the library.
+    const done = cancelTo;
     // The file is saved either way; filing reports its own failures.
     if (projectIds.length > 0 || newProject.trim()) {
       const filed = await fileNewPattern
@@ -297,6 +351,12 @@ export function UploadPage() {
           selectedFiles={files}
           onChange={setFiles}
         />
+        <PatternFolderField
+          value={folder}
+          error={errors.folder}
+          disabled={busy}
+          onChange={setFolder}
+        />
         <label className="inline-flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
@@ -321,6 +381,7 @@ export function UploadPage() {
             error={errors.title}
             onChange={(e) => {
               setTitle(e.target.value);
+              setTitleTouched(true);
             }}
           />
           <TextField
@@ -494,7 +555,7 @@ export function UploadPage() {
             {upload.isPending ? "Uploading…" : "Upload"}
           </Button>
           <Link
-            to={fromProjectId ? `/projects/${String(fromProjectId)}` : "/patterns"}
+            to={cancelTo}
             className="inline-flex min-h-11 items-center rounded-md px-4 underline"
           >
             Cancel

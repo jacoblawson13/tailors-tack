@@ -25,6 +25,7 @@ test("Projects: add a pattern, delete the project, keep the pattern", async ({ p
     await page.goto("/patterns/new");
     await page.getByLabel("Title", { exact: true }).fill(title);
     await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
+    await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
     await page.getByRole("button", { name: "Upload" }).click();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
   });

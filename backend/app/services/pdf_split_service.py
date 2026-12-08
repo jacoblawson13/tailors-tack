@@ -176,6 +176,8 @@ class PdfSplitService:
                     file_key=stored.key,
                     file_size_bytes=stored.size_bytes,
                     original_filename=f"{title}.pdf"[:255],
+                    # Parts of one file belong to the same pattern folder (Sprint 5).
+                    group_id=source.group_id,
                 )
                 self._db.add(new_pattern)
                 self._db.flush()

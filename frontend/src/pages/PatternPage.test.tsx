@@ -566,12 +566,12 @@ describe("Pattern page", () => {
     // Reading on is not saving.
     expect(seededPattern(0).last_viewed_page).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "My library" }));
+    await user.click(screen.getByRole("button", { name: "Pattern Library" }));
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
     expect(within(dialog).getByText(/page 3/i)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Save & leave" }));
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(3);
 
     firstView.unmount();
@@ -597,12 +597,12 @@ describe("Pattern page", () => {
     scrollMiddleTo(await screen.findByRole("figure", { name: "Page 3 of 3" }));
     expect(await screen.findByText("Page 3 of 3")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "My library" }));
+    await user.click(screen.getByRole("button", { name: "Pattern Library" }));
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
     expect(within(dialog).getByText(/start from page 1 next time/i)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Leave" }));
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(1);
 
     firstView.unmount();
@@ -627,7 +627,7 @@ describe("Pattern page", () => {
       ),
     );
 
-    await user.click(screen.getByRole("button", { name: "My library" }));
+    await user.click(screen.getByRole("button", { name: "Pattern Library" }));
     const dialog = await screen.findByRole("dialog", { name: "Save your place?" });
     await user.click(within(dialog).getByRole("button", { name: "Leave" }));
 
@@ -640,7 +640,10 @@ describe("Pattern page", () => {
   });
 
   it.each([
-    { name: "the back link", control: () => screen.getByRole("button", { name: "My library" }) },
+    {
+      name: "the back link",
+      control: () => screen.getByRole("button", { name: "Pattern Library" }),
+    },
     { name: "Projects", control: () => screen.getByRole("link", { name: "Projects" }) },
     { name: "Upload", control: () => screen.getByRole("link", { name: "Upload" }) },
     {
@@ -678,7 +681,7 @@ describe("Pattern page", () => {
     expect(router.state.location.pathname).toBe(url);
     await user.click(within(dialog).getByRole("button", { name: "Save & leave" }));
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     expect(seededPattern(0).last_viewed_page).toBe(2);
   });
 

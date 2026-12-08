@@ -24,6 +24,7 @@ from app.core.errors import (
     PdfNotAloneError,
 )
 from app.models.pattern import RECENTLY_DELETED_FOR, Pattern, PatternKind, PatternSort
+from app.models.pattern_group import PatternGroup
 from app.models.types import utc_now
 from app.models.user import User
 from app.models.whiteboard import DEFAULT_WHITEBOARD_NAME, Whiteboard
@@ -125,7 +126,10 @@ class PatternService:
         designer_tags: list[str] | None = None,
         kind: PatternKind = PatternKind.PATTERN,
         kind_name: str | None = None,
+        group: PatternGroup | None = None,
     ) -> Pattern:
+        """`group` is the pattern folder it goes into, if any. A folder made for this
+        upload is committed with the file, or rolled back with it."""
         # Cheapest checks first, so a refused upload never writes to disk.
         if self._patterns.title_exists_for_owner(owner.id, title):
             raise DuplicatePatternTitleError(
@@ -150,6 +154,7 @@ class PatternService:
                     file_key=stored.key,
                     file_size_bytes=stored.size_bytes,
                     original_filename=_clean_filename(filename),
+                    group=group,
                 )
             )
             # Every pattern comes with its Clips whiteboard (AT-3.5, AT-3.10).
@@ -203,8 +208,14 @@ class PatternService:
         page_size: int,
         deleted: bool = False,
         available_offline: bool | None = None,
+        group_id: int | None = None,
+        grouped: bool | None = None,
     ) -> PatternPage:
-        """Her library, or with `deleted`, her Recently Deleted."""
+        """Her library, or with `deleted`, her Recently Deleted.
+
+        `group_id` keeps only the files in one pattern folder; `grouped` keeps only
+        files in some folder (True) or on their own (False).
+        """
         return self._patterns.list_for_owner(
             owner.id,
             q=q,
@@ -213,6 +224,8 @@ class PatternService:
             page_size=page_size,
             deleted_after=_cutoff(utc_now()) if deleted else None,
             available_offline=available_offline,
+            group_id=group_id,
+            grouped=grouped,
         )
 
     def get(self, owner: User, pattern_id: int) -> Pattern:

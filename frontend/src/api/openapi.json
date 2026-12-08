@@ -42,6 +42,19 @@
             "title": "File",
             "type": "array"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Put it in this pattern folder of hers.",
+            "title": "Group Id"
+          },
           "kind": {
             "$ref": "#/components/schemas/PatternKind",
             "default": "pattern",
@@ -59,6 +72,20 @@
             ],
             "description": "Her name for an \"other\" PDF. Ignored for the other kinds.",
             "title": "Kind Name"
+          },
+          "new_group_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Make a new pattern folder with this name, such as \"Fall Dress\", and put it there.",
+            "title": "New Group Name"
           },
           "title": {
             "examples": [
@@ -554,6 +581,28 @@
             },
             "title": "Materials",
             "type": "array"
+          },
+          "pattern_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern Group Id"
+          },
+          "pattern_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern Group Name"
           },
           "pattern_id": {
             "title": "Pattern Id",
@@ -1101,6 +1150,37 @@
         "title": "Page[NoteRead]",
         "type": "object"
       },
+      "Page_PatternGroupRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PatternGroupRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[PatternGroupRead]",
+        "type": "object"
+      },
       "Page_PatternProjectRead_": {
         "properties": {
           "items": {
@@ -1303,6 +1383,157 @@
         "title": "PatternFile",
         "type": "object"
       },
+      "PatternGroupCreate": {
+        "description": "Group files she already has into a new pattern folder.",
+        "properties": {
+          "name": {
+            "examples": [
+              "Fall Dress"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pattern_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Pattern Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "pattern_ids"
+        ],
+        "title": "PatternGroupCreate",
+        "type": "object"
+      },
+      "PatternGroupDeleteRead": {
+        "description": "What deleting a folder did, for the message she sees.",
+        "properties": {
+          "deleted_titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deleted Titles",
+            "type": "array"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group_id",
+          "deleted_titles"
+        ],
+        "title": "PatternGroupDeleteRead",
+        "type": "object"
+      },
+      "PatternGroupFilesAdd": {
+        "description": "Files to move into the folder, from another folder or from on their own.",
+        "properties": {
+          "pattern_ids": {
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Pattern Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pattern_ids"
+        ],
+        "title": "PatternGroupFilesAdd",
+        "type": "object"
+      },
+      "PatternGroupRead": {
+        "description": "A pattern folder, such as \"Fall Dress\", and what is worked out from its files.",
+        "properties": {
+          "cover_pattern_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Pattern Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/PatternKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "file_count",
+          "kinds",
+          "cover_pattern_id"
+        ],
+        "title": "PatternGroupRead",
+        "type": "object"
+      },
+      "PatternGroupSort": {
+        "description": "Whitelisted sort keys. A leading '-' means descending.",
+        "enum": [
+          "name",
+          "-name",
+          "created_at",
+          "-created_at"
+        ],
+        "title": "PatternGroupSort",
+        "type": "string"
+      },
+      "PatternGroupUpdate": {
+        "properties": {
+          "name": {
+            "examples": [
+              "Fall Dress"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PatternGroupUpdate",
+        "type": "object"
+      },
       "PatternKind": {
         "description": "What an uploaded PDF is. One make often needs several (product owner,\n2026-10-29): the pattern, its instructions, sometimes a projector file.",
         "enum": [
@@ -1458,6 +1689,28 @@
           "file_size_bytes": {
             "title": "File Size Bytes",
             "type": "integer"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
           },
           "id": {
             "title": "Id",
@@ -1667,6 +1920,36 @@
           "kept_patterns"
         ],
         "title": "ProjectDeleteRead",
+        "type": "object"
+      },
+      "ProjectGroupFile": {
+        "description": "Add a pattern folder to a project: all its files are filed there.",
+        "properties": {
+          "group_id": {
+            "minimum": 1.0,
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "12"
+            ],
+            "title": "Size"
+          }
+        },
+        "required": [
+          "group_id"
+        ],
+        "title": "ProjectGroupFile",
         "type": "object"
       },
       "ProjectPatternSort": {
@@ -2550,6 +2833,570 @@
         ]
       }
     },
+    "/api/v1/pattern-groups": {
+      "get": {
+        "description": "Her pattern folders with at least one file in her library. A to Z by default.",
+        "operationId": "list_pattern_groups_api_v1_pattern_groups_get",
+        "parameters": [
+          {
+            "description": "Search folder names and their files' titles and designers.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search folder names and their files' titles and designers.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PatternGroupSort",
+              "default": "name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PatternGroupRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Pattern Groups",
+        "tags": [
+          "pattern folders"
+        ]
+      },
+      "post": {
+        "description": "Group files she already has into a new pattern folder.",
+        "operationId": "create_pattern_group_api_v1_pattern_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternGroupCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternGroupRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A file is not in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "She already has a pattern folder with this name (`duplicate_group_name`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Create Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
+    "/api/v1/pattern-groups/{group_id}": {
+      "get": {
+        "operationId": "read_pattern_group_api_v1_pattern_groups__group_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternGroupRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern folder in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Read Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_pattern_group_api_v1_pattern_groups__group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternGroupUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternGroupRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern folder in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "She already has a pattern folder with this name (`duplicate_group_name`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Rename Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
+    "/api/v1/pattern-groups/{group_id}/delete": {
+      "post": {
+        "description": "Move every file in the folder to Recently Deleted, for 30 days.",
+        "operationId": "delete_pattern_group_api_v1_pattern_groups__group_id__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternGroupDeleteRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern folder in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Delete Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
+    "/api/v1/pattern-groups/{group_id}/files": {
+      "post": {
+        "description": "Move files into this folder. A file already in another folder leaves that one.",
+        "operationId": "add_files_to_pattern_group_api_v1_pattern_groups__group_id__files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternGroupFilesAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternGroupRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such folder, or a file is not in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Add Files To Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
+    "/api/v1/pattern-groups/{group_id}/files/{pattern_id}": {
+      "delete": {
+        "description": "Take a file out of the folder. The file stays in her library and its projects.",
+        "operationId": "remove_file_from_pattern_group_api_v1_pattern_groups__group_id__files__pattern_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern_id",
+            "required": true,
+            "schema": {
+              "title": "Pattern Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such folder, or the file is not in it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Remove File From Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
+    "/api/v1/pattern-groups/{group_id}/ungroup": {
+      "post": {
+        "description": "Remove the folder. Every file in it stays in her library, on its own.",
+        "operationId": "ungroup_pattern_group_api_v1_pattern_groups__group_id__ungroup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern folder in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Ungroup Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
     "/api/v1/patterns": {
       "get": {
         "description": "The signed-in user's patterns. Never anyone else's. Newest first by default.",
@@ -2635,6 +3482,43 @@
               "description": "Only PDFs she did (true) or did not (false) make available offline.",
               "title": "Available Offline"
             }
+          },
+          {
+            "description": "Only the files in this pattern folder.",
+            "in": "query",
+            "name": "group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the files in this pattern folder.",
+              "title": "Group Id"
+            }
+          },
+          {
+            "description": "Only files in a pattern folder (true) or on their own (false).",
+            "in": "query",
+            "name": "grouped",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only files in a pattern folder (true) or on their own (false).",
+              "title": "Grouped"
+            }
           }
         ],
         "responses": {
@@ -2675,7 +3559,7 @@
         ]
       },
       "post": {
-        "description": "Add a PDF to the signed-in user's library.",
+        "description": "Add a PDF to the signed-in user's library, optionally into a pattern folder.",
         "operationId": "upload_pattern_api_v1_patterns_post",
         "requestBody": {
           "content": {
@@ -2708,6 +3592,16 @@
             },
             "description": "Not signed in"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such pattern folder (`group_id`)"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2716,7 +3610,7 @@
                 }
               }
             },
-            "description": "She already has a pattern with this title"
+            "description": "She already has a pattern with this title (`duplicate_title`), or a pattern folder with the new folder's name (`duplicate_group_name`)"
           },
           "413": {
             "content": {
@@ -2736,7 +3630,7 @@
                 }
               }
             },
-            "description": "Missing title, a file that is not a PDF or photo, a damaged photo, or a PDF sent along with other files"
+            "description": "Missing title, a file that is not a PDF or photo, a damaged photo, or a PDF sent along with other files, or both `group_id` and `new_group_name`"
           }
         },
         "summary": "Upload Pattern",
@@ -7004,6 +7898,158 @@
         "summary": "Make Project Available Offline",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/pattern-groups": {
+      "post": {
+        "description": "Add a pattern folder to a project: each of its files not already there is filed.",
+        "operationId": "file_pattern_group_api_v1_projects__project_id__pattern_groups_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectGroupFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FiledPatternRead"
+                  },
+                  "title": "Response File Pattern Group Api V1 Projects  Project Id  Pattern Groups Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern folder"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Every file in it is already in the project (`group_already_in_project`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "File Pattern Group",
+        "tags": [
+          "pattern folders"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/pattern-groups/{group_id}": {
+      "delete": {
+        "description": "Take a pattern folder out of a project. Its files stay in her library.",
+        "operationId": "unfile_pattern_group_api_v1_projects__project_id__pattern_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or folder, or the folder is not in it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Unfile Pattern Group",
+        "tags": [
+          "pattern folders"
         ]
       }
     },

@@ -171,8 +171,14 @@ async def upload(
     filename: str = "sarah.pdf",
     kind: str | None = None,
     kind_name: str | None = None,
+    group_id: int | None = None,
+    new_group_name: str | None = None,
 ) -> httpx.Response:
     data: dict[str, str | list[str]] = {}
+    if group_id is not None:
+        data["group_id"] = str(group_id)
+    if new_group_name is not None:
+        data["new_group_name"] = new_group_name
     if kind is not None:
         data["kind"] = kind
     if kind_name is not None:

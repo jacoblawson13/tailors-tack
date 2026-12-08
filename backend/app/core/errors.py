@@ -112,6 +112,39 @@ class PatternNotDeletedError(BusinessRuleError):
     code = "pattern_not_deleted"
 
 
+# --- Pattern folders (Sprint 5 feature 1) -----------------------------------
+
+
+class PatternGroupNotFoundError(NotFoundError):
+    code = "pattern_group_not_found"
+
+
+class DuplicateGroupNameError(BusinessRuleError):
+    """She already has a pattern folder with this name (exact match, like titles)."""
+
+    code = "duplicate_group_name"
+
+
+class PatternNotInGroupError(NotFoundError):
+    code = "pattern_not_in_group"
+
+
+class GroupAlreadyInProjectError(BusinessRuleError):
+    """Every file in the pattern folder is already in the project."""
+
+    code = "group_already_in_project"
+
+
+class GroupNotInProjectError(NotFoundError):
+    code = "group_not_in_project"
+
+
+class GroupChoiceConflictError(InvalidContentError):
+    """An upload named both an existing pattern folder and a new one."""
+
+    code = "group_choice_conflict"
+
+
 # --- Offline downloads (Sprint 4 items 7 and 8) ------------------------------
 
 

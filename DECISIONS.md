@@ -665,6 +665,7 @@ Same team request as Step 1; no feature or behaviour changes. Restyles the share
 53. **Project checklist: dates.** Should the app keep the date each step was ticked, or a date she plans to finish by?
 54. **Project checklist: notes on a step.** Does she want a short note on a step ("used 1.5 cm seams"), or are page notes enough?
 55. **Project checklist: offline.** Will she tick steps on the iPad with no internet? Downloaded files are read-only offline today, so ticking offline would be new work.
+56. **Pattern folders** (Sprint 5 feature 1, Jacob, 2026-12-07; see "2026-12-07 — Pattern folders (Sprint 5 feature 1)"). A pattern's files (pattern, instructions, projector file) can now sit together in a named pattern folder such as "Fall Dress", in the Pattern Library and inside projects. Sizes are still kept per file in each project. Should a pattern folder in a project have one size for all its files instead? And is "pattern folder" the word she would use?
 
 ## 2026-10-29 — Several PDFs for one make
 
@@ -1320,3 +1321,33 @@ Jacob walked through the whole site (2026-12-04) and asked for these changes. Ea
 **The file page's back link goes to the project it was opened under** ("← Winter coat"), else to My library as before. It follows the selected project tab. Alternative: always the project the file was first opened from. Not taken for now; offered to Jacob.
 
 **"Signed in as <username>" shows at every screen width**, not only 1280 px and wider, so someone with two accounts can tell which one is open. Phones show the username alone (truncated, full name in the tooltip, "Signed in as" read by screen readers).
+
+## 2026-12-07 — Pattern folders (Sprint 5 feature 1)
+
+The product owner wants one pattern's files (the pattern, its instructions, a projector file) kept together under one name such as "Fall Dress", in the library and in projects (Sprint 5 feature 1, brought by Jacob on 2026-12-07). Jacob approved the plan and its mockups on 2026-12-07.
+
+**"Library" is now "Pattern Library"** in the top bar and as the page heading.
+
+**The word is "pattern folder".** Jacob asked for the upload field to be headed "Pattern Folder", and the same word is used everywhere on screen. In code a file is still a `Pattern` and a folder is a `PatternGroup` (table `pattern_groups`, API `/api/v1/pattern-groups`), so existing names did not change. Alternative: "pattern" for the folder. Not taken: every uploaded file is already called a pattern in code and on older screens, so the word would mean two things. Follow-up 56 asks the product owner.
+
+**Upload stays one file at a time.** The upload form has a "Pattern Folder" field: New pattern folder (with a name), Add to a pattern folder you have, or Just this file (no folder). Inside a folder, "Upload to this folder" opens the form with that folder chosen. Parts of a split file go in the same folder. The title fills in as "Fall Dress - Instructions" until she types her own. Alternatives: upload every file of a pattern at once, or upload first and sort later. Not taken: uploading many at once needs a type and title per file on one form, and upload-then-sort leaves a step she can forget; both can still be done (several uploads into one folder, or "Move to pattern folder…" afterwards).
+
+**Sorting after upload.** A file's ⋯ menu has "Move to pattern folder…" and, inside a folder, "Remove from this folder". Selecting several files offers "Group into pattern folder". A folder's ⋯ menu has Open, Rename…, Add to projects…, Ungroup… and Delete….
+
+**A file is in at most one pattern folder** (`patterns.group_id`, migration 0026). Alternative: a file in several folders. Not taken: one pattern's files belong to one pattern, and it keeps the screens simple.
+
+**Existing files stay loose.** Migration 0026 puts nothing in a folder. Alternative: group existing files by matching titles. Not taken: titles are free text, so a guess could group the wrong files.
+
+**Folder names are unique per account** (409 `duplicate_group_name`). A folder whose files are all in Recently Deleted is hidden, and its name can be used again: creating a folder with that name reuses it, and renaming another folder to that name joins the hidden folder's deleted files to it, so restoring them puts them back in a folder.
+
+**Derived, not stored:** a folder's file count, its file types, and which projects it is in. A folder is in a project when any of its files is filed there. A folder with no files left is removed.
+
+**Projects.** Adding a folder to a project files every file in it there (`POST /api/v1/projects/{id}/pattern-groups`). A file that joins a folder is filed in the projects the folder was in before it joined, so an older file's own projects do not pull in its new folder-mates. Removing a folder from a project unfiles all its files there; removing one file from a folder leaves its projects alone. Inside a project, files in a folder show under that folder's card, and the rest under "Files on their own".
+
+**Sizes, materials, offline and clips stay per file.** Adding a folder to a project can give one size to the files it files. Alternative: one size per folder in a project. Not taken now: it would move data that is per file today. Follow-up 56 asks.
+
+**Ungroup vs Delete.** Ungroup removes the folder and leaves its files in the library and in their projects. Delete sends every file in it to Recently Deleted (each restorable as before) and lists their names.
+
+**Offline** the Pattern Library still shows a flat list of downloaded files.
+
+**Folder previews** (Jacob, 2026-12-08). A folder card shows the first page of one of its files on a small stack of sheets, with a folder badge. The file is the folder's first Pattern file, else its oldest file (`cover_pattern_id`, derived, never stored; project cards work it out from the files filed there). Alternatives: a picture she picks for each folder, or small previews of every file. Not taken: picking needs a new stored choice and a new menu, and several tiny pages are hard to read on a phone. Either can come later if she asks.

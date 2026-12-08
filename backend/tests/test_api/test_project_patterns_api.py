@@ -27,6 +27,8 @@ FILED_FIELDS = {
     "pattern_title",
     "pattern_kind",
     "pattern_kind_name",
+    "pattern_group_id",
+    "pattern_group_name",
     "size",
     "material_notes",
     "materials",

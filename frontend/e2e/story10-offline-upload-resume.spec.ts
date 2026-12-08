@@ -18,7 +18,7 @@ test("unfinished Add a pattern form and PDF selection survive sign-out and same-
   await page.getByLabel("Email").fill(`${unique}@example.com`);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 
   await page.goto("/patterns/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
@@ -41,7 +41,8 @@ test("unfinished Add a pattern form and PDF selection survive sign-out and same-
 
   // Verify the complete File (not merely its name) was kept after sign-out.
   // The final upload must work without another file-picker interaction.
+  await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
   await page.getByRole("button", { name: "Upload" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });

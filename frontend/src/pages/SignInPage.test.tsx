@@ -24,7 +24,7 @@ describe("Sign in page", () => {
 
     await fillAndSubmit(identifier, TEST_PASSWORD);
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
     expect(screen.getByText("Signed in as sarah_sews")).toBeVisible();
   });
 
@@ -92,6 +92,6 @@ describe("Sign in page", () => {
     seedUser();
     renderRoute("/sign-in");
 
-    expect(await screen.findByRole("heading", { name: "My library" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Pattern Library" })).toBeVisible();
   });
 });

@@ -48,7 +48,11 @@ import {
 export const queryKeys = {
   currentUser: ["current-user"] as const,
   patterns: ["patterns"] as const,
-  patternPage: (page: number, q = "") => ["patterns", { page, q }] as const,
+  patternPage: (page: number, q = "", only: PatternFilter = {}) =>
+    ["patterns", { page, q, ...only }] as const,
+  // Under `patterns`, so every change to her files also refreshes her folders.
+  patternFolders: (q = "") => ["patterns", "folders", { q }] as const,
+  patternFolder: (id: number) => ["patterns", "folders", id] as const,
   libraryClips: (page: number, q: string, tag: string) =>
     ["patterns", "library-clips", { page, q, tag }] as const,
   deletedPage: (page: number) => ["patterns", "deleted", { page }] as const,
@@ -192,10 +196,18 @@ export function useSignOut() {
   });
 }
 
-export function usePatterns(page: number, q = "") {
+/** Which of her files a library list shows. Offline, every saved file shows. */
+export interface PatternFilter {
+  /** Only the files in this pattern folder. */
+  folderId?: number;
+  /** Only files in some folder (true) or on their own (false). */
+  inFolder?: boolean;
+}
+
+export function usePatterns(page: number, q = "", only: PatternFilter = {}) {
   const queryClient = useQueryClient();
   return useQuery({
-    queryKey: queryKeys.patternPage(page, q),
+    queryKey: queryKeys.patternPage(page, q, only),
     networkMode: "always",
     queryFn: async () => {
       const ownerId = queryClient.getQueryData<User | null>(queryKeys.currentUser)?.id;
@@ -221,7 +233,16 @@ export function usePatterns(page: number, q = "") {
       try {
         return unwrap(
           await api.GET("/api/v1/patterns", {
-            params: { query: { page, q, page_size: PAGE_SIZE, sort: "-created_at" } },
+            params: {
+              query: {
+                page,
+                q,
+                page_size: PAGE_SIZE,
+                sort: "-created_at",
+                group_id: only.folderId,
+                grouped: only.inFolder,
+              },
+            },
           }),
         );
       } catch (error) {
@@ -483,6 +504,8 @@ export interface UploadInput {
   kindName: string;
   /** One PDF, or photos the server makes into one PDF, a page each in this order. */
   files: File[];
+  /** The pattern folder it goes into: an existing one by id, or a new one by name. */
+  folder?: { id?: number; newName?: string };
 }
 
 export function useUploadPattern() {
@@ -497,6 +520,8 @@ export function useUploadPattern() {
             designer_tags: input.designerTags,
             kind: input.kind,
             kind_name: input.kindName,
+            group_id: input.folder?.id ?? null,
+            new_group_name: input.folder?.newName ?? null,
             // The OpenAPI schema describes a file as a binary string; at runtime it is a File.
             file: input.files as unknown as string[],
           },
@@ -510,6 +535,8 @@ export function useUploadPattern() {
             });
             form.append("kind", body.kind);
             if (body.kind_name) form.append("kind_name", body.kind_name);
+            if (body.group_id) form.append("group_id", String(body.group_id));
+            if (body.new_group_name) form.append("new_group_name", body.new_group_name);
             for (const file of body.file as unknown as File[]) form.append("file", file);
             return form;
           },
@@ -1135,14 +1162,7 @@ export function useFileNewPattern() {
           const projectId =
             target.id ??
             unwrap(await api.POST("/api/v1/projects", { body: { name: target.name } })).id;
-          result.filed.push(
-            unwrap(
-              await api.POST("/api/v1/projects/{project_id}/patterns", {
-                params: { path: { project_id: projectId } },
-                body: { pattern_id: input.patternId, size: input.size.trim() },
-              }),
-            ),
-          );
+          result.filed.push(await fileUnder(projectId, input.patternId, input.size.trim()));
         } catch (error) {
           result.failed.push(`“${target.name}” (${errorMessage(error)})`);
         }
@@ -1154,6 +1174,28 @@ export function useFileNewPattern() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects(input.patternId) });
     },
   });
+}
+
+/**
+ * File a new upload under a project. A file uploaded into a pattern folder may
+ * already be there, because it joined the folder's projects: that counts as filed.
+ */
+async function fileUnder(projectId: number, patternId: number, size: string) {
+  try {
+    return unwrap(
+      await api.POST("/api/v1/projects/{project_id}/patterns", {
+        params: { path: { project_id: projectId } },
+        body: { pattern_id: patternId, size },
+      }),
+    );
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "pattern_already_in_project") throw error;
+    return unwrap(
+      await api.GET("/api/v1/projects/{project_id}/patterns/{pattern_id}", {
+        params: { path: { project_id: projectId, pattern_id: patternId } },
+      }),
+    );
+  }
 }
 
 /** A download holds copies of notes and projects: refresh them after her edits. */

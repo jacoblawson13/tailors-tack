@@ -14,7 +14,7 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
   await page.getByLabel("Email").fill(`backlog4_${run}@example.com`);
   await page.getByLabel("Password").fill("knit2purl2!");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "My library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pattern Library" })).toBeVisible();
 
   const titles = [`Chloe ${run}`, `Winter ${run}`];
   for (const [i, title] of titles.entries()) {
@@ -24,6 +24,7 @@ test("Backlog 4: pattern and clip tags, private whole-library search and cross-p
     await page.getByRole("button", { name: /Tags and projects/ }).click();
     await page.getByLabel(i === 0 ? "Casual" : "Formal", { exact: true }).check();
     await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
+    await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
     await page.getByRole("button", { name: "Upload" }).click();
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }

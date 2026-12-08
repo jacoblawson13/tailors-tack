@@ -6,6 +6,7 @@
  * server.use(...) for error cases.
  */
 import { http, HttpResponse, type RequestHandler } from "msw";
+import { folderCover } from "../lib/folderCover";
 import type { PatternKind } from "../lib/patternKind";
 
 import type {
@@ -16,6 +17,7 @@ import type {
   Note,
   OwnProject,
   Pattern,
+  PatternFolder,
   PatternPage,
   Project,
   Stroke,
@@ -68,6 +70,8 @@ interface FakeState {
   strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
+  /** Her pattern folders ("Fall Dress"); a file's `group_id` says which it is in. */
+  folders: { id: number; ownerId: number; name: string; created_at: string }[];
   signedInUserId: number | null;
   nextId: number;
 }
@@ -83,6 +87,7 @@ export const fake: FakeState = {
   steps: [],
   strokes: [],
   boardItems: new Map(),
+  folders: [],
   signedInUserId: null,
   nextId: 1,
 };
@@ -98,6 +103,7 @@ export function resetFake(): void {
   fake.steps = [];
   fake.strokes = [];
   fake.boardItems = new Map();
+  fake.folders = [];
   fake.signedInUserId = null;
   fake.nextId = 1;
 }
@@ -142,6 +148,21 @@ export function seedPatterns(count: number, ownerId: number): void {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The team rule, as on the real API: 30 days in Recently Deleted. */
 const RECENTLY_DELETED_MS = 30 * DAY_MS;
+
+/** Make a pattern folder holding these files. Returns its id. */
+export function seedFolder(ownerId: number, name: string, patternIds: number[]): number {
+  const folder = {
+    id: fake.nextId++,
+    ownerId,
+    name,
+    created_at: new Date(Date.UTC(2026, 11, 1, 12, fake.nextId)).toISOString(),
+  };
+  fake.folders.push(folder);
+  for (const pattern of fake.patterns) {
+    if (patternIds.includes(pattern.id)) pattern.group_id = folder.id;
+  }
+  return folder.id;
+}
 
 /** Put a pattern in Recently Deleted, as if she deleted it `daysAgo` days ago. Returns it. */
 export function seedDeletedPattern(
@@ -508,10 +529,66 @@ function publicPattern(pattern: Pattern & { ownerId: number }): Pattern {
     original_filename: pattern.original_filename,
     last_viewed_page: pattern.last_viewed_page,
     available_offline: pattern.available_offline,
+    group_id: pattern.group_id ?? null,
+    group_name: folderName(pattern.group_id),
     created_at: pattern.created_at,
     deleted_at: pattern.deleted_at,
     purge_at: pattern.purge_at,
   };
+}
+
+function folderName(id: number | null | undefined): string | null {
+  return fake.folders.find((f) => f.id === id)?.name ?? null;
+}
+
+/** A filing as the API reads it, with the folder its file is in now. */
+function publicFiled(filed: StoredFiled): FiledPattern {
+  const pattern = fake.patterns.find((p) => p.id === filed.pattern_id);
+  return {
+    ...filed,
+    pattern_group_id: pattern?.group_id ?? null,
+    pattern_group_name: folderName(pattern?.group_id),
+  };
+}
+
+/** One of her folders with a file in her library, read as the API does. */
+function publicFolder(folder: (typeof fake.folders)[number]): PatternFolder {
+  const files = fake.patterns.filter((p) => p.group_id === folder.id && !p.deleted_at);
+  const order: PatternKind[] = ["pattern", "instructions", "projector_file", "other"];
+  return {
+    id: folder.id,
+    name: folder.name,
+    created_at: folder.created_at,
+    file_count: files.length,
+    kinds: order.filter((kind) => files.some((f) => f.kind === kind)),
+    cover_pattern_id: folderCover(files) ?? null,
+  };
+}
+
+function myFolder(user: StoredUser, id: unknown) {
+  return fake.folders.find(
+    (f) =>
+      f.id === Number(id) &&
+      f.ownerId === user.id &&
+      fake.patterns.some((p) => p.group_id === f.id && !p.deleted_at),
+  );
+}
+
+function folderNotFound(id: unknown) {
+  return error(404, "pattern_group_not_found", `Pattern folder ${String(id)} does not exist.`);
+}
+
+function duplicateFolder(name: string) {
+  return error(
+    409,
+    "duplicate_group_name",
+    `You already have a pattern folder called '${name}'. Choose a different name.`,
+  );
+}
+
+/** A folder name she already uses (hidden folders' names can be used again). */
+function folderNameTaken(user: StoredUser, name: string) {
+  return fake.folders.some((f) => f.ownerId === user.id && f.name === name && myFolder(user, f.id));
 }
 
 /** One current step of one of her projects, or the error response to send instead. */
@@ -605,6 +682,172 @@ const API = "*/api/v1";
 export const handlers: RequestHandler[] = [
   http.get(`${API}/health`, () => HttpResponse.json({ status: "ok", database: "ok" })),
 
+  // --- Pattern folders (Sprint 5) -----------------------------------------------------
+
+  http.get(`${API}/pattern-groups`, ({ request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = Number(url.searchParams.get("page_size") ?? "25");
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const mine = fake.folders
+      .filter((f) => myFolder(user, f.id))
+      .filter(
+        (f) =>
+          !q ||
+          f.name.toLowerCase().includes(q) ||
+          fake.patterns.some(
+            (p) => p.group_id === f.id && !p.deleted_at && p.title.toLowerCase().includes(q),
+          ),
+      )
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    return HttpResponse.json({
+      items: mine.slice((page - 1) * pageSize, page * pageSize).map(publicFolder),
+      total: mine.length,
+      page,
+      page_size: pageSize,
+    });
+  }),
+
+  http.post(`${API}/pattern-groups`, async ({ request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const body = (await request.json()) as { name: string; pattern_ids: number[] };
+    const files = body.pattern_ids.map((id) => ownPattern(user, id));
+    if (files.some((f) => !f)) return patternNotFound(body.pattern_ids.join(", "));
+    if (folderNameTaken(user, body.name)) return duplicateFolder(body.name);
+    const folder = {
+      id: fake.nextId++,
+      ownerId: user.id,
+      name: body.name,
+      created_at: new Date().toISOString(),
+    };
+    fake.folders.push(folder);
+    for (const file of files) if (file) file.group_id = folder.id;
+    return HttpResponse.json(publicFolder(folder), {
+      status: 201,
+      headers: { Location: `/api/v1/pattern-groups/${String(folder.id)}` },
+    });
+  }),
+
+  http.get(`${API}/pattern-groups/:id`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const folder = myFolder(user, params.id);
+    return folder ? HttpResponse.json(publicFolder(folder)) : folderNotFound(params.id);
+  }),
+
+  http.patch(`${API}/pattern-groups/:id`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const folder = myFolder(user, params.id);
+    if (!folder) return folderNotFound(params.id);
+    const body = (await request.json()) as { name: string };
+    if (body.name !== folder.name && folderNameTaken(user, body.name)) {
+      return duplicateFolder(body.name);
+    }
+    folder.name = body.name;
+    return HttpResponse.json(publicFolder(folder));
+  }),
+
+  http.post(`${API}/pattern-groups/:id/files`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const folder = myFolder(user, params.id);
+    if (!folder) return folderNotFound(params.id);
+    const body = (await request.json()) as { pattern_ids: number[] };
+    const files = body.pattern_ids.map((id) => ownPattern(user, id));
+    if (files.some((f) => !f)) return patternNotFound(body.pattern_ids.join(", "));
+    for (const file of files) if (file) file.group_id = folder.id;
+    return HttpResponse.json(publicFolder(folder));
+  }),
+
+  http.delete(`${API}/pattern-groups/:id/files/:patternId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const folder = myFolder(user, params.id);
+    if (!folder) return folderNotFound(params.id);
+    const file = ownPattern(user, params.patternId);
+    if (file?.group_id !== folder.id) {
+      return error(404, "pattern_not_in_group", "That file is not in this pattern folder.");
+    }
+    file.group_id = null;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${API}/pattern-groups/:id/ungroup`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const folder = myFolder(user, params.id);
+    if (!folder) return folderNotFound(params.id);
+    for (const p of fake.patterns) if (p.group_id === folder.id) p.group_id = null;
+    fake.folders = fake.folders.filter((f) => f.id !== folder.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${API}/pattern-groups/:id/delete`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const folder = myFolder(user, params.id);
+    if (!folder) return folderNotFound(params.id);
+    const files = fake.patterns.filter((p) => p.group_id === folder.id && !p.deleted_at);
+    const now = new Date();
+    for (const file of files) {
+      file.deleted_at = now.toISOString();
+      file.purge_at = new Date(now.getTime() + RECENTLY_DELETED_MS).toISOString();
+    }
+    return HttpResponse.json({ group_id: folder.id, deleted_titles: files.map((f) => f.title) });
+  }),
+
+  http.post(`${API}/projects/:id/pattern-groups`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const body = (await request.json()) as { group_id: number; size?: string | null };
+    const folder = myFolder(user, body.group_id);
+    if (!folder) return folderNotFound(body.group_id);
+    const missing = fake.patterns.filter(
+      (p) =>
+        p.group_id === folder.id &&
+        !p.deleted_at &&
+        !fake.filed.some((f) => f.active && f.project_id === project.id && f.pattern_id === p.id),
+    );
+    if (missing.length === 0) {
+      return error(
+        409,
+        "group_already_in_project",
+        `Everything in '${folder.name}' is already in this project.`,
+      );
+    }
+    const added = missing.map((p) => seedFiled(project.id, p.id, optionalText(body.size ?? "")));
+    return HttpResponse.json(added.map(publicFiled), {
+      status: 201,
+      headers: { Location: `/api/v1/projects/${String(project.id)}/patterns` },
+    });
+  }),
+
+  http.delete(`${API}/projects/:id/pattern-groups/:groupId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const folder = myFolder(user, params.groupId);
+    if (!folder) return folderNotFound(params.groupId);
+    const filings = fake.filed.filter(
+      (f) =>
+        f.active &&
+        f.project_id === project.id &&
+        fake.patterns.some((p) => p.id === f.pattern_id && p.group_id === folder.id),
+    );
+    if (filings.length === 0) {
+      return error(404, "group_not_in_project", `'${folder.name}' is not in this project.`);
+    }
+    for (const filing of filings) filing.active = false;
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get(`${API}/users/me`, () => {
     const user = currentUser();
     return user ? HttpResponse.json(publicUser(user)) : notSignedIn();
@@ -669,11 +912,15 @@ export const handlers: RequestHandler[] = [
     const pageSize = Number(url.searchParams.get("page_size") ?? "25");
     const deleted = url.searchParams.get("deleted") === "true";
     const offline = url.searchParams.get("available_offline");
+    const groupId = url.searchParams.get("group_id");
+    const grouped = url.searchParams.get("grouped");
     const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
     // Library: newest added first. Recently Deleted: newest deletion first.
     const mine = fake.patterns
       .filter((p) => p.ownerId === user.id && (deleted ? inRecentlyDeleted(p) : !p.deleted_at))
       .filter((p) => offline === null || p.available_offline === (offline === "true"))
+      .filter((p) => groupId === null || p.group_id === Number(groupId))
+      .filter((p) => grouped === null || (grouped === "true") === Boolean(p.group_id))
       .filter(
         (p) =>
           !q ||
@@ -756,6 +1003,20 @@ export const handlers: RequestHandler[] = [
     const files = form.getAll("file") as File[];
     const [file] = files;
     if (!file) return error(422, "validation_error", "body.file: Field required");
+    const groupId = form.get("group_id");
+    const newGroupName = form.get("new_group_name");
+    if (groupId && newGroupName) {
+      return error(
+        422,
+        "group_choice_conflict",
+        "Choose an existing pattern folder or name a new one, not both.",
+      );
+    }
+    const intoFolder = groupId ? myFolder(user, groupId) : undefined;
+    if (groupId && !intoFolder) return folderNotFound(groupId);
+    if (typeof newGroupName === "string" && folderNameTaken(user, newGroupName)) {
+      return duplicateFolder(newGroupName);
+    }
     if (titleTaken(user, title)) return duplicateTitle(title);
     const isPdf = (f: File) => f.name.toLowerCase().endsWith(".pdf");
     // As on the real API: photos become one PDF named after the first; a PDF comes alone.
@@ -786,10 +1047,21 @@ export const handlers: RequestHandler[] = [
       original_filename: storedName,
       last_viewed_page: null,
       available_offline: false,
+      group_id: intoFolder?.id ?? null,
       created_at: new Date().toISOString(),
       deleted_at: null,
       purge_at: null,
     };
+    if (typeof newGroupName === "string" && newGroupName) {
+      const folder = {
+        id: fake.nextId++,
+        ownerId: user.id,
+        name: newGroupName,
+        created_at: new Date().toISOString(),
+      };
+      fake.folders.push(folder);
+      pattern.group_id = folder.id;
+    }
     fake.patterns.push(pattern);
     return HttpResponse.json(publicPattern(pattern), {
       status: 201,
@@ -1802,7 +2074,7 @@ export const handlers: RequestHandler[] = [
       .filter((f) => f.active && f.project_id === project.id && ownPattern(user, f.pattern_id))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
     return HttpResponse.json({
-      items: filed.slice((page - 1) * pageSize, page * pageSize),
+      items: filed.slice((page - 1) * pageSize, page * pageSize).map(publicFiled),
       total: filed.length,
       page,
       page_size: pageSize,

@@ -41,6 +41,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Designer (optional)").fill("Smoke Test Designs");
     await page.getByLabel("File", { exact: true }).setInputFiles(samplePdf);
+    await page.getByRole("radio", { name: "Just this file (no folder)" }).check();
     await page.getByRole("button", { name: "Upload" }).click();
 
     await expect(page.getByText(`Added “${title}” to your library.`)).toBeVisible();
@@ -98,7 +99,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.reload();
     await page.getByRole("button", { name: "Clips" }).click();
     await expect(page.getByRole("button", { name: "Yardage, page 1" })).toBeVisible();
-    await page.getByRole("button", { name: "My library" }).click();
+    await page.getByRole("button", { name: "Pattern Library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
@@ -157,7 +158,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
       "true",
     );
     await expect(notes.getByText("Used a 1 cm seam allowance")).toBeVisible();
-    await page.getByRole("button", { name: "My library" }).click();
+    await page.getByRole("button", { name: "Pattern Library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
@@ -184,7 +185,7 @@ test("sign up, upload a pattern, open it, clip it, arrange it, sign out, sign ba
     await page.reload();
     await expect(drawings).toBeVisible();
     await expect(drawings.locator("polyline")).toHaveCount(1);
-    await page.getByRole("button", { name: "My library" }).click();
+    await page.getByRole("button", { name: "Pattern Library" }).click();
     await page
       .getByRole("dialog", { name: "Save your place?" })
       .getByRole("button", { name: "Leave", exact: true })
