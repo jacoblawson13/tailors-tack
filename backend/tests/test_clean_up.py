@@ -13,12 +13,15 @@ from sqlalchemy.orm import Session, sessionmaker
 import app.main as main
 from app.core.config import Settings
 from app.models.pattern import Pattern
+from app.models.project import ProjectPhoto
 from app.models.types import utc_now
 from app.models.user import User
 from app.repositories.file_store import LocalFileStore
 from app.repositories.user_repository import UserRepository
 from app.services.pattern_service import IncomingFile, PatternService
-from tests.conftest import MINIMAL_PDF, stored_files
+from app.services.project_photo_service import ProjectPhotoService
+from app.services.project_service import ProjectService
+from tests.conftest import MINIMAL_PDF, photo, stored_files
 
 pytestmark = pytest.mark.anyio
 
@@ -95,3 +98,30 @@ def test_remove_expired_patterns_uses_the_apps_database_and_store(
     with session_factory() as db:
         assert db.scalar(select(func.count()).select_from(Pattern)) == 0
     assert stored_files(storage_dir) == []
+
+
+def test_the_clean_up_deletes_the_photos_of_expired_projects(
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+    storage_dir: Path,
+) -> None:
+    with session_factory() as db:
+        owner = UserRepository(db).add(
+            User(username="sarah", email="sarah@example.com", password_hash="x")
+        )
+        photos = ProjectPhotoService(db, LocalFileStore(storage_dir))
+        old = ProjectService(db).create(owner, name="Old")
+        kept = ProjectService(db).create(owner, name="Kept")
+        photos.add(owner, old.id, name="a.png", stream=io.BytesIO(photo()))
+        photos.add(owner, kept.id, name="b.png", stream=io.BytesIO(photo()))
+        old.deleted_at = utc_now() - timedelta(days=31)
+        db.commit()
+    monkeypatch.setattr(main, "SessionLocal", session_factory)
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+
+    assert main.remove_expired_patterns() == 1
+
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(ProjectPhoto)) == 1
+    assert len(stored_files(storage_dir)) == 1

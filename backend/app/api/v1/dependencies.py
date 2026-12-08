@@ -18,6 +18,7 @@ from app.services.note_service import NoteService
 from app.services.pattern_group_service import PatternGroupService
 from app.services.pattern_service import MAX_UPLOAD_BYTES, PatternService
 from app.services.print_service import PrintService
+from app.services.project_photo_service import ProjectPhotoService
 from app.services.project_service import ProjectService
 from app.services.stroke_service import StrokeService
 from app.services.whiteboard_service import WhiteboardService
@@ -104,6 +105,16 @@ def get_note_service(db: Annotated[Session, Depends(get_db)]) -> NoteService:
 
 
 NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
+
+
+def get_project_photo_service(
+    db: Annotated[Session, Depends(get_db)],
+    store: Annotated[FileStore, Depends(get_file_store)],
+) -> ProjectPhotoService:
+    return ProjectPhotoService(db, store)
+
+
+ProjectPhotoServiceDep = Annotated[ProjectPhotoService, Depends(get_project_photo_service)]
 
 
 def get_project_service(db: Annotated[Session, Depends(get_db)]) -> ProjectService:

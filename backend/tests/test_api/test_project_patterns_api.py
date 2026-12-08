@@ -20,6 +20,9 @@ PROJECT_FIELDS = {
     "created_at",
     "deleted_at",
     "purge_at",
+    "is_complete",
+    "completed_on",
+    "sale_price_cents",
 }
 FILED_FIELDS = {
     "project_id",

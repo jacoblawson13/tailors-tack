@@ -797,7 +797,7 @@ export interface paths {
     head?: never;
     /**
      * Update Project
-     * @description Rename a project.
+     * @description Rename a project, set or clear its sale price, or change its completion date.
      */
     patch: operations["update_project_api_v1_projects__project_id__patch"];
     trace?: never;
@@ -905,6 +905,26 @@ export interface paths {
      * @description Untick a step.
      */
     post: operations["reopen_step_api_v1_projects__project_id__checklist_steps__step_id__reopen_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete Project
+     * @description Mark a project complete on the given day (Sprint 5 feature 2).
+     */
+    post: operations["complete_project_api_v1_projects__project_id__complete_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1088,6 +1108,71 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/projects/{project_id}/photos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Project Photos
+     * @description Every photo of the finished make, oldest first. A project holds at most 20,
+     *     so they come on one page.
+     */
+    get: operations["list_project_photos_api_v1_projects__project_id__photos_get"];
+    put?: never;
+    /**
+     * Add Project Photo
+     * @description Add a photo of the finished make. It is stored as an upright JPEG.
+     */
+    post: operations["add_project_photo_api_v1_projects__project_id__photos_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/photos/{photo_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete Project Photo
+     * @description Remove a photo for good.
+     */
+    delete: operations["delete_project_photo_api_v1_projects__project_id__photos__photo_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/photos/{photo_id}/image": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Project Photo Image
+     * @description The photo itself.
+     */
+    get: operations["read_project_photo_image_api_v1_projects__project_id__photos__photo_id__image_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/projects/{project_id}/remove-download": {
     parameters: {
       query?: never;
@@ -1102,6 +1187,26 @@ export interface paths {
      * @description Stop keeping this project offline. Each device deletes its copies when it next checks.
      */
     post: operations["remove_project_download_api_v1_projects__project_id__remove_download_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/projects/{project_id}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reopen Project
+     * @description Put a complete project back in progress. Its sale price and photos stay.
+     */
+    post: operations["reopen_project_api_v1_projects__project_id__reopen_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1216,6 +1321,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** Body_add_project_photo_api_v1_projects__project_id__photos_post */
+    Body_add_project_photo_api_v1_projects__project_id__photos_post: {
+      /**
+       * File
+       * @description One JPG, PNG or HEIC photo.
+       */
+      file: string;
+    };
     /** Body_upload_pattern_api_v1_patterns_post */
     Body_upload_pattern_api_v1_patterns_post: {
       /**
@@ -1703,6 +1816,17 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** Page[ProjectPhotoRead] */
+    Page_ProjectPhotoRead_: {
+      /** Items */
+      items: components["schemas"]["ProjectPhotoRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /** Page[ProjectRead] */
     Page_ProjectRead_: {
       /** Items */
@@ -1949,6 +2073,21 @@ export interface components {
        */
       title?: string | null;
     };
+    /** ProjectComplete */
+    ProjectComplete: {
+      /**
+       * Completed On
+       * Format: date
+       * @example 2026-12-07
+       */
+      completed_on: string;
+      /**
+       * Sale Price Cents
+       * @description What she sold the finished make for, in cents. Null: not sold.
+       * @example 8500
+       */
+      sale_price_cents?: number | null;
+    };
     /** ProjectCreate */
     ProjectCreate: {
       /**
@@ -1987,12 +2126,35 @@ export interface components {
      */
     ProjectPatternSort: "created_at" | "-created_at" | "title" | "-title";
     /**
+     * ProjectPhotoRead
+     * @description A photo of the finished make. The JPEG is at `image_url`.
+     */
+    ProjectPhotoRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Height */
+      height: number;
+      /** Id */
+      id: number;
+      /** Image Url */
+      image_url: string;
+      /** Project Id */
+      project_id: number;
+      /** Width */
+      width: number;
+    };
+    /**
      * ProjectRead
      * @description A project, with what its tile shows. The count is worked out on every read.
      */
     ProjectRead: {
       /** Available Offline */
       available_offline: boolean;
+      /** Completed On */
+      completed_on: string | null;
       /**
        * Created At
        * Format: date-time
@@ -2002,12 +2164,16 @@ export interface components {
       deleted_at: string | null;
       /** Id */
       id: number;
+      /** Is Complete */
+      is_complete: boolean;
       /** Name */
       name: string;
       /** Pattern Count */
       pattern_count: number;
       /** Purge At */
       purge_at: string | null;
+      /** Sale Price Cents */
+      sale_price_cents: number | null;
       /** Steps Done */
       steps_done: number;
       /** Steps Total */
@@ -2019,13 +2185,30 @@ export interface components {
      * @enum {string}
      */
     ProjectSort: "created_at" | "-created_at" | "name" | "-name" | "deleted_at" | "-deleted_at";
+    /**
+     * ProjectStatus
+     * @description The Projects page filter. Worked out from `completed_on`, never stored.
+     * @enum {string}
+     */
+    ProjectStatus: "in_progress" | "completed";
     /** ProjectUpdate */
     ProjectUpdate: {
+      /**
+       * Completed On
+       * @example 2026-12-07
+       */
+      completed_on?: string | null;
       /**
        * Name
        * @example Linen summer dress
        */
       name?: string | null;
+      /**
+       * Sale Price Cents
+       * @description What she sold the finished make for, in cents. Null: not sold.
+       * @example 8500
+       */
+      sale_price_cents?: number | null;
     };
     /** ReadingPositionUpdate */
     ReadingPositionUpdate: {
@@ -4974,6 +5157,8 @@ export interface operations {
         deleted?: boolean;
         /** @description Only projects she did (true) or did not (false) make available offline. */
         available_offline?: boolean | null;
+        /** @description Only completed projects, or only those in progress. Left out: all. */
+        status?: components["schemas"]["ProjectStatus"] | null;
       };
       header?: never;
       path?: never;
@@ -5161,7 +5346,16 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description A blank name, or a field too long */
+      /** @description A completion date for a project in progress (`project_not_complete`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A blank name, or a field out of range */
       422: {
         headers: {
           [name: string]: unknown;
@@ -5585,6 +5779,68 @@ export interface operations {
         };
       };
       /** @description Not done (`step_not_done`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  complete_project_api_v1_projects__project_id__complete_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectComplete"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Already complete (`project_already_complete`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6207,6 +6463,224 @@ export interface operations {
       };
     };
   };
+  list_project_photos_api_v1_projects__project_id__photos_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Page_ProjectPhotoRead_"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  add_project_photo_api_v1_projects__project_id__photos_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_add_project_photo_api_v1_projects__project_id__photos_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectPhotoRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Already 20 photos (`too_many_project_photos`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Over 50 megapixels (`image_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not a JPG, PNG or HEIC (`not_a_photo`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_project_photo_api_v1_projects__project_id__photos__photo_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        photo_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  read_project_photo_image_api_v1_projects__project_id__photos__photo_id__image_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+        photo_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The JPEG */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/jpeg": unknown;
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
   remove_project_download_api_v1_projects__project_id__remove_download_post: {
     parameters: {
       query?: never;
@@ -6246,6 +6720,64 @@ export interface operations {
         };
       };
       /** @description It is not available offline (`not_available_offline`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Validation error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  reopen_project_api_v1_projects__project_id__reopen_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectRead"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No such project or pattern in her library */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not complete (`project_not_complete`) */
       409: {
         headers: {
           [name: string]: unknown;

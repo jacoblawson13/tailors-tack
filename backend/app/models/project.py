@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
     Boolean,
+    Date,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -45,11 +46,49 @@ class Project(Base):
     # Set when she deletes the project: it waits in Recently Deleted for 30 days,
     # as patterns do, then is removed for good.
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    # Sprint 5 feature 2. What she sold the finished make for, in cents so money is
+    # never a float. Optional: not every make is sold.
+    sale_price_cents: Mapped[int | None] = mapped_column(Integer, default=None)
+    # The calendar day she finished it. A day she picks, not a moment, so a plain
+    # date (no time zone). Set only while the project is complete.
+    completed_on: Mapped[date | None] = mapped_column(Date, default=None)
+
+    photos: Mapped[list["ProjectPhoto"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="ProjectPhoto.id",
+    )
+
+    @property
+    def is_complete(self) -> bool:
+        """Complete means she marked it complete, which records the day. Worked out,
+        never stored."""
+        return self.completed_on is not None
 
     @property
     def purge_at(self) -> datetime | None:
         """When it leaves Recently Deleted for good. Worked out, never stored."""
         return None if self.deleted_at is None else self.deleted_at + RECENTLY_DELETED_FOR
+
+
+class ProjectPhoto(Base):
+    """A photo of the finished make (Sprint 5 feature 2). Stored as a JPEG."""
+
+    __tablename__ = "project_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    # The file store's random key for the JPEG bytes.
+    storage_key: Mapped[str] = mapped_column(String(64))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+    project: Mapped[Project] = relationship(back_populates="photos")
 
 
 class ProjectPattern(Base):
@@ -113,6 +152,18 @@ class ProjectSort(StrEnum):
     NAME_DESC = "-name"
     DELETED_AT = "deleted_at"
     DELETED_AT_DESC = "-deleted_at"
+
+
+class ProjectStatus(StrEnum):
+    """The Projects page filter. Worked out from `completed_on`, never stored."""
+
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+
+
+# Sprint 5 feature 2 limits. Guesses, recorded in DECISIONS.md.
+MAX_PHOTOS_PER_PROJECT = 20
+MAX_SALE_PRICE_CENTS = 100_000_000  # $1,000,000.00
 
 
 class ProjectPatternSort(StrEnum):

@@ -1,6 +1,21 @@
 {
   "components": {
     "schemas": {
+      "Body_add_project_photo_api_v1_projects__project_id__photos_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "One JPG, PNG or HEIC photo.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_project_photo_api_v1_projects__project_id__photos_post",
+        "type": "object"
+      },
       "Body_upload_pattern_api_v1_patterns_post": {
         "properties": {
           "designer": {
@@ -1243,6 +1258,37 @@
         "title": "Page[PatternRead]",
         "type": "object"
       },
+      "Page_ProjectPhotoRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPhotoRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[ProjectPhotoRead]",
+        "type": "object"
+      },
       "Page_ProjectRead_": {
         "properties": {
           "items": {
@@ -1881,6 +1927,41 @@
         "title": "PatternUpdate",
         "type": "object"
       },
+      "ProjectComplete": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_on": {
+            "examples": [
+              "2026-12-07"
+            ],
+            "format": "date",
+            "title": "Completed On",
+            "type": "string"
+          },
+          "sale_price_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What she sold the finished make for, in cents. Null: not sold.",
+            "examples": [
+              8500
+            ],
+            "title": "Sale Price Cents"
+          }
+        },
+        "required": [
+          "completed_on"
+        ],
+        "title": "ProjectComplete",
+        "type": "object"
+      },
       "ProjectCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1963,12 +2044,64 @@
         "title": "ProjectPatternSort",
         "type": "string"
       },
+      "ProjectPhotoRead": {
+        "description": "A photo of the finished make. The JPEG is at `image_url`.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "image_url": {
+            "title": "Image Url",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "width",
+          "height",
+          "created_at",
+          "image_url"
+        ],
+        "title": "ProjectPhotoRead",
+        "type": "object"
+      },
       "ProjectRead": {
         "description": "A project, with what its tile shows. The count is worked out on every read.",
         "properties": {
           "available_offline": {
             "title": "Available Offline",
             "type": "boolean"
+          },
+          "completed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed On"
           },
           "created_at": {
             "format": "date-time",
@@ -1991,6 +2124,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_complete": {
+            "title": "Is Complete",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2011,6 +2148,17 @@
             ],
             "title": "Purge At"
           },
+          "sale_price_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Price Cents"
+          },
           "steps_done": {
             "title": "Steps Done",
             "type": "integer"
@@ -2027,6 +2175,9 @@
           "steps_done",
           "steps_total",
           "available_offline",
+          "is_complete",
+          "completed_on",
+          "sale_price_cents",
           "created_at",
           "deleted_at",
           "purge_at"
@@ -2047,9 +2198,33 @@
         "title": "ProjectSort",
         "type": "string"
       },
+      "ProjectStatus": {
+        "description": "The Projects page filter. Worked out from `completed_on`, never stored.",
+        "enum": [
+          "in_progress",
+          "completed"
+        ],
+        "title": "ProjectStatus",
+        "type": "string"
+      },
       "ProjectUpdate": {
         "additionalProperties": false,
         "properties": {
+          "completed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "2026-12-07"
+            ],
+            "title": "Completed On"
+          },
           "name": {
             "anyOf": [
               {
@@ -2065,6 +2240,23 @@
               "Linen summer dress"
             ],
             "title": "Name"
+          },
+          "sale_price_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What she sold the finished make for, in cents. Null: not sold.",
+            "examples": [
+              8500
+            ],
+            "title": "Sale Price Cents"
           }
         },
         "title": "ProjectUpdate",
@@ -6876,6 +7068,24 @@
               "description": "Only projects she did (true) or did not (false) make available offline.",
               "title": "Available Offline"
             }
+          },
+          {
+            "description": "Only completed projects, or only those in progress. Left out: all.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only completed projects, or only those in progress. Left out: all.",
+              "title": "Status"
+            }
           }
         ],
         "responses": {
@@ -7049,7 +7259,7 @@
         ]
       },
       "patch": {
-        "description": "Rename a project.",
+        "description": "Rename a project, set or clear its sale price, or change its completion date.",
         "operationId": "update_project_api_v1_projects__project_id__patch",
         "parameters": [
           {
@@ -7103,6 +7313,16 @@
             },
             "description": "No such project or pattern in her library"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A completion date for a project in progress (`project_not_complete`)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -7111,7 +7331,7 @@
                 }
               }
             },
-            "description": "A blank name, or a field too long"
+            "description": "A blank name, or a field out of range"
           }
         },
         "summary": "Update Project",
@@ -7762,6 +7982,89 @@
         "summary": "Reopen Step",
         "tags": [
           "checklist"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/complete": {
+      "post": {
+        "description": "Mark a project complete on the given day (Sprint 5 feature 2).",
+        "operationId": "complete_project_api_v1_projects__project_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Already complete (`project_already_complete`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Complete Project",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -8636,6 +8939,293 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/photos": {
+      "get": {
+        "description": "Every photo of the finished make, oldest first. A project holds at most 20,\nso they come on one page.",
+        "operationId": "list_project_photos_api_v1_projects__project_id__photos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProjectPhotoRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "List Project Photos",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "Add a photo of the finished make. It is stored as an upright JPEG.",
+        "operationId": "add_project_photo_api_v1_projects__project_id__photos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_project_photo_api_v1_projects__project_id__photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPhotoRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Already 20 photos (`too_many_project_photos`)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Over 50 megapixels (`image_too_large`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not a JPG, PNG or HEIC (`not_a_photo`)"
+          }
+        },
+        "summary": "Add Project Photo",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/photos/{photo_id}": {
+      "delete": {
+        "description": "Remove a photo for good.",
+        "operationId": "delete_project_photo_api_v1_projects__project_id__photos__photo_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Delete Project Photo",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/photos/{photo_id}/image": {
+      "get": {
+        "description": "The photo itself.",
+        "operationId": "read_project_photo_image_api_v1_projects__project_id__photos__photo_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "title": "Photo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "The JPEG"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Read Project Photo Image",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/remove-download": {
       "post": {
         "description": "Stop keeping this project offline. Each device deletes its copies when it next checks.",
@@ -8704,6 +9294,79 @@
           }
         },
         "summary": "Remove Project Download",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/reopen": {
+      "post": {
+        "description": "Put a complete project back in progress. Its sale price and photos stay.",
+        "operationId": "reopen_project_api_v1_projects__project_id__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such project or pattern in her library"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not complete (`project_not_complete`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Reopen Project",
         "tags": [
           "projects"
         ]
