@@ -69,7 +69,7 @@ test("Story 7: create a project, keep pattern notes and project notes apart", as
     await expect(projectColumn).toBeVisible();
     await page
       .getByRole("region", { name: "Projects" })
-      .getByRole("combobox", { name: "Project" })
+      .getByRole("combobox", { name: "Choose project" })
       .selectOption({ label: "Winter dress · no size" });
     const show = page.getByRole("group", { name: "Notes to show" });
     await show.getByRole("button", { name: /^Other notes/ }).click();

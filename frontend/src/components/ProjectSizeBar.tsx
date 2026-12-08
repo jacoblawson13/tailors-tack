@@ -12,13 +12,13 @@ import { FieldError, fieldClasses } from "./TextField";
 
 /**
  * Top of the file page, under "Pattern by …" (Sprint 4, backlog item 5): the one
- * place for this file's projects. A "Project" dropdown lists every project the file
- * is in, each option showing that project's size (Sprint 5: replaced one tab per
- * project, which grew too wide with many projects). The box below holds the chosen
- * project's size (typed and saved in place) and its materials. "+ Add to project"
- * sits beside the dropdown and opens the Assign to project window. The selected
- * project lives in the URL (`?project=`), so the notes columns follow the dropdown. Size and materials belong
- * to the (project, file) pair.
+ * place for this file's projects. One box holds a "Choose project" dropdown listing
+ * every project the file is in, each option showing that project's size (Sprint 5:
+ * replaced one tab per project, which grew too wide with many projects), with
+ * "+ Add to project" beside it. Under a line, the same box holds the chosen
+ * project's size (typed and saved in place) and its materials. The selected project
+ * lives in the URL (`?project=`), so the notes columns follow the dropdown. Size and
+ * materials belong to the (project, file) pair.
  */
 export function ProjectSizeBar({ patternId, title }: { patternId: number; title: string }) {
   const online = useOnlineStatus();
@@ -121,10 +121,13 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
   }
 
   return (
-    <section aria-label="Projects" className="mt-3 min-w-0">
+    <section
+      aria-label="Projects"
+      className="mt-3 min-w-0 rounded-control border border-line bg-surface px-3 py-2 text-sm"
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2 pb-2">
-        <label htmlFor={selectId} className="text-sm font-semibold">
-          Project
+        <label htmlFor={selectId} className="font-semibold">
+          Choose project
         </label>
         <select
           id={selectId}
@@ -146,7 +149,7 @@ export function ProjectSizeBar({ patternId, title }: { patternId: number; title:
       <div
         role="group"
         aria-label={`${project.name}, ${project.size ? `size ${project.size}` : "no size"}`}
-        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-line bg-surface px-3 py-2 text-sm"
+        className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2"
       >
         <SizeField
           // A new project, or a size saved elsewhere, starts the box afresh.

@@ -30,7 +30,7 @@ function seedOwnPattern(): void {
 const projectsSection = () => screen.getByRole("region", { name: "Projects" });
 /** The "Project" dropdown on the file page, and the text of its chosen option. */
 const projectDropdown = () =>
-  within(projectsSection()).getByRole<HTMLSelectElement>("combobox", { name: "Project" });
+  within(projectsSection()).getByRole<HTMLSelectElement>("combobox", { name: "Choose project" });
 const chosenProject = () => projectDropdown().selectedOptions[0]?.textContent;
 
 async function openProjects(path = `/patterns/${String(PATTERN)}`) {
@@ -407,7 +407,7 @@ describe("Selected-project notes left and all other PDF notes right (AT-7.4 to A
     expect(within(patternColumn()).queryByText("Only Project One")).not.toBeInTheDocument();
     // The project picker and size moved to the top of the page (Sprint 4 item 5).
     expect(
-      within(projectNotes).queryByRole("combobox", { name: "Project" }),
+      within(projectNotes).queryByRole("combobox", { name: "Choose project" }),
     ).not.toBeInTheDocument();
   });
 

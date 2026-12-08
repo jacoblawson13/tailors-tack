@@ -39,9 +39,10 @@ const savedSize = (projectId: number) =>
   fake.filed.find((f) => f.project_id === projectId && f.pattern_id === PATTERN)?.size;
 
 /** The "Project" dropdown and the option it has chosen. */
-const dropdown = (bar: HTMLElement) => within(bar).getByRole("combobox", { name: "Project" });
+const dropdown = (bar: HTMLElement) =>
+  within(bar).getByRole("combobox", { name: "Choose project" });
 const chosen = (bar: HTMLElement) => {
-  const select = within(bar).getByRole<HTMLSelectElement>("combobox", { name: "Project" });
+  const select = within(bar).getByRole<HTMLSelectElement>("combobox", { name: "Choose project" });
   return select.selectedOptions[0]?.textContent;
 };
 
@@ -216,7 +217,7 @@ describe("Project dropdown with sizes, under the file's title (Sprint 4 item 5, 
       within(bar).getByText("Add this file to a project to record the size you are cutting."),
     ).toBeVisible();
     expect(within(bar).getByRole("button", { name: "+ Add to project" })).toBeVisible();
-    expect(within(bar).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
+    expect(within(bar).queryByRole("combobox", { name: "Choose project" })).not.toBeInTheDocument();
   });
 });
 
