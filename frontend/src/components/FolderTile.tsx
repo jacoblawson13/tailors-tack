@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { OwnProject } from "../api/client";
 import { isOurDrag, readDrag, type DragItem } from "../lib/dragData";
 import { ActionMenu, MenuButton, useActionMenu, type MenuItem } from "./ActionMenu";
+import { formatDay, formatPrice } from "../lib/finished";
 import { FolderIcon } from "./icons";
 import { stepsLabel } from "./ProjectChecklist";
 
@@ -82,12 +83,29 @@ export function FolderTile({
             <span className="block font-semibold break-words text-ink">{project.name}</span>
             {badge}
           </span>
-          <span className="block text-sm text-muted">{contentsLabel(project)}</span>
-          {/* Left out for a project with no steps, and for downloads saved before checklists. */}
-          {project.steps_total > 0 && (
-            <span className="block text-sm text-muted">
-              {stepsLabel(project.steps_done, project.steps_total)}
-            </span>
+          {project.is_complete && project.completed_on ? (
+            // Sprint 5 feature 2: a finished make shows when it was done and what it sold
+            // for in place of its counts. The words carry the meaning, not the green.
+            <>
+              <span className="block text-sm font-semibold text-success">
+                <span aria-hidden="true">✓ </span>Completed {formatDay(project.completed_on)}
+              </span>
+              <span className="block text-sm text-muted">
+                {project.sale_price_cents === null
+                  ? "No sale price"
+                  : `Sold for ${formatPrice(project.sale_price_cents)}`}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="block text-sm text-muted">{contentsLabel(project)}</span>
+              {/* Left out for a project with no steps, and for downloads saved before checklists. */}
+              {project.steps_total > 0 && (
+                <span className="block text-sm text-muted">
+                  {stepsLabel(project.steps_done, project.steps_total)}
+                </span>
+              )}
+            </>
           )}
         </span>
       </Link>

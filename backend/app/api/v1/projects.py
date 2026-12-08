@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, File, Query, Response, UploadFile, status
+from starlette.responses import FileResponse
 
-from app.api.v1.dependencies import CurrentUser, ProjectServiceDep
-from app.models.project import Project, ProjectPatternSort, ProjectSort
+from app.api.v1.dependencies import CurrentUser, ProjectPhotoServiceDep, ProjectServiceDep
+from app.models.project import Project, ProjectPatternSort, ProjectSort, ProjectStatus
 from app.models.user import User
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.project import (
@@ -14,8 +15,10 @@ from app.schemas.project import (
     PatternFile,
     PatternProjectCreate,
     PatternProjectRead,
+    ProjectComplete,
     ProjectCreate,
     ProjectDeleteRead,
+    ProjectPhotoRead,
     ProjectRead,
     ProjectUpdate,
 )
@@ -90,6 +93,13 @@ def list_projects(
             description="Only projects she did (true) or did not (false) make available offline."
         ),
     ] = None,
+    project_status: Annotated[
+        ProjectStatus | None,
+        Query(
+            alias="status",
+            description="Only completed projects, or only those in progress. Left out: all.",
+        ),
+    ] = None,
 ) -> Page[ProjectRead]:
     """All her projects, oldest first by default."""
     if deleted:
@@ -102,6 +112,7 @@ def list_projects(
             page=page,
             page_size=page_size,
             available_offline=available_offline,
+            status=project_status,
         )
     return Page[ProjectRead](
         items=_reads(service, user, result.items),
@@ -152,18 +163,130 @@ def remove_project_download(
 
 @router.patch(
     "/{project_id}",
-    responses={422: {"model": ErrorResponse, "description": "A blank name, or a field too long"}},
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "A completion date for a project in progress (`project_not_complete`)",
+        },
+        422: {"model": ErrorResponse, "description": "A blank name, or a field out of range"},
+    },
 )
 def update_project(
     project_id: int, body: ProjectUpdate, user: CurrentUser, service: ProjectServiceDep
 ) -> ProjectRead:
-    """Rename a project."""
+    """Rename a project, set or clear its sale price, or change its completion date."""
     updated = service.update(
         user,
         project_id,
         name=body.name,
+        completed_on=body.completed_on,
+        **_price_if_sent(body),
     )
     return _read(service, user, updated)
+
+
+def _price_if_sent(body: ProjectUpdate | ProjectComplete) -> dict[str, int | None]:
+    """Pass the sale price on only when the request named it, so null can clear it."""
+    if "sale_price_cents" in body.model_fields_set:
+        return {"sale_price_cents": body.sale_price_cents}
+    return {}
+
+
+@router.post(
+    "/{project_id}/complete",
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "Already complete (`project_already_complete`)",
+        }
+    },
+)
+def complete_project(
+    project_id: int, body: ProjectComplete, user: CurrentUser, service: ProjectServiceDep
+) -> ProjectRead:
+    """Mark a project complete on the given day (Sprint 5 feature 2)."""
+    done = service.mark_complete(
+        user, project_id, completed_on=body.completed_on, **_price_if_sent(body)
+    )
+    return _read(service, user, done)
+
+
+@router.post(
+    "/{project_id}/reopen",
+    responses={
+        409: {"model": ErrorResponse, "description": "Not complete (`project_not_complete`)"}
+    },
+)
+def reopen_project(project_id: int, user: CurrentUser, service: ProjectServiceDep) -> ProjectRead:
+    """Put a complete project back in progress. Its sale price and photos stay."""
+    return _read(service, user, service.mark_in_progress(user, project_id))
+
+
+# --- Photos of the finished make (Sprint 5 feature 2) -------------------------------
+
+
+@router.get("/{project_id}/photos")
+def list_project_photos(
+    project_id: int, user: CurrentUser, service: ProjectPhotoServiceDep
+) -> Page[ProjectPhotoRead]:
+    """Every photo of the finished make, oldest first. A project holds at most 20,
+    so they come on one page."""
+    photos = service.list(user, project_id)
+    return Page[ProjectPhotoRead](
+        items=[ProjectPhotoRead.from_photo(p) for p in photos],
+        total=len(photos),
+        page=1,
+        page_size=max(len(photos), 1),
+    )
+
+
+@router.post(
+    "/{project_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        409: {
+            "model": ErrorResponse,
+            "description": "Already 20 photos (`too_many_project_photos`)",
+        },
+        413: {"model": ErrorResponse, "description": "Over 50 megapixels (`image_too_large`)"},
+        422: {"model": ErrorResponse, "description": "Not a JPG, PNG or HEIC (`not_a_photo`)"},
+    },
+)
+def add_project_photo(
+    project_id: int,
+    file: Annotated[UploadFile, File(description="One JPG, PNG or HEIC photo.")],
+    response: Response,
+    user: CurrentUser,
+    service: ProjectPhotoServiceDep,
+) -> ProjectPhotoRead:
+    """Add a photo of the finished make. It is stored as an upright JPEG."""
+    photo = service.add(user, project_id, name=file.filename or "photo", stream=file.file)
+    read = ProjectPhotoRead.from_photo(photo)
+    response.headers["Location"] = f"/api/v1/projects/{project_id}/photos/{photo.id}"
+    return read
+
+
+@router.get(
+    "/{project_id}/photos/{photo_id}/image",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}, "description": "The JPEG"}},
+)
+def read_project_photo_image(
+    project_id: int, photo_id: int, user: CurrentUser, service: ProjectPhotoServiceDep
+) -> FileResponse:
+    """The photo itself."""
+    path = service.image_path(user, project_id, photo_id)
+    return FileResponse(
+        path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
+    )
+
+
+@router.delete("/{project_id}/photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project_photo(
+    project_id: int, photo_id: int, user: CurrentUser, service: ProjectPhotoServiceDep
+) -> None:
+    """Remove a photo for good."""
+    service.delete(user, project_id, photo_id)
 
 
 @router.post("/{project_id}/delete")

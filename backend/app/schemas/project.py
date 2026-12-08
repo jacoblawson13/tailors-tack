@@ -1,14 +1,16 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.pattern import PatternKind
 from app.models.project import (
+    MAX_SALE_PRICE_CENTS,
     PROJECT_NAME_MAX_LENGTH,
     PROJECT_SIZE_MAX_LENGTH,
     Project,
     ProjectPattern,
+    ProjectPhoto,
 )
 
 
@@ -34,11 +36,60 @@ class ProjectCreate(BaseModel):
     name: Annotated[ProjectName, Field(examples=["Linen summer dress"])]
 
 
+SalePriceCents = Annotated[
+    int | None,
+    Field(
+        ge=0,
+        le=MAX_SALE_PRICE_CENTS,
+        examples=[8500],
+        description="What she sold the finished make for, in cents. Null: not sold.",
+    ),
+]
+
+
 class ProjectUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    """Rename a project."""
+    """Rename a project, set or clear its sale price, or change the day it was finished.
+
+    Fields left out are not changed. `sale_price_cents: null` clears the price.
+    `completed_on` can be changed only on a complete project (409
+    `project_not_complete`); to complete one, `POST /projects/{id}/complete`.
+    """
 
     name: Annotated[ProjectName | None, Field(examples=["Linen summer dress"])] = None
+    sale_price_cents: SalePriceCents = None
+    completed_on: Annotated[date | None, Field(examples=["2026-12-07"])] = None
+
+
+class ProjectComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    """Mark a project complete. The day is required; the sale price is optional and,
+    when left out, keeps what she already entered."""
+
+    completed_on: Annotated[date, Field(examples=["2026-12-07"])]
+    sale_price_cents: SalePriceCents = None
+
+
+class ProjectPhotoRead(BaseModel):
+    """A photo of the finished make. The JPEG is at `image_url`."""
+
+    id: int
+    project_id: int
+    width: int
+    height: int
+    created_at: datetime
+    image_url: str
+
+    @classmethod
+    def from_photo(cls, photo: ProjectPhoto) -> Self:
+        return cls(
+            id=photo.id,
+            project_id=photo.project_id,
+            width=photo.width,
+            height=photo.height,
+            created_at=photo.created_at,
+            image_url=f"/api/v1/projects/{photo.project_id}/photos/{photo.id}/image",
+        )
 
 
 class ProjectRead(BaseModel):
@@ -53,6 +104,10 @@ class ProjectRead(BaseModel):
     steps_total: int
     # She chose "Make available offline"; every device she signs in on downloads it.
     available_offline: bool
+    # Sprint 5 feature 2. `is_complete` is worked out from `completed_on`.
+    is_complete: bool
+    completed_on: date | None
+    sale_price_cents: int | None
     created_at: datetime
     # Set only in Recently Deleted: when she deleted it, and when it goes for good.
     deleted_at: datetime | None
@@ -74,6 +129,9 @@ class ProjectRead(BaseModel):
             steps_done=steps_done,
             steps_total=steps_total,
             available_offline=project.available_offline,
+            is_complete=project.is_complete,
+            completed_on=project.completed_on,
+            sale_price_cents=project.sale_price_cents,
             created_at=project.created_at,
             deleted_at=project.deleted_at,
             purge_at=project.purge_at,

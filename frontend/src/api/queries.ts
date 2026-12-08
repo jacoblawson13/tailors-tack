@@ -2,7 +2,13 @@
  * Every server read and write the UI makes, as TanStack Query hooks.
  * Components never call fetch or the API client directly.
  */
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
 import type { PatternKind } from "../lib/patternKind";
@@ -37,6 +43,7 @@ import {
   type OwnProject,
   type OwnProjectPage,
   type ProjectDeleteResult,
+  type ProjectPhoto,
   type ProjectPage,
   type Stroke,
   type StrokeCreate,
@@ -943,7 +950,119 @@ export function useProject(projectId: number) {
   });
 }
 
-/** Rename a project. */
+export type ProjectStatus = "in_progress" | "completed";
+
+/**
+ * Her projects matching a search and the Completed / In progress filter (Sprint 5
+ * feature 2). The server does the matching. While a new search loads, the last
+ * results stay on screen.
+ */
+export function useProjectList(q: string, status: ProjectStatus | null) {
+  return useQuery({
+    queryKey: ["projects", "list", q, status] as const,
+    queryFn: async (): Promise<OwnProjectPage> =>
+      unwrap(
+        await api.GET("/api/v1/projects", {
+          params: {
+            query: {
+              page_size: PROJECTS_PAGE_SIZE,
+              sort: "name",
+              ...(q ? { q } : {}),
+              ...(status ? { status } : {}),
+            },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Mark a project complete on a day, optionally with its sale price. */
+export function useCompleteProject() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async ({
+      projectId,
+      ...body
+    }: {
+      projectId: number;
+      completed_on: string;
+      sale_price_cents?: number | null;
+    }): Promise<OwnProject> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/complete", {
+          params: { path: { project_id: projectId } },
+          body,
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Put a complete project back in progress. Its price and photos stay. */
+export function useReopenProject() {
+  const refresh = useRefreshProjects();
+  return useMutation({
+    mutationFn: async (projectId: number): Promise<OwnProject> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/reopen", {
+          params: { path: { project_id: projectId } },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+/** Photos of the finished make, oldest first. */
+export function useProjectPhotos(projectId: number) {
+  return useQuery({
+    queryKey: ["projects", projectId, "photos"] as const,
+    queryFn: async (): Promise<ProjectPhoto[]> =>
+      unwrap(
+        await api.GET("/api/v1/projects/{project_id}/photos", {
+          params: { path: { project_id: projectId } },
+        }),
+      ).items,
+  });
+}
+
+/** Add one photo of the finished make (JPG, PNG or HEIC; stored as JPEG). */
+export function useAddProjectPhoto(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File): Promise<ProjectPhoto> =>
+      unwrap(
+        await api.POST("/api/v1/projects/{project_id}/photos", {
+          params: { path: { project_id: projectId } },
+          // The OpenAPI schema describes a file as a binary string; at runtime it is a File.
+          body: { file: file as unknown as string },
+          bodySerializer: (body) => {
+            const form = new FormData();
+            form.append("file", body.file as unknown as File);
+            return form;
+          },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["projects", projectId, "photos"] }),
+  });
+}
+
+/** Remove a photo of the finished make for good. */
+export function useDeleteProjectPhoto(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (photoId: number): Promise<void> => {
+      const { response, error } = await api.DELETE(
+        "/api/v1/projects/{project_id}/photos/{photo_id}",
+        { params: { path: { project_id: projectId, photo_id: photoId } } },
+      );
+      if (!response.ok) unwrap({ error, response });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["projects", projectId, "photos"] }),
+  });
+}
+
+/** Rename a project, set or clear its sale price, or change its completion date. */
 export function useUpdateProject() {
   const refresh = useRefreshProjects();
   return useMutation({
@@ -953,6 +1072,8 @@ export function useUpdateProject() {
     }: {
       projectId: number;
       name?: string;
+      sale_price_cents?: number | null;
+      completed_on?: string;
     }): Promise<OwnProject> =>
       unwrap(
         await api.PATCH("/api/v1/projects/{project_id}", {

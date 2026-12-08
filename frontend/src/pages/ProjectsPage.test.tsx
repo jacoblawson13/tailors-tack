@@ -97,9 +97,10 @@ describe("The Projects page", () => {
     seedOwnProject(owner.id, { name: "Back again" });
     let failed = false;
     server.use(
-      http.get(PROJECTS_URL, () => {
-        // The page and the list beside it share one request: fail it once.
-        if (failed) return;
+      http.get(PROJECTS_URL, ({ request }) => {
+        // Fail the page's own request (sorted by name) once; the list beside it
+        // makes its own.
+        if (failed || new URL(request.url).searchParams.get("sort") !== "name") return;
         failed = true;
         return error(500, "server_error", "Something broke.");
       }),

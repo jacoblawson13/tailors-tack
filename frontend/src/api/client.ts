@@ -18,6 +18,7 @@ export type ProjectPage = components["schemas"]["Page_PatternProjectRead_"];
 /** One of her projects on its own, which can hold several patterns. */
 export type OwnProject = components["schemas"]["ProjectRead"];
 export type OwnProjectPage = components["schemas"]["Page_ProjectRead_"];
+export type ProjectPhoto = components["schemas"]["ProjectPhotoRead"];
 /** What deleting a project did: the patterns that stay in her library. */
 export type ProjectDeleteResult = components["schemas"]["ProjectDeleteRead"];
 /** One pattern filed under a project, at the size she cut it. */

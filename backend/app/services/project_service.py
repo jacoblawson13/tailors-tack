@@ -9,7 +9,7 @@ No HTTP here.
 import builtins
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,8 @@ from app.core.errors import (
     PatternAlreadyInProjectError,
     PatternNotFoundError,
     PatternNotInProjectError,
+    ProjectAlreadyCompleteError,
+    ProjectNotCompleteError,
     ProjectNotDeletedError,
     ProjectNotFoundError,
 )
@@ -29,6 +31,7 @@ from app.models.project import (
     ProjectPattern,
     ProjectPatternSort,
     ProjectSort,
+    ProjectStatus,
 )
 from app.models.types import utc_now
 from app.models.user import User
@@ -55,6 +58,13 @@ class DeleteResult:
 def _cutoff(now: datetime) -> datetime:
     """Projects deleted at or before this moment have used up their 30 days."""
     return now - RECENTLY_DELETED_FOR
+
+
+class Unchanged:
+    """Marks an optional field the request left out, as opposed to one set to null."""
+
+
+UNCHANGED = Unchanged()
 
 
 class ProjectService:
@@ -87,6 +97,7 @@ class ProjectService:
         page: int,
         page_size: int,
         available_offline: bool | None = None,
+        status: ProjectStatus | None = None,
     ) -> ProjectPage:
         return self._projects.list_for_owner(
             owner.id,
@@ -95,6 +106,7 @@ class ProjectService:
             page=page,
             page_size=page_size,
             available_offline=available_offline,
+            status=status,
         )
 
     def counts(self, owner: User, projects: Sequence[Project]) -> dict[int, ProjectCounts]:
@@ -116,12 +128,60 @@ class ProjectService:
         owner: User,
         project_id: int,
         *,
-        name: str | None,
+        name: str | None = None,
+        sale_price_cents: int | None | Unchanged = UNCHANGED,
+        completed_on: date | None = None,
     ) -> Project:
-        """Rename a project."""
+        """Rename a project, set or clear its sale price, or change the day it was
+        finished.
+
+        The completion date can only be changed on a complete project: setting one on
+        a project in progress would quietly complete it, and completing is its own
+        step (`mark_complete`).
+        """
         project = self.get(owner, project_id)
+        if completed_on is not None and not project.is_complete:
+            raise ProjectNotCompleteError(
+                f"Project {project_id} is in progress. Mark it complete to give it a "
+                "completion date."
+            )
         if name is not None:
             project.name = name
+        if not isinstance(sale_price_cents, Unchanged):
+            project.sale_price_cents = sale_price_cents
+        if completed_on is not None:
+            project.completed_on = completed_on
+        self._db.commit()
+        return project
+
+    # --- Finishing a project (Sprint 5 feature 2) -------------------------------------
+
+    def mark_complete(
+        self,
+        owner: User,
+        project_id: int,
+        *,
+        completed_on: date,
+        sale_price_cents: int | None | Unchanged = UNCHANGED,
+    ) -> Project:
+        """Mark a project complete on the day she gives. The sale price is optional:
+        not every make is sold. Photos are optional too."""
+        project = self.get(owner, project_id)
+        if project.is_complete:
+            raise ProjectAlreadyCompleteError(f"Project {project_id} is already complete.")
+        project.completed_on = completed_on
+        if not isinstance(sale_price_cents, Unchanged):
+            project.sale_price_cents = sale_price_cents
+        self._db.commit()
+        return project
+
+    def mark_in_progress(self, owner: User, project_id: int) -> Project:
+        """Undo Mark complete. The completion date is cleared; the sale price and
+        photos stay."""
+        project = self.get(owner, project_id)
+        if not project.is_complete:
+            raise ProjectNotCompleteError(f"Project {project_id} is already in progress.")
+        project.completed_on = None
         self._db.commit()
         return project
 

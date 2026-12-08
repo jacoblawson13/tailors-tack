@@ -16,6 +16,7 @@ import type {
   FiledPattern,
   Note,
   OwnProject,
+  ProjectPhoto,
   Pattern,
   PatternFolder,
   PatternPage,
@@ -33,8 +34,16 @@ interface StoredUser extends User {
 /** A project as stored: the counts in `OwnProject` are worked out on every read. */
 type StoredProject = Omit<
   OwnProject,
-  "pattern_count" | "purge_at" | "steps_done" | "steps_total"
+  | "pattern_count"
+  | "purge_at"
+  | "steps_done"
+  | "steps_total"
+  | "is_complete"
+  | "completed_on"
+  | "sale_price_cents"
 > & {
+  completed_on?: string | null;
+  sale_price_cents?: number | null;
   ownerId: number;
   legacyFabricPending?: string | null;
 };
@@ -67,6 +76,8 @@ interface FakeState {
   filed: StoredFiled[];
   /** The steps on her projects' checklists. */
   steps: StoredStep[];
+  /** Photos of finished makes (Sprint 5 feature 2). */
+  projectPhotos: ProjectPhoto[];
   strokes: (Stroke & { isDeleted: boolean })[];
   /** Saved clip spots on each pattern's one whiteboard, keyed by pattern id. */
   boardItems: Map<number, WhiteboardItem[]>;
@@ -85,6 +96,7 @@ export const fake: FakeState = {
   ownProjects: [],
   filed: [],
   steps: [],
+  projectPhotos: [],
   strokes: [],
   boardItems: new Map(),
   folders: [],
@@ -101,6 +113,7 @@ export function resetFake(): void {
   fake.ownProjects = [];
   fake.filed = [];
   fake.steps = [];
+  fake.projectPhotos = [];
   fake.strokes = [];
   fake.boardItems = new Map();
   fake.folders = [];
@@ -268,7 +281,7 @@ export function seedProject(patternId: number, changes: Partial<Project> = {}): 
 export function seedOwnProject(
   ownerId: number,
   changes: Partial<
-    Omit<OwnProject, "pattern_count" | "purge_at" | "steps_done" | "steps_total">
+    Omit<OwnProject, "pattern_count" | "purge_at" | "steps_done" | "steps_total" | "is_complete">
   > = {},
 ): OwnProject {
   const project: StoredProject = {
@@ -485,6 +498,9 @@ function publicOwnProject(project: StoredProject): OwnProject {
     steps_done: liveSteps(project.id).filter((s) => s.done_at !== null).length,
     steps_total: liveSteps(project.id).length,
     available_offline: project.available_offline,
+    is_complete: (project.completed_on ?? null) !== null,
+    completed_on: project.completed_on ?? null,
+    sale_price_cents: project.sale_price_cents ?? null,
     created_at: project.created_at,
     deleted_at: project.deleted_at,
     purge_at:
@@ -1849,9 +1865,15 @@ export const handlers: RequestHandler[] = [
       return HttpResponse.json(pageOf(request, deleted.map(publicOwnProject)));
     }
     const offline = url.searchParams.get("available_offline");
+    const status = url.searchParams.get("status");
+    const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const projects = fake.ownProjects
       .filter((p) => p.ownerId === user.id && p.deleted_at === null)
       .filter((p) => offline === null || p.available_offline === (offline === "true"))
+      .filter((p) => !q || p.name.toLowerCase().includes(q))
+      .filter(
+        (p) => status === null || ((p.completed_on ?? null) !== null) === (status === "completed"),
+      )
       .sort(
         url.searchParams.get("sort") === "name"
           ? byProjectName
@@ -1877,14 +1899,98 @@ export const handlers: RequestHandler[] = [
     if (!user) return notSignedIn();
     const project = myProject(user, params.id);
     if (!project) return projectNotFound(params.id);
-    const body = (await request.json()) as { name?: string | null };
+    const body = (await request.json()) as {
+      name?: string | null;
+      sale_price_cents?: number | null;
+      completed_on?: string | null;
+    };
+    if (body.completed_on != null && (project.completed_on ?? null) === null)
+      return error(409, "project_not_complete", "This project is in progress.");
     if (body.name != null) {
       const name = body.name.trim();
       if (!name)
         return error(422, "validation_error", "body.name: String should have at least 1 character");
       project.name = name;
     }
+    if ("sale_price_cents" in body) project.sale_price_cents = body.sale_price_cents ?? null;
+    if (body.completed_on != null) project.completed_on = body.completed_on;
     return HttpResponse.json(publicOwnProject(project));
+  }),
+
+  http.post(`${API}/projects/:id/complete`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    if ((project.completed_on ?? null) !== null)
+      return error(409, "project_already_complete", "This project is already complete.");
+    const body = (await request.json()) as {
+      completed_on: string;
+      sale_price_cents?: number | null;
+    };
+    project.completed_on = body.completed_on;
+    if ("sale_price_cents" in body) project.sale_price_cents = body.sale_price_cents ?? null;
+    return HttpResponse.json(publicOwnProject(project));
+  }),
+
+  http.post(`${API}/projects/:id/reopen`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    if ((project.completed_on ?? null) === null)
+      return error(409, "project_not_complete", "This project is already in progress.");
+    project.completed_on = null;
+    return HttpResponse.json(publicOwnProject(project));
+  }),
+
+  http.get(`${API}/projects/:id/photos`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const items = fake.projectPhotos.filter((p) => p.project_id === project.id);
+    return HttpResponse.json({ items, total: items.length, page: 1, page_size: 25 });
+  }),
+
+  http.post(`${API}/projects/:id/photos`, async ({ params, request }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const file = (await request.formData()).get("file");
+    if (!(file instanceof File) || !/\.(jpe?g|png|heic)$/i.test(file.name))
+      return error(422, "not_a_photo", "That is not a photo. Choose a JPG, PNG or HEIC file.");
+    if (fake.projectPhotos.filter((p) => p.project_id === project.id).length >= 20)
+      return error(
+        409,
+        "too_many_project_photos",
+        "A project holds up to 20 photos. Remove one to add another.",
+      );
+    const id = fake.nextId++;
+    const photo: ProjectPhoto = {
+      id,
+      project_id: project.id,
+      width: 40,
+      height: 30,
+      created_at: new Date().toISOString(),
+      image_url: `/api/v1/projects/${String(project.id)}/photos/${String(id)}/image`,
+    };
+    fake.projectPhotos.push(photo);
+    return HttpResponse.json(photo, { status: 201 });
+  }),
+
+  http.delete(`${API}/projects/:id/photos/:photoId`, ({ params }) => {
+    const user = currentUser();
+    if (!user) return notSignedIn();
+    const project = myProject(user, params.id);
+    if (!project) return projectNotFound(params.id);
+    const index = fake.projectPhotos.findIndex(
+      (p) => p.project_id === project.id && p.id === Number(params.photoId),
+    );
+    if (index < 0) return error(404, "project_photo_not_found", "No such photo.");
+    fake.projectPhotos.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
   }),
 
   http.post(`${API}/projects/:id/delete`, ({ params }) => {

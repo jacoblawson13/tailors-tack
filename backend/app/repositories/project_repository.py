@@ -13,7 +13,14 @@ from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.pattern import Pattern
-from app.models.project import Project, ProjectPattern, ProjectPatternSort, ProjectSort
+from app.models.project import (
+    Project,
+    ProjectPattern,
+    ProjectPatternSort,
+    ProjectPhoto,
+    ProjectSort,
+    ProjectStatus,
+)
 
 
 @dataclass(frozen=True)
@@ -159,6 +166,7 @@ class ProjectRepository:
         page_size: int,
         deleted_after: datetime | None = None,
         available_offline: bool | None = None,
+        status: ProjectStatus | None = None,
     ) -> ProjectPage:
         """Her projects. With `deleted_after`, her Recently Deleted instead: each
         project she deleted after that moment."""
@@ -169,6 +177,10 @@ class ProjectRepository:
             filters.append(Project.deleted_at > deleted_after)
         if available_offline is not None:
             filters.append(Project.available_offline.is_(available_offline))
+        if status is ProjectStatus.COMPLETED:
+            filters.append(Project.completed_on.is_not(None))
+        elif status is ProjectStatus.IN_PROGRESS:
+            filters.append(Project.completed_on.is_(None))
         if q:
             filters.append(_contains(Project.name, q))
         items, total = self._page(
@@ -196,6 +208,45 @@ class ProjectRepository:
             )
         }
         return {project_id: counted.get(project_id, 0) for project_id in project_ids}
+
+    # --- Photos of the finished make (Sprint 5 feature 2) ------------------------
+
+    def add_photo(self, photo: ProjectPhoto) -> ProjectPhoto:
+        self._db.add(photo)
+        self._db.flush()
+        return photo
+
+    def photos_in(self, project_id: int) -> list[ProjectPhoto]:
+        """A project's photos, oldest first."""
+        statement = (
+            select(ProjectPhoto)
+            .where(ProjectPhoto.project_id == project_id)
+            .order_by(ProjectPhoto.id)
+        )
+        return list(self._db.scalars(statement))
+
+    def photo_count(self, project_id: int) -> int:
+        statement = select(func.count()).where(ProjectPhoto.project_id == project_id)
+        return self._db.scalar(statement) or 0
+
+    def get_photo(self, project_id: int, photo_id: int) -> ProjectPhoto | None:
+        statement = select(ProjectPhoto).where(
+            ProjectPhoto.id == photo_id, ProjectPhoto.project_id == project_id
+        )
+        return self._db.scalars(statement).one_or_none()
+
+    def delete_photo(self, photo: ProjectPhoto) -> None:
+        self._db.delete(photo)
+        self._db.flush()
+
+    def expired_photo_keys(self, *, cutoff: datetime) -> list[str]:
+        """Storage keys of photos in projects the clean-up is about to remove."""
+        statement = (
+            select(ProjectPhoto.storage_key)
+            .join(Project, ProjectPhoto.project_id == Project.id)
+            .where(Project.deleted_at <= cutoff)
+        )
+        return list(self._db.scalars(statement))
 
     # --- Patterns filed under projects -------------------------------------------
 

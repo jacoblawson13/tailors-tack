@@ -238,3 +238,35 @@ class StrokeNotErasedError(BusinessRuleError):
 
 class WhiteboardNotFoundError(NotFoundError):
     code = "whiteboard_not_found"
+
+
+# --- Finished projects (Sprint 5 feature 2) -----------------------------------
+
+
+class ProjectAlreadyCompleteError(BusinessRuleError):
+    """Mark complete was asked for a project that is already complete."""
+
+    code = "project_already_complete"
+
+
+class ProjectNotCompleteError(BusinessRuleError):
+    """Mark in progress, or a new completion date, was asked for a project that is
+    still in progress."""
+
+    code = "project_not_complete"
+
+
+class ProjectPhotoNotFoundError(NotFoundError):
+    code = "project_photo_not_found"
+
+
+class TooManyProjectPhotosError(BusinessRuleError):
+    """A project holds at most MAX_PHOTOS_PER_PROJECT photos of the finished make."""
+
+    code = "too_many_project_photos"
+
+
+class NotAPhotoError(InvalidContentError):
+    """A finished-make photo must be a JPG, PNG or HEIC."""
+
+    code = "not_a_photo"

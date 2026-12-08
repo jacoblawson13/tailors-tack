@@ -95,6 +95,9 @@ async def test_a_project_has_no_folder_fields(client: httpx.AsyncClient, dress_i
         "created_at",
         "deleted_at",
         "purge_at",
+        "is_complete",
+        "completed_on",
+        "sale_price_cents",
     }
 
 
