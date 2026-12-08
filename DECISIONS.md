@@ -1378,3 +1378,15 @@ The product owner wants to track what happens when a make is done: its sale pric
 **On screen.** A "Finished" section under the Checklist on a project's page, folded by default like the checklist, whose heading says "In progress" or "Completed Dec. 5, 2026 · Sold for $85.00". It holds the sale price (saves when she leaves the box or presses Enter), the completion date once complete, the photos and Mark complete / Mark in progress. On the Projects page, a search box and an All / In progress / Completed switch (server-side `q` and the new `status` filter, kept in the address so Back keeps them). A completed tile shows "✓ Completed Dec. 5, 2026" and "Sold for $85.00" (or "No sale price") in place of its file and step counts; the words carry the meaning, not the green. Jacob had the check badge on the folder icon removed (2026-12-08): it competed with the green offline check. Dates use Associated Press month style (Dec., Sept., March).
 
 **Not included:** photos in Export project or offline downloads (follow-up 57), and sorting by completion date.
+
+## 2026-12-08 — Lock every table against Supabase's Data API
+
+Supabase's security advisor flagged `rls_disabled_in_public` (critical) on the hosted project: Supabase publishes every table in the `public` schema through its Data API (PostgREST), and without Row-Level Security anyone holding the project URL and its anon key could read, change or delete rows. The app never uses that API. The backend connects straight to Postgres as the tables' owner, and PostgreSQL does not apply RLS to a table's owner (unless `FORCE ROW LEVEL SECURITY` is set, which it is not). Neither the anon key nor the project id has ever been in the repo or the frontend bundle.
+
+**RLS on, with no policies, set from `alembic/env.py` after every migration run on PostgreSQL** (Jacob, 2026-12-08). With RLS on and no policies, any role that is not the owner sees no rows and can change none, so the Data API is shut and the app is untouched. Because it runs after every `alembic upgrade head`, including one with nothing to apply, the next deploy locks the existing hosted tables, and a table a later migration adds is locked without anyone remembering to. A PostgreSQL-only test in `tests/test_migrations.py` (run in CI with `TEST_DATABASE_URL`) fails if any table is left unlocked and checks that a non-owner role sees no rows. SQLite has no RLS and is skipped.
+
+Alternatives not taken:
+- **A one-time `ALTER TABLE … ENABLE ROW LEVEL SECURITY` in the Supabase SQL editor.** Fixes today only; the next new table would be open again.
+- **A numbered migration (0028) listing today's tables.** Same gap for future tables, and every later migration would need to repeat it.
+- **Revoking the `anon` and `authenticated` grants.** Those roles exist only on Supabase, so the SQL would need to check for them, and Supabase's default privileges grant them again on new tables. RLS is the fix Supabase's advisor asks for.
+- **Turning off the Data API in the Supabase dashboard.** Also works and can be done in addition, but lives outside the repo, so CI cannot check it.
