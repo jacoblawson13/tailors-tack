@@ -55,12 +55,12 @@ describe("Pattern page", () => {
     expect(screen.getByText("Page 1 of 24")).toBeVisible();
   });
 
-  it("keeps Designer Tags as the only disclosure, since projects live in the tabs", async () => {
+  it("keeps Designer Tags as the only disclosure, since projects live in the Project dropdown", async () => {
     const url = seedOwnPattern();
     seedProject(2, { name: "Wedding" });
     renderRoute(url);
     expect(await screen.findByRole("button", { name: "Designer Tags" })).toBeVisible();
-    expect(await screen.findByRole("tab", { name: "Wedding, size 12" })).toBeVisible();
+    expect(await screen.findByRole("option", { name: "Wedding · 12" })).toBeInTheDocument();
     // The old Projects dropdown beside Designer Tags is gone (Sprint 4 item 5).
     expect(screen.queryByRole("button", { name: "Projects" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("region", { name: "Projects" })).toHaveLength(1);

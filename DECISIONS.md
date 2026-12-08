@@ -1351,3 +1351,9 @@ The product owner wants one pattern's files (the pattern, its instructions, a pr
 **Offline** the Pattern Library still shows a flat list of downloaded files.
 
 **Folder previews** (Jacob, 2026-12-08). A folder card shows the first page of one of its files on a small stack of sheets, with a folder badge. The file is the folder's first Pattern file, else its oldest file (`cover_pattern_id`, derived, never stored; project cards work it out from the files filed there). Alternatives: a picture she picks for each folder, or small previews of every file. Not taken: picking needs a new stored choice and a new menu, and several tiny pages are hard to read on a phone. Either can come later if she asks.
+
+## 2026-12-08 — Project dropdown replaces project tabs on the file page
+
+**What changed.** Dr. Garrett pointed out that one tab per project grows too wide once a file is in many projects, so Jacob asked for a dropdown. Under "Pattern by …" there is now a "Project" dropdown listing every project the file is in, each option showing its size ("Fall 2026 · 12", "Test · no size"), with "+ Add to project" beside it. The chosen project's size box and Materials sit in the box below, as before. The choice still lives in `?project=`, so the notes columns and the "← <project>" back link follow it.
+
+**A native `<select>`.** Alternative: a custom listbox styled like the old tabs. Not taken: the browser's own dropdown already works with a keyboard, screen readers and touch (iPad shows its own picker), and it needs no new component. The old arrow-key tab handling was removed with the tabs, along with its test; the browser now provides that behaviour.

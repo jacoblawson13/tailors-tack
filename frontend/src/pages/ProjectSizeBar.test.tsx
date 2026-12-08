@@ -38,51 +38,54 @@ async function openTabs(path = `/patterns/${String(PATTERN)}`) {
 const savedSize = (projectId: number) =>
   fake.filed.find((f) => f.project_id === projectId && f.pattern_id === PATTERN)?.size;
 
-describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5)", () => {
+/** The "Project" dropdown and the option it has chosen. */
+const dropdown = (bar: HTMLElement) => within(bar).getByRole("combobox", { name: "Project" });
+const chosen = (bar: HTMLElement) => {
+  const select = within(bar).getByRole<HTMLSelectElement>("combobox", { name: "Project" });
+  return select.selectedOptions[0]?.textContent;
+};
+
+describe("Project dropdown with sizes, under the file's title (Sprint 4 item 5, Sprint 5 dropdown)", () => {
   it("sits under the title and designer, above the reader toolbar", async () => {
     seedFiledPattern();
     const bar = await openTabs();
 
     const heading = screen.getByRole("heading", { level: 1, name: "Pattern 1" });
-    // The heading shares a row with its download circle; the tabs are in the same title block.
+    // The heading shares a row with its download circle; the dropdown is in the same title block.
     expect(heading.parentElement?.parentElement).toContainElement(bar);
     const controls = screen.getByRole("toolbar", { name: "Reader controls" });
     expect(bar.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(controls.parentElement).not.toContainElement(bar);
   });
 
-  it("shows one tab per project, each with its own size, so all sizes are visible at once", async () => {
+  it("lists every project with its own size in one dropdown, with + Add to project beside it", async () => {
     seedFiledPattern({ more: true });
     const bar = await openTabs();
 
-    const tabs = within(bar).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
+    const options = within(dropdown(bar)).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
       "Linen dress · 12",
       "Winter coat · 16",
       "Toile · no size",
     ]);
-    // Screen readers hear "Winter coat, size 16" rather than the separator.
-    expect(tabs[1]).toHaveAccessibleName("Winter coat, size 16");
-    // The first project is selected when the link names none.
-    expect(within(bar).getByRole("tab", { name: /Linen dress/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(within(bar).getByRole("tabpanel")).toHaveAccessibleName(/Linen dress/);
+    // No tabs remain to grow wide with many projects.
+    expect(within(bar).queryByRole("tab")).not.toBeInTheDocument();
+    // The first project is chosen when the link names none.
+    expect(chosen(bar)).toBe("Linen dress · 12");
+    expect(within(bar).getByRole("group", { name: "Linen dress, size 12" })).toBeVisible();
     expect(within(bar).getByRole("textbox", { name: "Size for Linen dress" })).toHaveValue("12");
+    expect(within(bar).getByRole("button", { name: "+ Add to project" })).toBeVisible();
   });
 
-  it("switches project from its tab: the size box and the notes follow", async () => {
-    seedFiledPattern({ more: true });
+  it("switches project from the dropdown: the size box and the notes follow", async () => {
+    const { winter } = seedFiledPattern({ more: true });
+    if (!winter) throw new Error("Seed missing Winter coat.");
     const user = userEvent.setup();
     const bar = await openTabs();
 
-    await user.click(within(bar).getByRole("tab", { name: /Winter coat/ }));
+    await user.selectOptions(dropdown(bar), String(winter.id));
 
-    expect(within(bar).getByRole("tab", { name: /Winter coat/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(chosen(bar)).toBe("Winter coat · 16");
     expect(within(bar).getByRole("textbox", { name: "Size for Winter coat" })).toHaveValue("16");
     expect(
       await screen.findByRole("complementary", { name: "Winter coat notes, page 1" }),
@@ -94,44 +97,17 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
     if (!toile) throw new Error("Seed missing Toile.");
     const bar = await openTabs(`/patterns/${String(PATTERN)}?project=${String(toile.id)}`);
 
-    expect(within(bar).getByRole("tab", { name: /Toile/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(chosen(bar)).toBe("Toile · no size");
     expect(within(bar).getByRole("textbox", { name: "Size for Toile" })).toHaveValue("");
   });
 
-  it("moves between tabs with the arrow keys, Home and End", async () => {
-    seedFiledPattern({ more: true });
-    const user = userEvent.setup();
-    const bar = await openTabs();
-    const tab = (name: RegExp) => within(bar).getByRole("tab", { name });
-
-    // Only the selected tab is in the Tab order.
-    expect(tab(/Linen dress/)).toHaveAttribute("tabindex", "0");
-    expect(tab(/Winter coat/)).toHaveAttribute("tabindex", "-1");
-    tab(/Linen dress/).focus();
-    await user.keyboard("{ArrowRight}");
-    expect(tab(/Winter coat/)).toHaveFocus();
-    expect(tab(/Winter coat/)).toHaveAttribute("aria-selected", "true");
-    await user.keyboard("{End}");
-    expect(tab(/Toile/)).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
-    expect(tab(/Linen dress/)).toHaveFocus();
-    await user.keyboard("{ArrowLeft}");
-    expect(tab(/Toile/)).toHaveFocus();
-    await user.keyboard("{Home}");
-    expect(tab(/Linen dress/)).toHaveFocus();
-    expect(within(bar).getByRole("textbox", { name: "Size for Linen dress" })).toBeVisible();
-  });
-
-  it("saves a new size for the selected project only, names it, and updates its tab", async () => {
+  it("saves a new size for the selected project only, names it, and updates its option", async () => {
     const { linen, winter } = seedFiledPattern({ more: true });
     if (!winter) throw new Error("Seed missing Winter coat.");
     const user = userEvent.setup();
     const bar = await openTabs();
 
-    await user.click(within(bar).getByRole("tab", { name: /Winter coat/ }));
+    await user.selectOptions(dropdown(bar), String(winter.id));
     const size = within(bar).getByRole("textbox", { name: "Size for Winter coat" });
     await user.clear(size);
     await user.type(size, "14 graded to 16");
@@ -142,9 +118,9 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
     );
     expect(savedSize(winter.id)).toBe("14 graded to 16");
     expect(savedSize(linen.id)).toBe("12");
-    expect(
-      await within(bar).findByRole("tab", { name: "Winter coat, size 14 graded to 16" }),
-    ).toBeVisible();
+    await waitFor(() => {
+      expect(chosen(bar)).toBe("Winter coat · 14 graded to 16");
+    });
   });
 
   it("saves when she presses Enter, and clears the size when the box is emptied", async () => {
@@ -159,7 +135,9 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
       "Cleared the size for “Linen dress”.",
     );
     expect(savedSize(linen.id)).toBe(null);
-    expect(await within(bar).findByRole("tab", { name: "Linen dress, no size" })).toBeVisible();
+    await waitFor(() => {
+      expect(chosen(bar)).toBe("Linen dress · no size");
+    });
   });
 
   it("offers Save only once the size has changed", async () => {
@@ -213,7 +191,7 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
     expect(size).toHaveAccessibleDescription(expect.stringContaining("That project was deleted"));
   });
 
-  it("adds the file to another project from + Add to project, and a new tab appears", async () => {
+  it("adds the file to another project from + Add to project, and it joins the dropdown", async () => {
     const { owner } = seedFiledPattern();
     seedOwnProject(owner.id, { name: "Winter coat" });
     const user = userEvent.setup();
@@ -224,7 +202,9 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
     await user.click(within(dialog).getByRole("checkbox", { name: /Winter coat/ }));
     await user.click(within(dialog).getByRole("button", { name: /^Save/ }));
 
-    expect(await within(bar).findByRole("tab", { name: "Winter coat, no size" })).toBeVisible();
+    expect(
+      await within(dropdown(bar)).findByRole("option", { name: "Winter coat · no size" }),
+    ).toBeInTheDocument();
   });
 
   it("explains what to do when the file is in no project, and offers + Add to project", async () => {
@@ -236,7 +216,7 @@ describe("Project tabs with their sizes, under the file's title (Sprint 4 item 5
       within(bar).getByText("Add this file to a project to record the size you are cutting."),
     ).toBeVisible();
     expect(within(bar).getByRole("button", { name: "+ Add to project" })).toBeVisible();
-    expect(within(bar).queryByRole("tab")).not.toBeInTheDocument();
+    expect(within(bar).queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
   });
 });
 
@@ -254,7 +234,7 @@ describe("Project sizes while offline", () => {
     else Reflect.deleteProperty(navigator, "onLine");
   });
 
-  it("keeps the tabs and shows the size read-only, saying why it can't be changed", async () => {
+  it("keeps the dropdown and shows the size read-only, saying why it can't be changed", async () => {
     seedFiledPattern();
     const bar = await openTabs();
     await within(bar).findByRole("textbox", { name: "Size for Linen dress" });
@@ -264,7 +244,7 @@ describe("Project sizes while offline", () => {
       window.dispatchEvent(new Event("offline"));
     });
 
-    expect(within(bar).getByRole("tab", { name: "Linen dress, size 12" })).toBeVisible();
+    expect(chosen(bar)).toBe("Linen dress · 12");
     expect(within(bar).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: "+ Add to project" })).not.toBeInTheDocument();
     expect(within(bar).getByText(/connect to the internet to change it/)).toBeVisible();
