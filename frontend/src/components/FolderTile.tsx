@@ -75,16 +75,8 @@ export function FolderTile({
         draggable={false}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1.5"
       >
-        <span className="relative flex size-12 shrink-0 items-center justify-center rounded-2xl bg-wash ring-1 ring-sky/20">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-wash ring-1 ring-sky/20">
           <FolderIcon className="size-8" />
-          {project.is_complete && (
-            <span
-              aria-hidden="true"
-              className="absolute -right-1.5 -bottom-1.5 flex size-6 items-center justify-center rounded-full border-2 border-white bg-success text-xs font-bold text-white"
-            >
-              ✓
-            </span>
-          )}
         </span>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
