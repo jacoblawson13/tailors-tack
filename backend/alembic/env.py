@@ -49,6 +49,32 @@ def _sqlite_foreign_keys(connection: Connection, *, on: bool) -> None:
     connection.commit()
 
 
+# Supabase publishes every table in the public schema through its Data API
+# (PostgREST) to anyone holding the project's anon key, unless Row-Level Security
+# is on. The app never uses that API: the backend connects as the tables' owner,
+# and an owner is not held back by RLS. So RLS with no policies locks out the
+# Data API and changes nothing for the app. It runs after every migration, so a
+# table a later migration adds is locked too without anyone remembering to.
+ENABLE_ROW_LEVEL_SECURITY = """
+DO $$
+DECLARE
+    unlocked record;
+BEGIN
+    FOR unlocked IN
+        SELECT c.relname
+        FROM pg_class AS c
+        JOIN pg_namespace AS n ON n.oid = c.relnamespace
+        WHERE n.nspname = current_schema()
+          AND c.relkind IN ('r', 'p')
+          AND NOT c.relrowsecurity
+    LOOP
+        EXECUTE 'ALTER TABLE ' || quote_ident(unlocked.relname) || ' ENABLE ROW LEVEL SECURITY';
+    END LOOP;
+END
+$$
+"""
+
+
 def run_migrations_online() -> None:
     engine = build_engine(database_url)
     with engine.connect() as connection:
@@ -64,6 +90,8 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+            if connection.dialect.name == "postgresql":
+                connection.exec_driver_sql(ENABLE_ROW_LEVEL_SECURITY)
         if is_sqlite:
             # Nothing may point at a row that no longer exists after the rebuild.
             broken = connection.exec_driver_sql("PRAGMA foreign_key_check").all()

@@ -4,6 +4,7 @@ If someone changes a model and forgets the migration, this fails in CI
 instead of in production.
 """
 
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -767,3 +768,57 @@ def test_pattern_groups_migration_leaves_every_file_on_its_own_and_keeps_its_wor
             )
         )
     engine.dispose()
+
+
+POSTGRES_URL = os.environ.get("TEST_DATABASE_URL", "")
+
+
+@pytest.mark.skipif(
+    not POSTGRES_URL.startswith("postgresql"),
+    reason="Row-Level Security exists only on PostgreSQL; CI runs this with TEST_DATABASE_URL.",
+)
+def test_migrations_lock_every_table_against_supabase_data_api() -> None:
+    """Supabase's Data API can read and write any public table without RLS.
+
+    After migrating, every table must have RLS on, and a role that is not the owner
+    (standing in for Supabase's anon role) must see no rows, while the owner, which
+    is how the backend connects, still sees them.
+    """
+    config = _alembic_config(POSTGRES_URL)
+    engine = build_engine(POSTGRES_URL)
+    command.upgrade(config, "head")
+    try:
+        with engine.begin() as connection:
+            unlocked = connection.execute(
+                text(
+                    "SELECT c.relname FROM pg_class AS c "
+                    "JOIN pg_namespace AS n ON n.oid = c.relnamespace "
+                    "WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') "
+                    "AND NOT c.relrowsecurity"
+                )
+            ).all()
+            assert unlocked == []
+
+            connection.execute(
+                text(
+                    "INSERT INTO users (username, email, password_hash, created_at) "
+                    "VALUES ('sarah', 'sarah@example.com', 'x', now())"
+                )
+            )
+            connection.execute(text("CREATE ROLE rls_outsider NOLOGIN"))
+            connection.execute(text("GRANT SELECT ON users TO rls_outsider"))
+            connection.execute(text("SET LOCAL ROLE rls_outsider"))
+            outsider_sees = connection.execute(text("SELECT count(*) FROM users")).scalar_one()
+            connection.execute(text("RESET ROLE"))
+            owner_sees = connection.execute(text("SELECT count(*) FROM users")).scalar_one()
+            connection.execute(text("DELETE FROM users"))
+            connection.execute(text("REVOKE ALL ON users FROM rls_outsider"))
+            connection.execute(text("DROP ROLE rls_outsider"))
+
+        assert outsider_sees == 0
+        assert owner_sees == 1
+    finally:
+        command.downgrade(config, "base")
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        engine.dispose()
